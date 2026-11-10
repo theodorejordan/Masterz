@@ -1,0 +1,26 @@
+[project]
+name = "masterz"
+version = "0.0.0"
+description = "Master DJ tracks locally: same loudness across the library, dynamics kept, Serato data kept"
+readme = "README.md"
+authors = [
+    { name = "theodoreJordan", email = "58405081+theodorejordan@users.noreply.github.com" }
+]
+requires-python = ">=3.14"
+dependencies = [
+    "numpy>=2.5.4",
+    "rich>=15.0.0",
+    "typer>=0.29.0",
+]
+
+[project.scripts]
+masterz = "masterz.cli:app"
+
+[build-system]
+requires = ["uv_build>=0.12.23,<0.13.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]

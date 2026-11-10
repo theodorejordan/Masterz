@@ -1,0 +1,17 @@
+# Python / uv
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Music and generated reports: never commit these
+*.mp3
+*.wav
+*.aif
+*.aiff
+*.flac
+*.m4a
+*.mp4
+reports/
+
+.DS_Store

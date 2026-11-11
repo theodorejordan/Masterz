@@ -37,7 +37,7 @@ Log of technical and design decisions. Newest entries at the bottom of each sect
 - **The owner's 2027 crates** (200 tracks, measured 2026-11-10): median −10.5 LUFS, 10% at −8.2 or louder,
   peak-to-loudness ratio 9 to 14 dB. 165 of 200 decode with true peaks above 0 dBTP (masters at 0 dBFS, then MP3).
   Reaching −8 would need over 3 dB of limiting on about 70% of them; −9 is the compromise.
-- **Target −9 LUFS** (owner, 2026-11-10). Reference track: *Vince Watson – Bubbles (2023 Remaster)* (−8.7 LUFS,
+- **Target −9 LUFS** (owner, 2026-11-10; replaced by −11 on 2026-11-11, see below). Reference track: *Vince Watson – Bubbles (2023 Remaster)* (−8.7 LUFS,
   −0.2 dBTP), one of the only two loud tracks of the crates without overs.
 - Verdicts (`src/masterz/classify.py`, values in `Rules`):
   - **Mastered**: loudness ≥ target − 1 LU, louder ones included. Never touched (never re-encoded).
@@ -69,3 +69,39 @@ Log of technical and design decisions. Newest entries at the bottom of each sect
   Later: FastAPI for the local server, mutagen for tags.
 - **Frontend** (step 4): Vite + Preact + TypeScript, outline / abstract / clean style like AttaqueDéfense, on localhost only.
 - Measurements are cached in `reports/measurements.json` by path, size and modification time.
+
+## Processing, as built in step 3 (2026-11-10)
+
+- **Limiter** (`src/masterz/limiter.py`): true peak from 4x oversampling; gain starts down ~3 ms before a peak
+  (lookahead + smoothing), comes back with a 100 ms release; works on the whole file, so it adds no delay.
+  Gain never goes above 1: only peaks above the ceiling are turned down.
+- **Loudness**: gain, limiter, measure (BS.1770 via pyloudnorm), aim again, up to 3 times, within the limiting budget.
+- **Ceiling**: the limiter aims at −1.3 dBTP; MP3 encoding overshoots a little, so the finished file is measured and,
+  if above −1 dBTP, redone lower by the overshoot seen.
+- **MP3 timing** (measured 2026-11-10 on the 2027 crates: ~130 MP3s have a LAME/ffmpeg header with the standard
+  576-sample delay, ~59 have none, 1 has 1152): with the header → decode skipping the encoder delay and re-encode with
+  the header; without → drop the first 1105 decoded samples and encode without the header. Either way, players that
+  read the header and players that don't see the same timing as before. Other delays: not handled.
+  ffmpeg fills the header only when writing to a file, not a pipe (found by the timing check).
+- **Safety checks before replacing a file**: timing identical to the original (cross-correlation, both decoding modes
+  for MP3), true peak ≤ −1 dBTP, every tag frame unchanged except Serato's Autotags, backup checked byte for byte.
+  Backups in `~/Masterz Backup/<same path>`, log in `~/Masterz Backup/log.jsonl`; `masterz undo` restores them.
+- **Tags**: the ID3 tag is copied byte for byte (MP3) or the audio chunk alone is replaced (WAV/AIFF, same size);
+  then `TXXX:MASTERZ` records what was done, and Serato's auto-gain is lowered by the loudness added.
+  `RVA2:SeratoGain` (65 of the crates' MP3s, e.g. +2.1 dB) is left as is for now: to discuss.
+- **Not handled yet**: FLAC (16 tracks in the library), M4A/MP4 (5), mono WAV/AIFF, MP3 with unusual delay.
+- **Skipped by default**: tracks on the re-download list (`--include-flagged` to master them anyway).
+
+## Target revised: −11 LUFS, loud tracks turned down (owner, 2026-11-11)
+
+- Why: the real limiter on 60 tracks of the 2027 crates showed that in house/disco the kick is both the highest peak
+  and most of the loudness, so limiting it lowers the loudness too. With at most 3 dB of limiting, tracks at −14 or
+  quieter reach about −13.7, −14 to −12.5 reach about −12.6, −12.5 to −11 about −11.5. −9 would need ~10 dB of
+  limiting (squashed). Shorter release times gain only 0.2–0.4 LU.
+- Rules now (`classify.py`): **in range** (−11 ± 1) untouched; **bring up**: gain + at most 3 dB of limiting, as close
+  to −11 as that allows (refused if the peaks are already too high); **turn down**: gain only, no limiter. MP3s are
+  turned down with [mp3gain](https://mp3gain.sourceforge.net/) (`brew install mp3gain`): it changes each frame's
+  gain field in 1.5 dB steps, no re-encoding, tags and timing untouched (checked on a real track: −3.01 dB exactly).
+  WAV/AIFF: gain + dither. Turning down can be switched off (`Rules.turn_down`).
+- The overall set plays about 2 dB quieter than club masters; the DJ makes it up once with the mixer gain.
+- Turned-down tracks keep their own peaks: a clipped master can stay above −1 dBTP (it is on the re-download list anyway).

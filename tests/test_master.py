@@ -1,0 +1,123 @@
+import subprocess
+
+import numpy as np
+import pytest
+from mutagen.id3 import GEOB, ID3, TXXX
+from mutagen.aiff import AIFF
+from mutagen.wave import WAVE
+
+from masterz import audio_io, master, tags
+from masterz.classify import BRING_UP, IN_RANGE, TURN_DOWN, classify
+from masterz.measure import measure
+
+SR = 44100
+MARKERS = b"\x01\x01" + bytes(range(256)) * 4  # stands for Serato's cues: must come back byte for byte
+
+
+def music(seconds=40, level=0.2, noise=0.085):
+    """A quiet track: kicks every half second over noise, a click every 2 s to check timing."""
+    rng = np.random.default_rng(3)
+    x = rng.normal(0, noise, (SR * seconds, 2))
+    k = np.sin(np.arange(5000) * 2 * np.pi * 55 / SR) * np.exp(-np.arange(5000) / 2000)
+    for t in range(0, len(x) - 5000, SR // 2):
+        x[t : t + 5000] += k[:, None] * level * (1.6 if (t // (SR // 2)) % 7 == 0 else 1)
+    return x.astype(np.float32)
+
+
+def ffmpeg_write(x, path, *args):
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(SR), "-ac", "2", "-i", "-", *args, str(path)],
+                   input=x.tobytes(), check=True)
+
+
+def add_serato_tags(holder_tags):
+    holder_tags.add(GEOB(encoding=0, mime="application/octet-stream", desc="Serato Markers2", data=MARKERS))
+    holder_tags.add(GEOB(encoding=0, mime="application/octet-stream", desc="Serato Autotags",
+                         data=b"\x01\x01124.00\x006.500\x000.000\x00"))
+    holder_tags.add(TXXX(encoding=3, desc="SERATO_PLAYCOUNT", text=["23"]))
+
+
+def make(tmp_path, kind, x=None):
+    x = music() if x is None else x
+    if kind == "mp3-gapless":
+        f = tmp_path / "a.mp3"
+        ffmpeg_write(x, f, "-c:a", "libmp3lame", "-b:a", "320k")
+    elif kind == "mp3-no-header":
+        f = tmp_path / "a.mp3"
+        ffmpeg_write(x, f, "-c:a", "libmp3lame", "-b:a", "320k", "-write_xing", "0")
+    elif kind.startswith("wav"):
+        f = tmp_path / "a.wav"
+        ffmpeg_write(x, f, "-c:a", "pcm_s24le" if kind == "wav24" else "pcm_s16le")
+    else:
+        f = tmp_path / "a.aiff"
+        ffmpeg_write(x, f, "-c:a", "pcm_s16be")
+    if f.suffix == ".mp3":
+        t = ID3()
+        add_serato_tags(t)
+        t.save(f, v2_version=3)
+    else:
+        h = WAVE(f) if f.suffix == ".wav" else AIFF(f)
+        h.add_tags()
+        add_serato_tags(h.tags)
+        h.save()
+    return f
+
+
+@pytest.fixture(autouse=True)
+def sandbox(tmp_path, monkeypatch):
+    monkeypatch.setattr(master, "BACKUP_DIR", tmp_path / "backup")
+    monkeypatch.setattr(master, "LOG_FILE", tmp_path / "backup" / "log.jsonl")
+    monkeypatch.setattr(master, "serato_running", lambda: False)
+
+
+def test_mp3_layout(tmp_path):
+    assert audio_io.mp3_layout(make(tmp_path, "mp3-gapless")).delay == 576
+    assert audio_io.mp3_layout(make(tmp_path, "mp3-no-header")).delay is None
+
+
+@pytest.mark.parametrize("kind", ["mp3-gapless", "mp3-no-header", "wav16", "wav24", "aiff"])
+def test_master_in_place_then_undo(tmp_path, kind):
+    f = make(tmp_path, kind)
+    original = f.read_bytes()
+    m = measure(f)
+    v = classify(m)
+    assert v.verdict == BRING_UP
+
+    r = master.master_track(f, m, v)
+
+    after = measure(f)
+    assert after.lufs == pytest.approx(-11, abs=0.3)
+    assert after.true_peak <= -1.0
+    assert classify(after).verdict == IN_RANGE
+    t = ID3(f) if f.suffix == ".mp3" else (WAVE(f) if f.suffix == ".wav" else AIFF(f)).tags
+    assert t["GEOB:Serato Markers2"].data == MARKERS
+    assert t["TXXX:SERATO_PLAYCOUNT"].text == ["23"]
+    autogain = float(t["GEOB:Serato Autotags"].data[2:].split(b"\x00")[1])
+    assert autogain == pytest.approx(6.5 - (after.lufs - m.lufs), abs=0.01)
+    assert tags.read_masterz(f)["lufs_after"] == after.lufs
+    if f.suffix != ".mp3":
+        assert audio_io.pcm_layout(f).data_size == audio_io.pcm_layout(master.backup_path(f)).data_size
+    assert master.backup_path(f).read_bytes() == original
+    assert r.lufs_after == after.lufs
+
+    with pytest.raises(master.MasterzError, match="already mastered"):
+        master.master_track(f, after, classify(m))
+
+    master.undo(f)
+    assert f.read_bytes() == original
+
+
+@pytest.mark.parametrize("kind", ["mp3-gapless", "mp3-no-header", "wav16"])
+def test_loud_track_is_turned_down(tmp_path, kind):
+    f = make(tmp_path, kind, music(level=0.45, noise=0.2))
+    m = measure(f)
+    v = classify(m)
+    assert v.verdict == TURN_DOWN
+    original_tags = tags.frames_snapshot(f)
+
+    r = master.master_track(f, m, v)
+
+    after = measure(f)
+    assert after.lufs == pytest.approx(m.lufs + v.gain_db, abs=0.2)
+    assert r.max_reduction_db == 0
+    assert tags.frames_snapshot(f).keys() == original_tags.keys()
+    master.undo(f)

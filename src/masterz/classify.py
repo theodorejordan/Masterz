@@ -1,14 +1,19 @@
-"""What to do with a measured track. Pure rules, values in `Rules` (docs/DECISIONS.md > Mastering rules)."""
+"""What to do with a measured track. Pure rules, values in `Rules` (docs/DECISIONS.md > Mastering rules).
+
+Since 2026-11-11 (real limiter on the 2027 crates): gentle limiting only brings quiet house/disco tracks up by
++1 to +2 LU, so the target is where most tracks can meet without squashing (−11 LUFS by default), and tracks louder
+than that are turned down to it (lossless for MP3).
+"""
 
 from dataclasses import dataclass, field
 
 from masterz.measure import Measurement
 
 # Verdicts
-MASTERED = "mastered"  # loud enough already: never touched
-AUTO = "auto"  # gain + up to `auto_limit_db` of limiting, applied without asking
-REWORK = "rework"  # needs more limiting: the owner chooses full target or keep dynamics
-KEEP_DYNAMICS = "keep-dynamics"  # would need too much limiting: stops at `auto_limit_db`, stays quieter
+IN_RANGE = "in-range"  # within target ± tolerance: never touched
+BRING_UP = "bring-up"  # quieter: gain + at most `limit_budget_db` of limiting, as close to the target as that allows
+TURN_DOWN = "turn-down"  # louder: gain down only (no limiter); for MP3 lossless, in steps of 1.5 dB
+LOUD = "loud"  # louder, and turning down is switched off: never touched
 
 # Flags: reasons to look for a better copy of the track (the re-download list)
 LOW_BITRATE = "low-bitrate"
@@ -17,14 +22,16 @@ CLIPPED = "clipped"
 SQUASHED = "squashed"  # very little room between peaks and average: little punch left (informational)
 REDOWNLOAD_FLAGS = {LOW_BITRATE, FAKE_QUALITY, CLIPPED}
 
+MP3GAIN_STEP_DB = 1.5  # an MP3's volume can be changed without re-encoding, in steps of 1.5 dB
+
 
 @dataclass(frozen=True)
 class Rules:
-    target_lufs: float = -9.0
+    target_lufs: float = -11.0
     tolerance_lu: float = 1.0  # within target ± tolerance: left alone
-    ceiling_dbtp: float = -1.0  # true peak of the finished file
-    auto_limit_db: float = 3.0
-    rework_limit_db: float = 6.0
+    turn_down: bool = True  # turn louder tracks down to the target
+    ceiling_dbtp: float = -1.0  # true peak of a file Masterz writes
+    limit_budget_db: float = 3.0  # most limiting allowed when bringing a track up
     min_bitrate_kbps: int = 224  # 192k and below go to the re-download list
     min_cutoff_khz: float = 18.5  # a real 256-320k MP3 keeps content up to about 19-20 kHz
     max_overs_per_min: float = 5000.0  # about 0.1% of the samples above 0 dBFS once decoded
@@ -34,16 +41,19 @@ class Rules:
 @dataclass
 class Verdict:
     verdict: str
-    gain_db: float  # gain needed to reach the target (0 when untouched)
-    limit_db: float  # estimated limiting needed to reach the target with peaks at the ceiling
+    gain_db: float  # planned gain: down for turn-down (1.5 dB steps for MP3), the wish for bring-up
     flags: list[str] = field(default_factory=list)
 
     @property
     def redownload(self) -> bool:
         return any(f in REDOWNLOAD_FLAGS for f in self.flags)
 
+    @property
+    def touched(self) -> bool:
+        return self.verdict in (BRING_UP, TURN_DOWN)
 
-def classify(m: Measurement, rules: Rules = Rules()) -> Verdict:
+
+def flags_for(m: Measurement, rules: Rules) -> list[str]:
     flags = []
     if m.bitrate_kbps is not None and m.bitrate_kbps < rules.min_bitrate_kbps:
         flags.append(LOW_BITRATE)
@@ -53,16 +63,22 @@ def classify(m: Measurement, rules: Rules = Rules()) -> Verdict:
         flags.append(CLIPPED)
     if m.plr < rules.min_plr:
         flags.append(SQUASHED)
+    return flags
 
-    if m.lufs >= rules.target_lufs - rules.tolerance_lu:
-        return Verdict(MASTERED, 0.0, 0.0, flags)
 
+def turn_down_gain(m: Measurement, rules: Rules) -> float:
     gain = rules.target_lufs - m.lufs
-    limit = max(0.0, m.true_peak + gain - rules.ceiling_dbtp)
-    if limit <= rules.auto_limit_db:
-        verdict = AUTO
-    elif limit <= rules.rework_limit_db:
-        verdict = REWORK
-    else:
-        verdict = KEEP_DYNAMICS
-    return Verdict(verdict, round(gain, 1), round(limit, 1), flags)
+    if m.codec == "mp3":
+        return -max(1, round(-gain / MP3GAIN_STEP_DB)) * MP3GAIN_STEP_DB
+    return gain
+
+
+def classify(m: Measurement, rules: Rules = Rules()) -> Verdict:
+    flags = flags_for(m, rules)
+    if abs(m.lufs - rules.target_lufs) <= rules.tolerance_lu:
+        return Verdict(IN_RANGE, 0.0, flags)
+    if m.lufs > rules.target_lufs:
+        if not rules.turn_down:
+            return Verdict(LOUD, 0.0, flags)
+        return Verdict(TURN_DOWN, round(turn_down_gain(m, rules), 2), flags)
+    return Verdict(BRING_UP, round(rules.target_lufs - m.lufs, 2), flags)

@@ -28,14 +28,20 @@ uv sync
 uv run pytest
 uv run masterz crates                      # Serato crates with track counts
 uv run masterz report 2027 "2027 reste"    # measure crates (subcrates included) → reports/<name>.md and .csv
+uv run masterz master "<crate>"            # master in place (asks first; Serato must be closed)
+uv run masterz undo "<crate>"              # restore the originals from ~/Masterz Backup
 ```
-Needs ffmpeg (`brew install ffmpeg`).
+Needs ffmpeg and mp3gain (`brew install ffmpeg mp3gain`).
 
 ## Code map
 - `src/masterz/serato.py`: reads Serato crates (tag format, paths). Read-only.
 - `src/masterz/measure.py`: one ffmpeg pass per track: loudness, LRA, true/sample peak (ffmpeg `ebur128`), overs,
   treble cutoff (numpy FFT), quality label.
-- `src/masterz/classify.py`: pure rules: verdict (mastered / auto / rework / keep dynamics), gain, estimated limiting,
+- `src/masterz/classify.py`: pure rules: verdict (in range / bring up / turn down / loud), planned gain,
   re-download flags. Thresholds in `Rules`.
+- `src/masterz/limiter.py`: true-peak limiter (numpy), no added delay.
+- `src/masterz/audio_io.py`: decode/encode with sample-exact MP3 timing, WAV/AIFF audio chunk replacement.
+- `src/masterz/tags.py`: byte-level ID3 edits (MASTERZ tag, Serato auto-gain), frame snapshots for checks.
+- `src/masterz/master.py`: one track in place: process, checks, backup, replace; undo.
 - `src/masterz/report.py`: parallel measuring with a cache, Markdown + CSV report.
 - `src/masterz/cli.py`: the `masterz` command.

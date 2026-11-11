@@ -8,7 +8,7 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 from datetime import date
 from pathlib import Path
 
-from masterz.classify import AUTO, KEEP_DYNAMICS, MASTERED, REWORK, Rules, Verdict, classify
+from masterz.classify import BRING_UP, IN_RANGE, LOUD, TURN_DOWN, Rules, Verdict, classify
 from masterz.measure import Measurement, measure
 
 REPORTS_DIR = Path("reports")
@@ -61,18 +61,17 @@ def fmt(x: float) -> str:
 
 def row(m: Measurement, v: Verdict) -> str:
     return (f"| {Path(m.path).stem} | {m.lufs:.1f} | {fmt(m.true_peak)} | {m.plr:.1f} | {m.lra:.1f} | "
-            f"{m.quality} | {m.cutoff_khz:.1f} | {fmt(v.gain_db) if v.gain_db else ''} | "
-            f"{v.limit_db:.1f} | {', '.join(v.flags)} |")
+            f"{m.quality} | {m.cutoff_khz:.1f} | {fmt(v.gain_db) if v.gain_db else ''} | {', '.join(v.flags)} |")
 
 
-HEADER = ("| Track | LUFS | True peak | PLR | LRA | Quality | Cutoff kHz | Gain | Limiting | Flags |\n"
-          "|---|---|---|---|---|---|---|---|---|---|")
+HEADER = ("| Track | LUFS | True peak | PLR | LRA | Quality | Cutoff kHz | Planned gain | Flags |\n"
+          "|---|---|---|---|---|---|---|---|---|")
 
 SECTIONS = [
-    (MASTERED, "Already mastered: left untouched"),
-    (AUTO, "Auto: gain + up to 3 dB of limiting"),
-    (REWORK, "Rework: 3 to 6 dB of limiting, you choose full target or keep dynamics"),
-    (KEEP_DYNAMICS, "Keep dynamics: would need over 6 dB of limiting, stops at 3 dB"),
+    (IN_RANGE, "In range: left untouched"),
+    (TURN_DOWN, "Turn down: gain only (lossless for MP3)"),
+    (BRING_UP, "Bring up: gain + at most 3 dB of limiting, as close to the target as that allows"),
+    (LOUD, "Louder than the target, left untouched (turning down is off)"),
 ]
 
 
@@ -83,7 +82,7 @@ def write_report(name: str, measured: list[Measurement], errors: list[str], rule
         f"# Masterz report: {name}",
         "",
         f"{date.today()} · {len(pairs)} tracks · target {rules.target_lufs} LUFS ± {rules.tolerance_lu}, "
-        f"ceiling {rules.ceiling_dbtp} dBTP. Limiting is an upper estimate (decoded MP3 overshoot counts as peak).",
+        f"ceiling {rules.ceiling_dbtp} dBTP. A track brought up may stop short of the target (limiting budget).",
         "",
         "PLR = true peak minus loudness (room left for the punch). LRA = loudness range. "
         "Cutoff = highest frequency with real content.",
@@ -107,7 +106,7 @@ def write_report(name: str, measured: list[Measurement], errors: list[str], rule
     md.write_text("\n".join(lines))
     with open(REPORTS_DIR / f"{safe}.csv", "w", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["path", "verdict", "flags", "gain_db", "limit_db", *Measurement.__dataclass_fields__, "plr", "quality"])
+        w.writerow(["path", "verdict", "flags", "gain_db", *Measurement.__dataclass_fields__, "plr", "quality"])
         for m, v in pairs:
-            w.writerow([m.path, v.verdict, " ".join(v.flags), v.gain_db, v.limit_db, *m.to_dict().values()])
+            w.writerow([m.path, v.verdict, " ".join(v.flags), v.gain_db, *m.to_dict().values()])
     return md

@@ -8,8 +8,11 @@ authors = [
 ]
 requires-python = ">=3.14"
 dependencies = [
+    "mutagen>=1.48.1",
     "numpy>=2.5.4",
+    "pyloudnorm>=0.2.0",
     "rich>=15.0.0",
+    "scipy>=1.18.1",
     "typer>=0.29.0",
 ]
 

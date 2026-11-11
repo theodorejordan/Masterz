@@ -1,4 +1,4 @@
-"""Command line: list crates, analyse crates. Nothing here changes a music file."""
+"""Command line: list crates, analyse crates, master and undo. Only `master` and `undo` change music files."""
 
 from pathlib import Path
 
@@ -6,7 +6,9 @@ import typer
 from rich.console import Console
 from rich.progress import Progress
 
-from masterz import serato
+from masterz import master as mastering
+from masterz import serato, tags
+from masterz.classify import classify
 from masterz.report import measure_all, write_report
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)
@@ -21,15 +23,20 @@ def crates() -> None:
         console.print(f"{'  ' * depth}{crate.parts[-1]}  [dim]{len(serato.crate_tracks(crate))}[/dim]")
 
 
-@app.command()
-def report(names: list[str] = typer.Argument(..., help='Crate names; subcrates are included ("2027" = 2027 and all under it)')) -> None:
-    """Measure the tracks of some crates and write reports/<name>.md and .csv."""
+def crate_paths(names: list[str]) -> list[Path]:
     paths: dict[Path, None] = {}
     for name in names:
         found = serato.tracks_under(name)
         if not found:
             raise typer.BadParameter(f"no crate or empty crate: {name}")
         paths.update(dict.fromkeys(found))
+    return list(paths)
+
+
+@app.command()
+def report(names: list[str] = typer.Argument(..., help='Crate names; subcrates are included ("2027" = 2027 and all under it)')) -> None:
+    """Measure the tracks of some crates and write reports/<name>.md and .csv."""
+    paths = crate_paths(names)
     existing = [p for p in paths if p.exists()]
     missing = [f"{p}: file not found" for p in paths if not p.exists()]
     console.print(f"{len(existing)} tracks" + (f", {len(missing)} missing" if missing else ""))
@@ -39,3 +46,59 @@ def report(names: list[str] = typer.Argument(..., help='Crate names; subcrates a
         measured, errors = measure_all(existing, lambda done, total, p: progress.update(task, completed=done))
     md = write_report(" + ".join(names), measured, missing + errors)
     console.print(f"Report: {md}")
+
+
+@app.command()
+def master(
+    names: list[str] = typer.Argument(..., help="Crate names (subcrates included)"),
+    include_flagged: bool = typer.Option(False, help="Also master tracks on the re-download list"),
+    yes: bool = typer.Option(False, "--yes", help="Don't ask for confirmation"),
+) -> None:
+    """Master the tracks of some crates in place (originals backed up to ~/Masterz Backup)."""
+    if mastering.serato_running():
+        raise typer.Exit(console.print("[red]Serato is open: close it first.[/red]") or 1)
+    paths = [p for p in crate_paths(names) if p.exists()]
+    with Progress(console=console) as progress:
+        task = progress.add_task("Measuring", total=len(paths))
+        measured, errors = measure_all(paths, lambda done, total, p: progress.update(task, completed=done))
+
+    todo, skipped = [], []
+    for m in measured:
+        p, v = Path(m.path), classify(m)
+        if tags.read_masterz(p):
+            skipped.append((p, "already mastered by Masterz"))
+        elif not v.touched:
+            skipped.append((p, v.verdict))
+        elif v.redownload and not include_flagged:
+            skipped.append((p, "re-download list: " + ", ".join(v.flags)))
+        elif p.suffix.lower() not in (".mp3", ".wav", ".aif", ".aiff"):
+            skipped.append((p, f"{p.suffix} not handled yet"))
+        else:
+            todo.append((p, m, v))
+    for p, why in skipped:
+        console.print(f"[dim]skip  {p.stem}  ({why})[/dim]")
+    for p, m, v in todo:
+        console.print(f"master  {p.stem}  [dim]{m.lufs:.1f} LUFS, {v.verdict}[/dim]")
+    if not todo or not (yes or typer.confirm(f"Master {len(todo)} tracks in place?")):
+        return
+
+    for p, m, v in todo:
+        try:
+            r = mastering.master_track(p, m, v)
+            console.print(f"[green]done[/green]  {p.stem}: {r.lufs_before:.1f} → {r.lufs_after:.1f} LUFS, "
+                          f"peak {r.true_peak_after:.1f} dBTP, limiting {r.max_reduction_db:.1f} dB ({r.mode})")
+        except Exception as e:  # one track failing must not stop the others; nothing was written for it
+            console.print(f"[red]failed[/red]  {p.stem}: {e}")
+    console.print(f"Backups and log: {mastering.BACKUP_DIR}")
+
+
+@app.command()
+def undo(names: list[str] = typer.Argument(..., help="Crate names (subcrates included)")) -> None:
+    """Put back the original files of the tracks Masterz mastered in some crates."""
+    done = 0
+    for p in crate_paths(names):
+        if p.exists() and tags.read_masterz(p) and mastering.backup_path(p).exists():
+            mastering.undo(p)
+            console.print(f"restored  {p.stem}")
+            done += 1
+    console.print(f"{done} tracks restored")

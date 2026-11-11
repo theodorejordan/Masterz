@@ -1,37 +1,47 @@
-from masterz.classify import (AUTO, CLIPPED, FAKE_QUALITY, KEEP_DYNAMICS, LOW_BITRATE, MASTERED, REWORK, SQUASHED,
+from masterz.classify import (BRING_UP, CLIPPED, FAKE_QUALITY, IN_RANGE, LOUD, LOW_BITRATE, SQUASHED, TURN_DOWN, Rules,
                               classify)
 from masterz.measure import Measurement
 
 
-def track(lufs=-9.0, true_peak=-1.0, bitrate=320, cutoff=20.3, overs=0.0, codec="mp3") -> Measurement:
+def track(lufs=-11.0, true_peak=-1.0, bitrate=320, cutoff=20.3, overs=0.0, codec="mp3") -> Measurement:
     return Measurement(path="x.mp3", codec=codec, bitrate_kbps=bitrate, sample_rate=44100, duration_s=360,
                        lufs=lufs, lra=5, true_peak=true_peak, sample_peak=true_peak, overs_per_min=overs,
                        cutoff_khz=cutoff)
 
 
-def test_loud_enough_is_untouched_even_when_louder():
-    assert classify(track(lufs=-9.8)).verdict == MASTERED
-    assert classify(track(lufs=-6.5, true_peak=0.5)).verdict == MASTERED
+def test_within_tolerance_is_untouched():
+    assert classify(track(lufs=-11.9)).verdict == IN_RANGE
+    assert classify(track(lufs=-10.1)).verdict == IN_RANGE
 
 
-def test_quiet_track_with_headroom_needs_little_limiting():
-    v = classify(track(lufs=-12, true_peak=-3))  # +3 dB of gain puts the peak at 0, 1 dB over the ceiling
-    assert (v.verdict, v.gain_db, v.limit_db) == (AUTO, 3.0, 1.0)
+def test_quiet_track_is_brought_up():
+    v = classify(track(lufs=-14))
+    assert (v.verdict, v.gain_db) == (BRING_UP, 3.0)
 
 
-def test_limiting_bands():
-    assert classify(track(lufs=-13, true_peak=0)).verdict == REWORK  # 5 dB
-    assert classify(track(lufs=-16, true_peak=0)).verdict == KEEP_DYNAMICS  # 8 dB
+def test_loud_mp3_is_turned_down_in_mp3gain_steps():
+    assert classify(track(lufs=-8)).gain_db == -3.0  # 2 steps of 1.5 dB
+    assert classify(track(lufs=-9.6)).gain_db == -1.5  # at least one step
+    assert classify(track(lufs=-6.6)).gain_db == -4.5  # 4.4 dB → 3 steps
+
+
+def test_loud_wav_is_turned_down_exactly():
+    v = classify(track(lufs=-8.3, codec="pcm_s16le", bitrate=None))
+    assert (v.verdict, v.gain_db) == (TURN_DOWN, -2.7)
+
+
+def test_turning_down_can_be_switched_off():
+    assert classify(track(lufs=-7), Rules(turn_down=False)).verdict == LOUD
 
 
 def test_redownload_flags():
     assert classify(track(bitrate=192)).flags == [LOW_BITRATE]
     assert classify(track(cutoff=16.5)).flags == [FAKE_QUALITY]
     assert classify(track(codec="pcm_s16le", bitrate=None, cutoff=15.3)).flags == [FAKE_QUALITY]
-    assert classify(track(overs=20000)).redownload
     assert CLIPPED in classify(track(overs=20000)).flags
+    assert classify(track(overs=20000)).redownload
 
 
 def test_squashed_is_informational_only():
     v = classify(track(lufs=-6, true_peak=0))
-    assert v.flags == [SQUASHED] and not v.redownload
+    assert SQUASHED in v.flags and not v.redownload

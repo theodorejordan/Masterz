@@ -1,0 +1,199 @@
+"""Master one track in place, safely: plan → process → checks → backup → replace. And undo.
+
+Order of safety:
+1. Serato must be closed (it rewrites its database and tags when it quits).
+2. The new file is built next to the original under a hidden temporary name, then checked:
+   timing identical to the original (for players that read MP3 gapless info and for those that don't),
+   loudness and true peak as planned, every tag frame still there.
+3. Only then: the original is copied to the backup folder (checked byte for byte), and the new file replaces it
+   in one step (`os.replace`). The backup folder keeps the same sub-paths, and a log of every change (for undo).
+"""
+
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+from dataclasses import asdict, dataclass
+from datetime import datetime
+from pathlib import Path
+
+import numpy as np
+import pyloudnorm
+
+from masterz import audio_io, tags
+from masterz.classify import BRING_UP, MP3GAIN_STEP_DB, TURN_DOWN, Rules, Verdict
+from masterz.limiter import limit, true_peak_db
+from masterz.measure import Measurement, measure
+
+BACKUP_DIR = Path.home() / "Masterz Backup"  # outside ~/Music, so no DJ software imports it by mistake
+LOG_FILE = BACKUP_DIR / "log.jsonl"
+VERSION = 1
+LIMITER_CEILING_DB = -1.3  # before encoding; MP3 encoding adds a little overshoot, checked against Rules.ceiling_dbtp
+CEILING_STEP_DB = 0.2  # extra margin when the encoded file overshoots
+MAX_TRIES = 3
+TIMING_WINDOW_S = 20
+MIN_USEFUL_GAIN_DB = 0.3
+
+
+class MasterzError(Exception):
+    pass
+
+
+@dataclass
+class Result:
+    path: str
+    mode: str  # the verdict acted on: "bring-up" or "turn-down"
+    gain_db: float
+    max_reduction_db: float  # deepest gain reduction of the limiter (0 when turned down)
+    lufs_before: float
+    lufs_after: float
+    true_peak_before: float
+    true_peak_after: float
+    backup: str
+    date: str
+
+
+def serato_running() -> bool:
+    return subprocess.run(["pgrep", "-xq", "Serato DJ Pro"]).returncode == 0
+
+
+def bring_up_audio(audio: np.ndarray, sample_rate: int, wish_db: float, rules: Rules, ceiling_db: float):
+    """(audio, gain dB, deepest gain reduction dB). As close to the target as `limit_budget_db` of limiting allows."""
+    meter = pyloudnorm.Meter(sample_rate)
+    cap = ceiling_db + rules.limit_budget_db - true_peak_db(audio)  # more gain would need more limiting
+    if cap < MIN_USEFUL_GAIN_DB:
+        raise MasterzError("its peaks are already too high to bring it up gently")
+    gain = min(wish_db, cap)
+    for _ in range(3):  # limiting lowers the loudness a little: aim again, within the cap
+        out, reduction = limit(audio * 10 ** (gain / 20), sample_rate, ceiling_db)
+        lufs = meter.integrated_loudness(out)
+        if lufs > rules.target_lufs + 0.1:
+            gain -= lufs - rules.target_lufs
+        elif lufs < rules.target_lufs - 0.1 and gain < cap - 0.05:
+            gain = min(cap, gain + rules.target_lufs - lufs)
+        else:
+            break
+    return out, gain, reduction
+
+
+def write_bring_up(path: Path, tmp: Path, m: Measurement, v: Verdict, rules: Rules):
+    audio, sample_rate = audio_io.decode(path)
+    ceiling = LIMITER_CEILING_DB
+    for _ in range(MAX_TRIES):
+        out, gain, reduction = bring_up_audio(audio, sample_rate, v.gain_db, rules, ceiling)
+        if path.suffix.lower() == ".mp3":
+            layout = audio_io.mp3_layout(path)
+            to_encode, header = audio_io.prepare_mp3(out, layout)
+            tmp.write_bytes(audio_io.build_mp3(audio_io.encode_mp3(to_encode, sample_rate, header, tmp), layout))
+        else:
+            layout = audio_io.pcm_layout(path)
+            tmp.write_bytes(audio_io.build_pcm(path.read_bytes(), layout, audio_io.to_pcm(out, layout)))
+        after = measure(tmp)
+        if after.true_peak <= rules.ceiling_dbtp:
+            return after, gain, reduction
+        ceiling -= after.true_peak - rules.ceiling_dbtp + CEILING_STEP_DB  # lower by the overshoot seen
+    raise MasterzError(f"true peak {after.true_peak} dBTP stays above {rules.ceiling_dbtp}")
+
+
+def write_turn_down(path: Path, tmp: Path, m: Measurement, v: Verdict):
+    """Gain down only. MP3: mp3gain changes each frame's gain field, no re-encoding (lossless, timing untouched)."""
+    if path.suffix.lower() == ".mp3":
+        shutil.copyfile(path, tmp)
+        steps = round(v.gain_db / MP3GAIN_STEP_DB)
+        subprocess.run(["mp3gain", "-g", str(steps), "-s", "s", "-c", "-q", str(tmp)], capture_output=True, check=True)
+        return measure(tmp), steps * MP3GAIN_STEP_DB, 0.0
+    audio, _ = audio_io.decode(path)
+    layout = audio_io.pcm_layout(path)
+    out = audio * 10 ** (v.gain_db / 20)
+    tmp.write_bytes(audio_io.build_pcm(path.read_bytes(), layout, audio_io.to_pcm(out, layout)))
+    return measure(tmp), v.gain_db, 0.0
+
+
+def check_timing(original: Path, new: Path, sample_rate: int) -> None:
+    length = TIMING_WINDOW_S * sample_rate
+    pairs = [(audio_io.decode(original)[0], audio_io.decode(new)[0])]
+    if original.suffix.lower() == ".mp3":
+        pairs.append((audio_io.decode_raw(original), audio_io.decode_raw(new)))
+    for a, b in pairs:
+        start = max(0, min(len(a), len(b)) // 3)  # a busy part of the track, not the intro
+        lag = audio_io.offset(a, b, start, length)
+        if lag != 0:
+            raise MasterzError(f"timing moved by {lag} samples: not written")
+
+
+def sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        while chunk := f.read(1 << 20):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def backup_path(path: Path) -> Path:
+    return BACKUP_DIR / path.resolve().relative_to("/")
+
+
+SUPPORTED = (".mp3", ".wav", ".aif", ".aiff")
+
+
+def master_track(path: Path, m: Measurement, v: Verdict, rules: Rules = Rules()) -> Result:
+    if serato_running():
+        raise MasterzError("Serato is open: close it first")
+    if tags.read_masterz(path):
+        raise MasterzError("already mastered by Masterz")
+    if not v.touched:
+        raise MasterzError("nothing to do")
+    if path.suffix.lower() not in SUPPORTED:
+        raise audio_io.UnsupportedFile(f"{path.suffix} files are not handled yet")
+
+    tmp = path.with_name(f".{path.name}.masterz-tmp")
+    try:
+        if v.verdict == TURN_DOWN:
+            after, gain, reduction = write_turn_down(path, tmp, m, v)
+        else:
+            after, gain, reduction = write_bring_up(path, tmp, m, v, rules)
+
+        check_timing(path, tmp, m.sample_rate)
+        before_frames = tags.frames_snapshot(path)
+        info = {"v": VERSION, "mode": v.verdict, "gain": round(gain, 2), "limit": round(reduction, 2),
+                "lufs_before": m.lufs, "lufs_after": after.lufs, "date": datetime.now().isoformat(timespec="seconds")}
+        tags.mark_mastered(tmp, info, after.lufs - m.lufs)
+        after_frames = tags.frames_snapshot(tmp)
+        changed = {k for k in before_frames if after_frames.get(k) != before_frames[k]}
+        if changed - {f"GEOB:{tags.AUTOTAGS}"}:
+            raise MasterzError(f"tags changed by mistake: {sorted(changed)}")
+
+        backup = backup_path(path)
+        backup.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(path, backup)
+        if sha256(backup) != sha256(path):
+            raise MasterzError("backup copy differs from the original")
+        shutil.copymode(path, tmp)
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+    result = Result(str(path), v.verdict, round(gain, 2), round(reduction, 2), m.lufs, after.lufs,
+                    m.true_peak, after.true_peak, str(backup), info["date"])
+    BACKUP_DIR.mkdir(parents=True, exist_ok=True)
+    with open(LOG_FILE, "a") as f:
+        f.write(json.dumps({"action": "master"} | asdict(result)) + "\n")
+    return result
+
+
+def undo(path: Path) -> None:
+    """Put the original file back from the backup."""
+    if serato_running():
+        raise MasterzError("Serato is open: close it first")
+    backup = backup_path(path)
+    if not backup.exists():
+        raise MasterzError("no backup for this file")
+    tmp = path.with_name(f".{path.name}.masterz-tmp")
+    shutil.copy2(backup, tmp)
+    if sha256(tmp) != sha256(backup):
+        tmp.unlink()
+        raise MasterzError("restored copy differs from the backup")
+    os.replace(tmp, path)
+    with open(LOG_FILE, "a") as f:
+        f.write(json.dumps({"action": "undo", "path": str(path), "date": datetime.now().isoformat(timespec="seconds")}) + "\n")

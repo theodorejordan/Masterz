@@ -27,8 +27,9 @@ export function App() {
   const [filter, setFilter] = useState<Filter>('all');
   const [job, setJob] = useState<Job | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [showSettings, setShowSettings] = useState(false);
-  const [showGuide, setShowGuide] = useState(location.search.includes('guide')); // ?guide opens it (handy for a link)
+  // One side panel at a time: the guide or the settings. ?guide in the URL opens the guide (handy for a link).
+  const [panel, setPanel] = useState<'guide' | 'settings' | null>(location.search.includes('guide') ? 'guide' : null);
+  const togglePanel = (p: 'guide' | 'settings') => setPanel(panel === p ? null : p);
 
   const refreshTracks = (name = crate) => name && api.tracks(name).then(setTracks).catch((e) => setError(e.message));
 
@@ -111,16 +112,15 @@ export function App() {
           <span class="dot" aria-hidden="true" />
           {seratoOpen ? 'serato is open: close it to master' : 'serato closed'}
         </span>
-        <button class="btn btn-small" aria-pressed={showGuide} onClick={() => setShowGuide(!showGuide)}>
+        <button class="btn btn-small" aria-pressed={panel === 'guide'} onClick={() => togglePanel('guide')}>
           how to read
         </button>
         {state && (
-          <button class="btn btn-small" aria-pressed={showSettings} onClick={() => setShowSettings(!showSettings)}>
+          <button class="btn btn-small" aria-pressed={panel === 'settings'} onClick={() => togglePanel('settings')}>
             target
           </button>
         )}
       </header>
-      {showSettings && state && <SettingsPanel state={state} onSaved={(s) => { setState(s); refreshTracks(); }} />}
 
       <div class="body">
         <nav class="sidebar" aria-label="Crates" aria-disabled={locked} title={locked ? 'Wait for the job to finish' : undefined}>
@@ -195,7 +195,17 @@ export function App() {
         </main>
       </div>
 
-      {showGuide && state && <Guide settings={state.settings} onClose={() => setShowGuide(false)} />}
+      {panel === 'guide' && state && <Guide settings={state.settings} onClose={() => setPanel(null)} />}
+      {panel === 'settings' && state && (
+        <SettingsPanel
+          state={state}
+          onClose={() => setPanel(null)}
+          onSaved={(s) => {
+            setState(s);
+            refreshTracks();
+          }}
+        />
+      )}
       {job && !(job.running && job.kind !== 'analyse') && <JobBar job={job} onClose={() => setJob(null)} />}
     </div>
   );
@@ -251,7 +261,7 @@ function JobBar(props: { job: Job; onClose: () => void }) {
   );
 }
 
-function SettingsPanel(props: { state: State; onSaved: (s: State) => void }) {
+function SettingsPanel(props: { state: State; onSaved: (s: State) => void; onClose: () => void }) {
   const s = props.state.settings;
   const [target, setTarget] = useState(s.target_lufs);
   const [turnDown, setTurnDown] = useState(s.turn_down);
@@ -268,7 +278,13 @@ function SettingsPanel(props: { state: State; onSaved: (s: State) => void }) {
     }
   };
   return (
-    <section class="settings" aria-label="Settings">
+    <aside class="guide settings" aria-label="Target and settings">
+      <div class="guide-head">
+        <h2>target</h2>
+        <button class="btn-link" onClick={props.onClose}>
+          Close
+        </button>
+      </div>
       <label>
         Target loudness
         <span class="field">
@@ -297,6 +313,6 @@ function SettingsPanel(props: { state: State; onSaved: (s: State) => void }) {
       </button>
       {error && <p class="error">{error}</p>}
       <p class="caption">Backups: {props.state.backup_dir}</p>
-    </section>
+    </aside>
   );
 }

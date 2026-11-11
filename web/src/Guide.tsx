@@ -11,7 +11,7 @@ export function Guide(props: { settings: Settings; onClose: () => void }) {
   return (
     <aside class="guide" aria-label="How to read Masterz">
       <div class="guide-head">
-        <h2>How to read it</h2>
+        <h2>how to read</h2>
         <button class="btn-link" onClick={props.onClose}>
           Close
         </button>

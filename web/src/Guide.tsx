@@ -94,10 +94,10 @@ export function Guide(props: { settings: Settings; onClose: () => void }) {
       <h3>Tags</h3>
       <dl>
         <dt>
-          <span class="tag">MP3 320k</span>
+          <span class="tag">MP3 320K</span>
         </dt>
         <dd>
-          The file's format and quality (data per second). 320k or WAV/FLAC: full quality. "VBR": variable bitrate,
+          The file's format and quality (data per second). 320K or WAV/FLAC: full quality. "VBR": variable bitrate,
           the average is shown.
         </dd>
         {Object.entries(FLAG_LABELS).map(([key, f]) => (

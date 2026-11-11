@@ -3,7 +3,7 @@
 Master DJ tracks on your Mac so they all play at the same loudness, without killing their dynamics.
 Already-mastered tracks are left alone, and Serato keeps its cues, beatgrids, play counts and crates.
 
-> **Status:** step 4 of 5: the app works; polish and preview come next. See [`docs/STATUS.md`](docs/STATUS.md).
+> **Status:** `v0.1.0`, first release. See [`CHANGELOG.md`](CHANGELOG.md). See [`docs/STATUS.md`](docs/STATUS.md).
 
 ## Install
 

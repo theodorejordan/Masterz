@@ -116,7 +116,7 @@ export function App() {
         </button>
         {state && (
           <button class="btn btn-small" aria-pressed={showSettings} onClick={() => setShowSettings(!showSettings)}>
-            target {state.settings.target_lufs} lufs
+            target
           </button>
         )}
       </header>

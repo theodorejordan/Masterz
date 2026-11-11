@@ -804,3 +804,13 @@ th[aria-sort='descending'] .th-sort {
 .info:focus .info-tip {
   display: block;
 }
+
+/* While mastering or restoring, the crate tree can't be used */
+.sidebar[aria-disabled='true'] {
+  cursor: not-allowed;
+}
+
+.sidebar[aria-disabled='true'] .tree {
+  opacity: 0.45;
+  pointer-events: none;
+}

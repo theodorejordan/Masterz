@@ -55,6 +55,7 @@ export function App() {
   const run = (p: Promise<Job>) => p.then(setJob).catch((e) => setError(e.message));
 
   const open = async (name: string) => {
+    if (locked) return;
     setCrate(name);
     setSelected(new Set());
     setError(null);
@@ -90,6 +91,7 @@ export function App() {
   const toMaster = chosen.filter(canMaster);
   const toUndo = chosen.filter(canUndo);
   const busy = !!job?.running;
+  const locked = busy && job?.kind !== 'analyse'; // mastering or restoring: stay on this crate until it's done
   const seratoOpen = !!state?.serato_running;
 
   const toggle = (path: string) => {
@@ -118,7 +120,7 @@ export function App() {
       {showSettings && state && <SettingsPanel state={state} onSaved={(s) => { setState(s); refreshTracks(); }} />}
 
       <div class="body">
-        <nav class="sidebar" aria-label="Crates">
+        <nav class="sidebar" aria-label="Crates" aria-disabled={locked} title={locked ? 'Wait for the job to finish' : undefined}>
           <CrateTree crates={crates} selected={crate} onSelect={open} />
         </nav>
 

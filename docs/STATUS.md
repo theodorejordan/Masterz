@@ -15,8 +15,17 @@ Last updated: 2026-11-11. Update this file whenever a step starts or ends, or a 
 
 ## Next conversation: start here
 1. **`v0.1.0` released** (2026-11-11). Owner: "it works really well". Serato test passed on "djing course".
-2. **Next: discuss features.** The owner has ideas of their own: ask for them first. Proposals made on 2026-11-11:
-   - replace a re-download track by a better copy while keeping its Serato data (tags + timing check);
+2. **Next feature, agreed (2026-11-11): replace a track by a better copy, keeping its Serato data.**
+   For tracks on the re-download list. The owner picks the new file (any name, maybe another format); Masterz:
+   - checks it is the same track and lines up in time with the old one (cross-correlation, like the timing check),
+     so cues, loops and the beatgrid stay right; refuses and says by how much it's off otherwise
+     (later maybe: shift the audio to line it up);
+   - writes the new audio at the old path, same name, with every tag of the old file (cues, play count, crates stay
+     linked); backup of the old file, Undo; then measures and masters it like any other track;
+   - to discuss first: a new file in another format (e.g. WAV for an old MP3 path: the extension can't change
+     without breaking Serato's link, so encode to the old format?), and where the new files come from (a picker,
+     a drop zone, a "Downloads" folder match by name).
+   Then the other proposals, after the owner's own ideas:
    - Rekordbox / USB / CDJ check of mastered tracks;
    - FLAC and M4A support (16 + 5 tracks);
    - Serato manual gain (`RVA2:SeratoGain`, 65 MP3s) reset on tracks brought up;

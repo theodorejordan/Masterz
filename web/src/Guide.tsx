@@ -4,7 +4,7 @@ import type { Settings } from './api.ts';
 import { FLAG_LABELS, LoudnessLine } from './Tracks.tsx';
 
 export function Guide(props: { settings: Settings; onClose: () => void }) {
-  const { target_lufs: target, tolerance_lu: tol, limit_budget_db: budget } = props.settings;
+  const { target_lufs: target, tolerance_lu: tol, limit_budget_db: budget, punch_floor_db: floor, ceiling_dbtp: ceiling } = props.settings;
   const line = (from: number, to: number | null, done: boolean) => (
     <LoudnessLine from={from} to={to} done={done} target={target} tolerance={tol} />
   );
@@ -44,12 +44,15 @@ export function Guide(props: { settings: Settings; onClose: () => void }) {
         <dt>Punch</dt>
         <dd>
           The room between the peaks and the average level, in dB. Around 12–16: kicks and snares jump out. Under 9.5:
-          a dense master, loud but flat. Limiting lowers it, so Masterz limits {budget} dB at most.
+          a dense master, loud but flat. A track brought up keeps at least {floor}: its peaks end at {ceiling}, so it
+          goes up to {ceiling - floor} LUFS at most.
         </dd>
         <dt>Limiting</dt>
         <dd>
-          Turning down only the highest peaks, for the moment they happen, so the rest can come up. A little is
-          transparent; a lot flattens the track.
+          Turning down only the highest peaks, for the moment they happen, so the rest can come up. It first brings
+          peaks that are already too high under {ceiling} dBTP (safety), and only what's left makes the track louder.
+          About 3 dB is transparent, 4–5 dB is usually fine on punchy tracks, 6+ softens the kick. Masterz uses {budget}{' '}
+          dB at most.
         </dd>
       </dl>
 
@@ -74,8 +77,8 @@ export function Guide(props: { settings: Settings; onClose: () => void }) {
       <dl>
         <dt>Bring up</dt>
         <dd>
-          Quieter than the range: volume up + at most {budget} dB of limiting. It goes as close to the target as that
-          allows, so very quiet tracks can stay a little below: their kick is already at the ceiling.
+          Quieter than the range: volume up + at most {budget} dB of limiting, up to {Math.min(target, ceiling - floor)}{' '}
+          LUFS. Very quiet tracks can stay a little below: their kick is already at the ceiling.
         </dd>
         <dt>Turn down</dt>
         <dd>

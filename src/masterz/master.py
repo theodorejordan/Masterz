@@ -22,7 +22,8 @@ import numpy as np
 import pyloudnorm
 
 from masterz import audio_io, tags
-from masterz.classify import BRING_UP, MP3GAIN_STEP_DB, TURN_DOWN, Rules, Verdict
+from masterz.classify import MIN_BRING_UP_DB as MIN_USEFUL_GAIN_DB
+from masterz.classify import MP3GAIN_STEP_DB, TURN_DOWN, Rules, Verdict, bring_up_aim
 from masterz.limiter import limit, true_peak_db
 from masterz.measure import Measurement, measure
 
@@ -33,7 +34,7 @@ LIMITER_CEILING_DB = -1.3  # before encoding; MP3 encoding adds a little oversho
 CEILING_STEP_DB = 0.2  # extra margin when the encoded file overshoots
 MAX_TRIES = 3
 TIMING_WINDOW_S = 20
-MIN_USEFUL_GAIN_DB = 0.5  # LU: a bring-up that gains less isn't worth a re-encode (owner, 2026-11-11)
+
 
 
 class MasterzError(Exception):
@@ -59,8 +60,10 @@ def serato_running() -> bool:
 
 
 def bring_up_audio(audio: np.ndarray, sample_rate: int, wish_db: float, rules: Rules, ceiling_db: float):
-    """(audio, gain dB, deepest gain reduction dB). As close to the target as `limit_budget_db` of limiting allows."""
+    """(audio, gain dB, deepest gain reduction dB). Up to `bring_up_aim` (target or punch floor), with at most
+    `limit_budget_db` of limiting. The limiting first brings the peaks under the ceiling, what's left raises the loudness."""
     meter = pyloudnorm.Meter(sample_rate)
+    aim = bring_up_aim(rules)
     cap = ceiling_db + rules.limit_budget_db - true_peak_db(audio)  # more gain would need more limiting
     if cap < MIN_USEFUL_GAIN_DB:
         raise MasterzError("its peaks are already too high to bring it up gently")
@@ -68,10 +71,10 @@ def bring_up_audio(audio: np.ndarray, sample_rate: int, wish_db: float, rules: R
     for _ in range(3):  # limiting lowers the loudness a little: aim again, within the cap
         out, reduction = limit(audio * 10 ** (gain / 20), sample_rate, ceiling_db)
         lufs = meter.integrated_loudness(out)
-        if lufs > rules.target_lufs + 0.1:
-            gain -= lufs - rules.target_lufs
-        elif lufs < rules.target_lufs - 0.1 and gain < cap - 0.05:
-            gain = min(cap, gain + rules.target_lufs - lufs)
+        if lufs > aim + 0.1:
+            gain -= lufs - aim
+        elif lufs < aim - 0.1 and gain < cap - 0.05:
+            gain = min(cap, gain + aim - lufs)
         else:
             break
     return out, gain, reduction

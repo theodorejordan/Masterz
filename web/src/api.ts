@@ -2,7 +2,14 @@
 
 export type Crate = { name: string; parts: string[]; count: number };
 
-export type Settings = { target_lufs: number; tolerance_lu: number; turn_down: boolean; limit_budget_db: number };
+export type Settings = {
+  target_lufs: number;
+  tolerance_lu: number;
+  turn_down: boolean;
+  limit_budget_db: number;
+  punch_floor_db: number;
+  ceiling_dbtp: number;
+};
 
 export type State = { serato_running: boolean; settings: Settings; backup_dir: string };
 
@@ -59,7 +66,7 @@ export const api = {
   analyse: (paths: string[]) => call<Job>('POST', '/api/analyse', { paths }),
   master: (paths: string[]) => call<Job>('POST', '/api/master', { paths }),
   undo: (paths: string[]) => call<Job>('POST', '/api/undo', { paths }),
-  saveSettings: (s: Pick<Settings, 'target_lufs' | 'turn_down' | 'limit_budget_db'>) =>
+  saveSettings: (s: Pick<Settings, 'target_lufs' | 'turn_down' | 'limit_budget_db' | 'punch_floor_db'>) =>
     call<Settings>('PUT', '/api/settings', s),
 };
 

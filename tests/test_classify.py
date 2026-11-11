@@ -14,9 +14,10 @@ def test_within_tolerance_is_untouched():
     assert classify(track(lufs=-10.1)).verdict == IN_RANGE
 
 
-def test_quiet_track_is_brought_up():
+def test_quiet_track_is_brought_up_to_the_punch_floor():
     v = classify(track(lufs=-14))
-    assert (v.verdict, v.gain_db) == (BRING_UP, 3.0)
+    assert (v.verdict, v.gain_db) == (BRING_UP, 2.0)  # to -12: peaks at -1 leave 11 dB of punch
+    assert classify(track(lufs=-14), Rules(punch_floor_db=9)).gain_db == 3.0  # a lower floor allows the target
 
 
 def test_loud_mp3_is_turned_down_in_mp3gain_steps():

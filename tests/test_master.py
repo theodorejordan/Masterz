@@ -85,7 +85,7 @@ def test_master_in_place_then_undo(tmp_path, kind):
     r = master.master_track(f, m, v)
 
     after = measure(f)
-    assert after.lufs == pytest.approx(-11, abs=0.3)
+    assert after.lufs == pytest.approx(-12, abs=0.3)  # the punch floor's cap
     assert after.true_peak <= -1.0
     assert classify(after).verdict == IN_RANGE
     t = ID3(f) if f.suffix == ".mp3" else (WAVE(f) if f.suffix == ".wav" else AIFF(f)).tags

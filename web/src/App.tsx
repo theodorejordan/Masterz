@@ -147,9 +147,6 @@ export function App() {
                 <button class="btn-link" onClick={() => setSelected(new Set(shown.map((t) => t.path)))}>
                   Select all
                 </button>
-                <button class="btn-link" onClick={() => setSelected(new Set(tracks.filter(canMaster).map((t) => t.path)))}>
-                  Select to do
-                </button>
                 <button class="btn-link" disabled={selected.size === 0} onClick={() => setSelected(new Set())}>
                   Clear
                 </button>
@@ -237,10 +234,11 @@ function SettingsPanel(props: { state: State; onSaved: (s: State) => void }) {
   const [target, setTarget] = useState(s.target_lufs);
   const [turnDown, setTurnDown] = useState(s.turn_down);
   const [budget, setBudget] = useState(s.limit_budget_db);
+  const [floor, setFloor] = useState(s.punch_floor_db);
   const [error, setError] = useState<string | null>(null);
   const save = async () => {
     try {
-      const settings = await api.saveSettings({ target_lufs: target, turn_down: turnDown, limit_budget_db: budget });
+      const settings = await api.saveSettings({ target_lufs: target, turn_down: turnDown, limit_budget_db: budget, punch_floor_db: floor });
       props.onSaved({ ...props.state, settings });
       setError(null);
     } catch (e) {
@@ -258,7 +256,14 @@ function SettingsPanel(props: { state: State; onSaved: (s: State) => void }) {
       <label>
         Most limiting when bringing a track up
         <span class="field">
-          <input class="text-input" type="number" step="0.5" min="0" max="6" value={budget} onInput={(e) => setBudget(+e.currentTarget.value)} /> dB
+          <input class="text-input" type="number" step="0.5" min="0" max="8" value={budget} onInput={(e) => setBudget(+e.currentTarget.value)} /> dB
+        </span>
+      </label>
+      <label>
+        Punch to keep when bringing up
+        <span class="field">
+          <input class="text-input" type="number" step="0.5" min="6" max="16" value={floor} onInput={(e) => setFloor(+e.currentTarget.value)} /> dB
+          <span class="muted">(up to {(s.ceiling_dbtp - floor).toFixed(1)} LUFS)</span>
         </span>
       </label>
       <label class="check">

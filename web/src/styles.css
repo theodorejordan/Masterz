@@ -625,3 +625,85 @@ th[aria-sort='descending'] .th-sort {
 .legend .meter {
   flex-shrink: 0;
 }
+
+/* Listening */
+.col-listen {
+  width: 28px;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+}
+
+.listen {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.listen svg {
+  transition: transform 0.15s;
+}
+
+.listen[aria-expanded='true'] {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+.listen[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+
+.tracks tbody tr.row-player,
+.tracks tbody tr.row-player:hover {
+  background: var(--felt);
+  cursor: default;
+}
+
+.player {
+  padding: 6px 4px 10px;
+}
+
+.player-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.play {
+  min-width: 108px;
+}
+
+.wave {
+  display: block;
+  width: 100%;
+  height: 64px;
+  cursor: crosshair;
+}
+
+.wave-bar {
+  stroke: var(--ink);
+  stroke-width: 0.8;
+  vector-effect: non-scaling-stroke;
+}
+
+.wave-excerpt {
+  fill: var(--ground);
+  stroke: var(--ink);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.wave-head {
+  stroke: var(--danger);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}

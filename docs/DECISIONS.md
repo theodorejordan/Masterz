@@ -124,10 +124,28 @@ Log of technical and design decisions. Newest entries at the bottom of each sect
   "dense master" tag, loudness, a loudness line (target range, where the track is, where it goes or went), punch
   (peak-to-loudness), status (mastered with before → after, in range, bring up, turn down, re-download, not analysed).
 - Opening a crate analyses its unmeasured tracks in the background. Filters: All / To do / Mastered / Re-download.
-  "Select to do", then Master; Undo on mastered tracks. Both disabled while Serato is open (shown in the top bar).
+  Select, then Master; Undo on mastered tracks. Both disabled while Serato is open (shown in the top bar).
 - One job at a time, progress at the bottom, failures listed with their reason.
 - Settings (target, limiting budget, turn down on/off) in a panel from the top bar, saved in `reports/settings.json`.
 - **How to read** panel (owner, 2026-11-11): what Masterz does, the terms (LUFS, target, peak, punch, limiting), the
   loudness line with drawn examples, statuses and tags. `?guide` in the URL opens it.
 - **Sortable columns** (owner): track, file quality (bitrate; lossless highest), loudness, punch, status.
   Click: ascending, again: descending, again: the crate's order.
+
+## Punch floor and listening (owner, 2026-11-11)
+
+- Tracks brought up with 3 dB stopped short (Letta Mbulu – The Village −17 → −15.1): the limiting first brings peaks
+  already above the ceiling down to −1, only the rest raises the loudness. Measured on 6 of them: each extra 1.5 dB
+  of limiting gains about 0.8–1 LU.
+- **Limiting budget 4.5 dB** by default (3 is transparent, 4–5 fine on punchy tracks, 6+ softens the kick) and a
+  **punch floor of 11 dB**. Both are settings. After limiting, peaks sit at the ceiling, so punch = −1 − loudness:
+  the floor caps a bring-up at −12 LUFS, the bottom of the range. A track less than 0.5 LU under what a bring-up can
+  reach counts as in range.
+- **Listening**: a ▾ button on each row opens its waveform and plays a 45 s excerpt, picked as the loudest 45 s after
+  the first 20% of the track (skips the DJ intro); a click on the waveform moves it. Mastered tracks: Before (the
+  backup) / After switch at the same moment. `/api/audio` and `/api/waveform` only serve tracks of Serato crates
+  (or their backup). Not loudness-matched: Before/After play at their real levels (the difference is the point).
+- Waveform zoom (owner): trackpad pinch zooms around the pointer (down to 4 s), a sideways swipe pans, "Whole track"
+  resets. The waveform has 4,000 points per track for that.
+- "Select to do" replaced by "Select all" (owner): selects the tracks shown (the filter applies); Master and Undo
+  only act on the selected tracks they apply to.

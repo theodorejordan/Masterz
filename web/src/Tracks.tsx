@@ -1,7 +1,9 @@
 // The tracks of the chosen crate: file quality, loudness, what Masterz did or would do.
+import { Fragment } from 'preact';
 import { useState } from 'preact/hooks';
 import type { Settings, Track } from './api.ts';
 import { MASTERABLE, statusOf } from './api.ts';
+import { Player } from './Player.tsx';
 
 export const FLAG_LABELS: Record<string, { label: string; warn: boolean; title: string }> = {
   'low-bitrate': { label: 'Low bitrate', warn: true, title: 'Below 224 kbps: look for a better copy' },
@@ -81,6 +83,7 @@ export function Tracks(props: {
 }) {
   const { settings, selected } = props;
   const [sort, setSort] = useState<Sort>(null);
+  const [listening, setListening] = useState<string | null>(null);
   const tracks = sort
     ? [...props.tracks].sort((a, b) => {
         const va = sortValue(a, sort.key);
@@ -119,6 +122,9 @@ export function Tracks(props: {
               aria-label="Select all"
             />
           </th>
+          <th class="col-listen">
+            <span class="visually-hidden">Listen</span>
+          </th>
           {header('name', 'Track')}
           {header('file', 'File', '', 'File quality: format and bitrate')}
           {header('lufs', 'Loudness', 'col-num', 'How loud the track feels on average, in LUFS')}
@@ -132,8 +138,10 @@ export function Tracks(props: {
       <tbody>
         {tracks.map((t) => {
           const s = statusOf(t);
+          const open = listening === t.path;
           return (
-            <tr key={t.path} class={`row-${s}`} aria-selected={selected.has(t.path)} onClick={() => props.onToggle(t.path)}>
+            <Fragment key={t.path}>
+            <tr class={`row-${s}`} aria-selected={selected.has(t.path)} onClick={() => props.onToggle(t.path)}>
               <td class="col-check">
                 <input
                   type="checkbox"
@@ -142,6 +150,23 @@ export function Tracks(props: {
                   onChange={() => props.onToggle(t.path)}
                   aria-label={`Select ${t.name}`}
                 />
+              </td>
+              <td class="col-listen">
+                {t.exists && (
+                  <button
+                    class="listen"
+                    aria-expanded={open}
+                    aria-label={`Listen to ${t.name}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setListening(open ? null : t.path);
+                    }}
+                  >
+                    <svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true">
+                      <path d="M1.5 3 L5 7 L8.5 3" fill="none" stroke="currentColor" stroke-width="1.3" />
+                    </svg>
+                  </button>
+                )}
               </td>
               <td class="col-name" title={t.path}>
                 {t.name}
@@ -164,6 +189,14 @@ export function Tracks(props: {
               <td class="col-num">{t.plr !== undefined ? t.plr.toFixed(1) : '·'}</td>
               <td class={`col-status status-${s}`}>{statusText(t)}</td>
             </tr>
+            {open && (
+              <tr class="row-player">
+                <td colSpan={8}>
+                  <Player track={t} />
+                </td>
+              </tr>
+            )}
+            </Fragment>
           );
         })}
       </tbody>

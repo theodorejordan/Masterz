@@ -11,7 +11,7 @@ from masterz.measure import Measurement
 
 # Verdicts
 IN_RANGE = "in-range"  # within target ± tolerance: never touched
-BRING_UP = "bring-up"  # quieter: gain + at most `limit_budget_db` of limiting, as close to the target as that allows
+BRING_UP = "bring-up"  # quieter: gain + at most `limit_budget_db` of limiting, up to `bring_up_aim`
 TURN_DOWN = "turn-down"  # louder: gain down only (no limiter); for MP3 lossless, in steps of 1.5 dB
 LOUD = "loud"  # louder, and turning down is switched off: never touched
 
@@ -22,6 +22,7 @@ CLIPPED = "clipped"
 DENSE = "dense"  # dense master: little room between peaks and average (Krisp – Sunlight: 9.1 dB). Turned down less
 REDOWNLOAD_FLAGS = {LOW_BITRATE, FAKE_QUALITY, CLIPPED}
 
+MIN_BRING_UP_DB = 0.5  # LU: a bring-up that gains less isn't worth a re-encode (owner, 2026-11-11)
 MP3GAIN_STEP_DB = 1.5  # an MP3's volume can be changed without re-encoding, in steps of 1.5 dB
 
 
@@ -31,7 +32,9 @@ class Rules:
     tolerance_lu: float = 1.0  # within target ± tolerance: left alone
     turn_down: bool = True  # turn louder tracks down to the target
     ceiling_dbtp: float = -1.0  # true peak of a file Masterz writes
-    limit_budget_db: float = 3.0  # most limiting allowed when bringing a track up
+    limit_budget_db: float = 4.5  # most limiting when bringing a track up: 3 transparent, 4-5 fine on punchy tracks, 6+ softens the kick
+    punch_floor_db: float = 11.0  # a track brought up keeps at least this much punch; peaks end at the ceiling, so this
+    # caps its loudness at ceiling - floor (−12 with the defaults): the bottom of the target range (owner, 2026-11-11)
     min_bitrate_kbps: int = 224  # 192k and below go to the re-download list
     min_cutoff_khz: float = 18.5  # a real 256-320k MP3 keeps content up to about 19-20 kHz
     max_overs_per_min: float = 5000.0  # about 0.1% of the samples above 0 dBFS once decoded
@@ -83,4 +86,12 @@ def classify(m: Measurement, rules: Rules = Rules()) -> Verdict:
         if not rules.turn_down:
             return Verdict(LOUD, 0.0, flags)
         return Verdict(TURN_DOWN, round(turn_down_gain(m, rules), 2), flags)
-    return Verdict(BRING_UP, round(rules.target_lufs - m.lufs, 2), flags)
+    gain = bring_up_aim(rules) - m.lufs
+    if gain < MIN_BRING_UP_DB:  # just under the range, but bringing it up wouldn't gain enough to be worth it
+        return Verdict(IN_RANGE, 0.0, flags)
+    return Verdict(BRING_UP, round(gain, 2), flags)
+
+
+def bring_up_aim(rules: Rules) -> float:
+    """How loud a track brought up may get: the target, or less if the punch floor says so."""
+    return min(rules.target_lufs, rules.ceiling_dbtp - rules.punch_floor_db)

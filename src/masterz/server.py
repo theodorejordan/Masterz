@@ -23,7 +23,7 @@ from masterz.report import PROJECT_DIR, REPORTS_DIR, cache_key, load_cache, meas
 
 SETTINGS_FILE = REPORTS_DIR / "settings.json"
 WEB_DIST = PROJECT_DIR / "web" / "dist"
-EDITABLE = ("target_lufs", "turn_down", "limit_budget_db")
+EDITABLE = ("target_lufs", "turn_down", "limit_budget_db", "punch_floor_db")
 
 app = FastAPI(title="Masterz")
 
@@ -42,12 +42,13 @@ class SettingsIn(BaseModel):
     target_lufs: float
     turn_down: bool
     limit_budget_db: float
+    punch_floor_db: float
 
 
 @app.put("/api/settings")
 def put_settings(s: SettingsIn) -> dict:
-    if not -16 <= s.target_lufs <= -6 or not 0 <= s.limit_budget_db <= 6:
-        raise HTTPException(400, "target between -16 and -6 LUFS, limiting budget between 0 and 6 dB")
+    if not -16 <= s.target_lufs <= -6 or not 0 <= s.limit_budget_db <= 8 or not 6 <= s.punch_floor_db <= 16:
+        raise HTTPException(400, "target -16 to -6 LUFS, limiting 0 to 8 dB, punch floor 6 to 16 dB")
     REPORTS_DIR.mkdir(exist_ok=True)
     SETTINGS_FILE.write_text(json.dumps(s.model_dump()))
     return asdict(load_rules())
@@ -199,6 +200,70 @@ def undo(body: PathsIn) -> dict:
             j.done += 1
 
     return start("undo", paths, work)
+
+
+# Listening: waveform and audio of a track (the current file, or the original from the backup)
+
+EXCERPT_S = 45
+WAVE_BUCKETS = 4000  # enough detail to zoom in (about 15 per second on a 4-minute track)
+WAVE_RATE = 8000
+_wave_cache: dict[str, dict] = {}
+
+
+def crate_track_set() -> set[Path]:
+    return {p for c in serato.list_crates() for p in serato.crate_tracks(c)}
+
+
+def audio_file(path: str, source: str) -> Path:
+    """Only tracks of Serato crates, or their backup: the server never hands out other files."""
+    p = Path(path)
+    if p not in crate_track_set():
+        raise HTTPException(404, "not a track of a Serato crate")
+    f = mastering.backup_path(p) if source == "before" else p
+    if not f.exists():
+        raise HTTPException(404, "no such file" if source != "before" else "no backup for this track")
+    return f
+
+
+def waveform(f: Path) -> dict:
+    """Peaks (min, max) per bucket on a mono 8 kHz decode, and the start of the busiest 45 s after the intro."""
+    import subprocess
+
+    import numpy as np
+
+    key = cache_key(f)
+    if key in _wave_cache:
+        return _wave_cache[key]
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(f), "-map", "0:a:0", "-ac", "1", "-ar", str(WAVE_RATE),
+                          "-f", "f32le", "-"], capture_output=True, check=True).stdout
+    x = np.frombuffer(raw, np.float32)
+    duration = len(x) / WAVE_RATE
+    n = len(x) // WAVE_BUCKETS * WAVE_BUCKETS
+    buckets = x[:n].reshape(WAVE_BUCKETS, -1)
+    rms = np.sqrt((buckets.astype(np.float64) ** 2).mean(axis=1))
+    width = max(1, round(EXCERPT_S / duration * WAVE_BUCKETS)) if duration else 1
+    energy = np.convolve(rms, np.ones(width), mode="valid")  # loudness of each 45 s window
+    first = int(WAVE_BUCKETS * 0.2)  # skip the DJ intro
+    best = first + int(np.argmax(energy[first:])) if len(energy) > first else 0
+    out = {"duration": round(duration, 2), "min": np.round(buckets.min(axis=1), 3).tolist(),
+           "max": np.round(buckets.max(axis=1), 3).tolist(),
+           "suggested_start": round(max(0.0, min(best / WAVE_BUCKETS * duration, duration - EXCERPT_S)), 1),
+           "excerpt": EXCERPT_S}
+    _wave_cache[key] = out
+    return out
+
+
+@app.get("/api/waveform")
+def get_waveform(path: str, source: str = "current") -> dict:
+    return waveform(audio_file(path, source))
+
+
+@app.get("/api/audio")
+def get_audio(path: str, source: str = "current"):
+    f = audio_file(path, source)
+    types = {".mp3": "audio/mpeg", ".wav": "audio/wav", ".aif": "audio/aiff", ".aiff": "audio/aiff",
+             ".flac": "audio/flac", ".m4a": "audio/mp4", ".mp4": "audio/mp4"}
+    return FileResponse(f, media_type=types.get(f.suffix.lower(), "application/octet-stream"))
 
 
 # Frontend

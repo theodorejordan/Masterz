@@ -732,10 +732,34 @@ th[aria-sort='descending'] .th-sort {
   text-align: center;
 }
 
+.mask-card {
+  width: min(380px, 90%);
+}
+
+/* Lower case and spaced, like the wordmark */
 .mask-title {
-  margin: 0 0 6px;
+  margin: 0 0 16px;
   font: 300 24px var(--font-mark);
-  letter-spacing: 0.06em;
+  letter-spacing: 0.14em;
+}
+
+.mask-progress {
+  height: 6px;
+  overflow: hidden;
+  border: 1px solid var(--ink);
+  border-radius: 3px;
+}
+
+.mask-progress div {
+  height: 100%;
+  background: var(--ink);
+  transition: width 0.4s;
+}
+
+.mask-percent {
+  margin: 8px 0 10px;
+  font: 300 20px var(--font-mark);
+  font-variant-numeric: tabular-nums;
 }
 
 .mask-card .caption + .caption {

@@ -126,7 +126,11 @@ export function App() {
           {busy && job && job.kind !== 'analyse' && (
             <div class="mask" role="status">
               <div class="mask-card">
-                <p class="mask-title">{JOB_VERBS[job.kind]}…</p>
+                <p class="mask-title">{JOB_VERBS[job.kind].toLowerCase()}…</p>
+                <div class="mask-progress" aria-hidden="true">
+                  <div style={{ width: `${percent(job)}%` }} />
+                </div>
+                <p class="mask-percent">{percent(job)}%</p>
                 <p class="caption">
                   {job.done}/{job.total} done{job.current ? ` · ${job.current}` : ''}
                 </p>
@@ -187,10 +191,12 @@ export function App() {
       </div>
 
       {showGuide && state && <Guide settings={state.settings} onClose={() => setShowGuide(false)} />}
-      {job && <JobBar job={job} onClose={() => setJob(null)} />}
+      {job && !(job.running && job.kind !== 'analyse') && <JobBar job={job} onClose={() => setJob(null)} />}
     </div>
   );
 }
+
+const percent = (job: Job) => (job.total ? Math.round((job.done / job.total) * 100) : 0);
 
 const JOB_VERBS = { analyse: 'Analysing', master: 'Mastering', undo: 'Restoring' };
 const JOB_DONE = { analyse: 'Analysed', master: 'Mastered', undo: 'Restored' };

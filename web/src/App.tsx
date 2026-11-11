@@ -155,7 +155,7 @@ export function App() {
                 <div class="seg" role="group" aria-label="Show">
                   {FILTERS.map((f) => (
                     <button key={f.key} aria-pressed={filter === f.key} onClick={() => setFilter(f.key)}>
-                      {f.label}
+                      {f.label} ({f.key === 'all' ? tracks.length : counts[f.key]})
                     </button>
                   ))}
                 </div>

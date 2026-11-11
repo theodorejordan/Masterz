@@ -1,0 +1,275 @@
+// The app: crate tree on the left, the chosen crate's tracks on the right, the running job at the bottom.
+import { useEffect, useMemo, useState } from 'preact/hooks';
+import type { Crate, Job, State, Track } from './api.ts';
+import { api, MASTERABLE, statusOf } from './api.ts';
+import { CrateTree } from './CrateTree.tsx';
+import { Guide } from './Guide.tsx';
+import { Tracks } from './Tracks.tsx';
+
+type Filter = 'all' | 'todo' | 'mastered' | 'redownload';
+const FILTERS: { key: Filter; label: string }[] = [
+  { key: 'all', label: 'All' },
+  { key: 'todo', label: 'To do' },
+  { key: 'mastered', label: 'Mastered' },
+  { key: 'redownload', label: 'Re-download' },
+];
+
+const canMaster = (t: Track) => statusOf(t) === 'todo' && MASTERABLE.includes(t.format);
+const canUndo = (t: Track) => statusOf(t) === 'mastered' && t.has_backup;
+
+export function App() {
+  const [state, setState] = useState<State | null>(null);
+  const [crates, setCrates] = useState<Crate[]>([]);
+  const [crate, setCrate] = useState<string | null>(null);
+  const [tracks, setTracks] = useState<Track[]>([]);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [filter, setFilter] = useState<Filter>('all');
+  const [job, setJob] = useState<Job | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [showSettings, setShowSettings] = useState(false);
+  const [showGuide, setShowGuide] = useState(location.search.includes('guide')); // ?guide opens it (handy for a link)
+
+  const refreshTracks = (name = crate) => name && api.tracks(name).then(setTracks).catch((e) => setError(e.message));
+
+  useEffect(() => {
+    api.crates().then(setCrates).catch((e) => setError(e.message));
+    if (location.hash.length > 1) open(decodeURIComponent(location.hash.slice(1))); // a reload keeps the crate
+    api.job().then(setJob);
+    const poll = () => api.state().then(setState).catch(() => setState(null));
+    poll();
+    const id = setInterval(poll, 3000);
+    return () => clearInterval(id);
+  }, []);
+
+  // While a job runs, follow it; when it ends, reload the tracks.
+  useEffect(() => {
+    if (!job?.running) return;
+    const id = setInterval(async () => {
+      const next = await api.job();
+      setJob(next);
+      if (next && !next.running) refreshTracks();
+    }, 1000);
+    return () => clearInterval(id);
+  }, [job?.id, job?.running]);
+
+  const run = (p: Promise<Job>) => p.then(setJob).catch((e) => setError(e.message));
+
+  const open = async (name: string) => {
+    setCrate(name);
+    setSelected(new Set());
+    setError(null);
+    const list = await api.tracks(name);
+    setTracks(list);
+    history.replaceState(null, '', `#${encodeURIComponent(name)}`);
+    const unmeasured = list.filter((t) => t.exists && !t.measured).map((t) => t.path);
+    if (unmeasured.length && !job?.running) run(api.analyse(unmeasured));
+  };
+
+  const shown = useMemo(
+    () =>
+      tracks.filter((t) => {
+        const s = statusOf(t);
+        if (filter === 'todo') return s === 'todo';
+        if (filter === 'mastered') return s === 'mastered';
+        if (filter === 'redownload') return s === 'redownload';
+        return true;
+      }),
+    [tracks, filter],
+  );
+
+  const counts = useMemo(() => {
+    const c = { todo: 0, mastered: 0, redownload: 0 };
+    for (const t of tracks) {
+      const s = statusOf(t);
+      if (s in c) c[s as keyof typeof c]++;
+    }
+    return c;
+  }, [tracks]);
+
+  const chosen = tracks.filter((t) => selected.has(t.path));
+  const toMaster = chosen.filter(canMaster);
+  const toUndo = chosen.filter(canUndo);
+  const busy = !!job?.running;
+  const seratoOpen = !!state?.serato_running;
+
+  const toggle = (path: string) => {
+    const next = new Set(selected);
+    next.has(path) ? next.delete(path) : next.add(path);
+    setSelected(next);
+  };
+
+  return (
+    <div class="app">
+      <header class="topbar">
+        <span class="wordmark">masterz</span>
+        <span class={seratoOpen ? 'serato serato-open' : 'serato'}>
+          <span class="dot" aria-hidden="true" />
+          {seratoOpen ? 'Serato is open: close it to master' : 'Serato closed'}
+        </span>
+        <button class="btn btn-small" aria-pressed={showGuide} onClick={() => setShowGuide(!showGuide)}>
+          How to read
+        </button>
+        {state && (
+          <button class="btn btn-small" aria-pressed={showSettings} onClick={() => setShowSettings(!showSettings)}>
+            Target {state.settings.target_lufs} LUFS
+          </button>
+        )}
+      </header>
+      {showSettings && state && <SettingsPanel state={state} onSaved={(s) => { setState(s); refreshTracks(); }} />}
+
+      <div class="body">
+        <nav class="sidebar" aria-label="Crates">
+          <CrateTree crates={crates} selected={crate} onSelect={open} />
+        </nav>
+
+        <main class="main">
+          {!crate ? (
+            <div class="welcome">
+              <p class="welcome-title">Pick a crate</p>
+              <p class="caption">A parent crate shows every track of its subcrates too.</p>
+            </div>
+          ) : (
+            <>
+              <div class="crate-head">
+                <h1>{crate.split('%%').join(' / ')}</h1>
+                <p class="caption">
+                  {tracks.length} tracks · {counts.todo} to do · {counts.mastered} mastered · {counts.redownload} to re-download
+                </p>
+              </div>
+              <div class="toolbar">
+                <div class="seg" role="group" aria-label="Show">
+                  {FILTERS.map((f) => (
+                    <button key={f.key} aria-pressed={filter === f.key} onClick={() => setFilter(f.key)}>
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+                <button class="btn-link" onClick={() => setSelected(new Set(shown.map((t) => t.path)))}>
+                  Select all
+                </button>
+                <button class="btn-link" onClick={() => setSelected(new Set(tracks.filter(canMaster).map((t) => t.path)))}>
+                  Select to do
+                </button>
+                <button class="btn-link" disabled={selected.size === 0} onClick={() => setSelected(new Set())}>
+                  Clear
+                </button>
+                <span class="spacer" />
+                <button class="btn" disabled={busy || seratoOpen || toUndo.length === 0} onClick={() => run(api.undo(toUndo.map((t) => t.path)))}>
+                  Undo {toUndo.length || ''}
+                </button>
+                <button
+                  class="btn btn-ink"
+                  disabled={busy || seratoOpen || toMaster.length === 0}
+                  onClick={() => run(api.master(toMaster.map((t) => t.path)))}
+                >
+                  Master {toMaster.length || ''}
+                </button>
+              </div>
+              {error && <p class="error">{error}</p>}
+              {state && <Tracks
+                  tracks={shown}
+                  settings={state.settings}
+                  selected={selected}
+                  onToggle={toggle}
+                  onToggleAll={(all) => setSelected(new Set(all ? shown.map((t) => t.path) : []))}
+                />}
+            </>
+          )}
+        </main>
+      </div>
+
+      {showGuide && state && <Guide settings={state.settings} onClose={() => setShowGuide(false)} />}
+      {job && <JobBar job={job} onClose={() => setJob(null)} />}
+    </div>
+  );
+}
+
+const JOB_VERBS = { analyse: 'Analysing', master: 'Mastering', undo: 'Restoring' };
+const JOB_DONE = { analyse: 'Analysed', master: 'Mastered', undo: 'Restored' };
+
+function JobBar(props: { job: Job; onClose: () => void }) {
+  const { job } = props;
+  const failed = job.results.filter((r) => !r.ok);
+  const [open, setOpen] = useState(false);
+  return (
+    <footer class="jobbar">
+      <div class="progress" style={{ width: `${job.total ? (job.done / job.total) * 100 : 100}%` }} />
+      <div class="jobbar-row">
+        {job.running ? (
+          <span>
+            {JOB_VERBS[job.kind]} {Math.min(job.total, job.done + (job.kind === 'analyse' ? 0 : 1))}/{job.total}
+            {job.current && <span class="muted"> · {job.current}</span>}
+          </span>
+        ) : (
+          <span>
+            {JOB_DONE[job.kind]}{' '}
+            {job.total - failed.length}/{job.total}
+            {failed.length > 0 && <span class="danger"> · {failed.length} not done</span>}
+          </span>
+        )}
+        <span class="spacer" />
+        {failed.length > 0 && (
+          <button class="btn-link" onClick={() => setOpen(!open)}>
+            {open ? 'Hide' : 'Why'}
+          </button>
+        )}
+        {!job.running && (
+          <button class="btn-link" onClick={props.onClose}>
+            Close
+          </button>
+        )}
+      </div>
+      {open && (
+        <ul class="failures">
+          {failed.map((r, i) => (
+            <li key={i}>
+              <strong>{r.path ? r.path.split('/').pop() : 'Error'}</strong> {r.message}
+            </li>
+          ))}
+        </ul>
+      )}
+    </footer>
+  );
+}
+
+function SettingsPanel(props: { state: State; onSaved: (s: State) => void }) {
+  const s = props.state.settings;
+  const [target, setTarget] = useState(s.target_lufs);
+  const [turnDown, setTurnDown] = useState(s.turn_down);
+  const [budget, setBudget] = useState(s.limit_budget_db);
+  const [error, setError] = useState<string | null>(null);
+  const save = async () => {
+    try {
+      const settings = await api.saveSettings({ target_lufs: target, turn_down: turnDown, limit_budget_db: budget });
+      props.onSaved({ ...props.state, settings });
+      setError(null);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+  return (
+    <section class="settings" aria-label="Settings">
+      <label>
+        Target loudness
+        <span class="field">
+          <input class="text-input" type="number" step="0.5" value={target} onInput={(e) => setTarget(+e.currentTarget.value)} /> LUFS
+        </span>
+      </label>
+      <label>
+        Most limiting when bringing a track up
+        <span class="field">
+          <input class="text-input" type="number" step="0.5" min="0" max="6" value={budget} onInput={(e) => setBudget(+e.currentTarget.value)} /> dB
+        </span>
+      </label>
+      <label class="check">
+        <input type="checkbox" checked={turnDown} onChange={(e) => setTurnDown(e.currentTarget.checked)} />
+        Turn louder tracks down to the target (lossless for MP3)
+      </label>
+      <button class="btn" onClick={save}>
+        Save
+      </button>
+      {error && <p class="error">{error}</p>}
+      <p class="caption">Backups: {props.state.backup_dir}</p>
+    </section>
+  );
+}

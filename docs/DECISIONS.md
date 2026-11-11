@@ -53,7 +53,7 @@ Log of technical and design decisions. Newest entries at the bottom of each sect
     Real 320k MP3s measure ~20 kHz, 128k ones ~17 kHz. Old recordings can genuinely lack treble: check by ear;
   - **clipped**: more than 5,000 decoded samples per minute above 0 dBFS (~0.1%).
     Flat-top detection was tried and dropped: MP3 encoding smears the flat tops.
-  - "squashed" (peak-to-loudness under 7 dB) is shown but doesn't send a track to the list.
+  - "dense master" (peak-to-loudness under 9.5 dB) is shown but doesn't send a track to the list (see below).
 
 ## Output format (2026-11-10)
 
@@ -105,3 +105,29 @@ Log of technical and design decisions. Newest entries at the bottom of each sect
   WAV/AIFF: gain + dither. Turning down can be switched off (`Rules.turn_down`).
 - The overall set plays about 2 dB quieter than club masters; the DJ makes it up once with the mixer gain.
 - Turned-down tracks keep their own peaks: a clipped master can stay above −1 dBTP (it is on the re-download list anyway).
+
+## Dense masters turned down less (owner, 2026-11-11)
+
+- After the Serato test, Krisp – Sunlight (−8.7 LUFS, peak-to-loudness 9.1 dB) turned down 3 dB sounded flat to the
+  owner: its master is already squashed, and quieter sounds flatter. About a third of the loud tracks of the 2027 crates
+  are like it (peak-to-loudness under 9.5 dB; the loud tracks' median is 9.8).
+- Rule: a **dense master** is turned down only to the top of the range (target + 1, so −10), and tagged
+  "Dense master" in the app next to the file quality.
+
+## The app, step 4 (2026-11-11)
+
+- `uv run masterz serve`: FastAPI on 127.0.0.1:8765 only (nothing reachable from the network), serving the built
+  frontend (`web/`, Vite + Preact + TypeScript, AttaqueDéfense's palette, fonts and outlined controls).
+- **Crate tree** following Serato's crates and subcrates; choosing a parent crate shows every track under it.
+  The opened folders are remembered in the browser; the crate is in the URL (`#crate name`), so a reload keeps it.
+- **Per track**: file quality tag (e.g. "MP3 320K", "MP3 ~243K VBR"), warning tags (low bitrate, fake quality, clipped),
+  "dense master" tag, loudness, a loudness line (target range, where the track is, where it goes or went), punch
+  (peak-to-loudness), status (mastered with before → after, in range, bring up, turn down, re-download, not analysed).
+- Opening a crate analyses its unmeasured tracks in the background. Filters: All / To do / Mastered / Re-download.
+  "Select to do", then Master; Undo on mastered tracks. Both disabled while Serato is open (shown in the top bar).
+- One job at a time, progress at the bottom, failures listed with their reason.
+- Settings (target, limiting budget, turn down on/off) in a panel from the top bar, saved in `reports/settings.json`.
+- **How to read** panel (owner, 2026-11-11): what Masterz does, the terms (LUFS, target, peak, punch, limiting), the
+  loudness line with drawn examples, statuses and tags. `?guide` in the URL opens it.
+- **Sortable columns** (owner): track, file quality (bitrate; lossless highest), loudness, punch, status.
+  Click: ascending, again: descending, again: the crate's order.

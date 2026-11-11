@@ -33,7 +33,7 @@ LIMITER_CEILING_DB = -1.3  # before encoding; MP3 encoding adds a little oversho
 CEILING_STEP_DB = 0.2  # extra margin when the encoded file overshoots
 MAX_TRIES = 3
 TIMING_WINDOW_S = 20
-MIN_USEFUL_GAIN_DB = 0.3
+MIN_USEFUL_GAIN_DB = 0.5  # LU: a bring-up that gains less isn't worth a re-encode (owner, 2026-11-11)
 
 
 class MasterzError(Exception):
@@ -90,6 +90,8 @@ def write_bring_up(path: Path, tmp: Path, m: Measurement, v: Verdict, rules: Rul
             layout = audio_io.pcm_layout(path)
             tmp.write_bytes(audio_io.build_pcm(path.read_bytes(), layout, audio_io.to_pcm(out, layout)))
         after = measure(tmp)
+        if after.lufs - m.lufs < MIN_USEFUL_GAIN_DB:
+            raise MasterzError(f"would only gain {after.lufs - m.lufs:+.1f} LU: left alone (not worth a re-encode)")
         if after.true_peak <= rules.ceiling_dbtp:
             return after, gain, reduction
         ceiling -= after.true_peak - rules.ceiling_dbtp + CEILING_STEP_DB  # lower by the overshoot seen

@@ -11,7 +11,8 @@ from pathlib import Path
 from masterz.classify import BRING_UP, IN_RANGE, LOUD, TURN_DOWN, Rules, Verdict, classify
 from masterz.measure import Measurement, measure
 
-REPORTS_DIR = Path("reports")
+PROJECT_DIR = Path(__file__).resolve().parents[2]
+REPORTS_DIR = PROJECT_DIR / "reports"  # git-ignored: reports, measurement cache, app settings
 CACHE_FILE = REPORTS_DIR / "measurements.json"
 WORKERS = 3  # each worker holds one decoded track (about 130 MB): fine on 8 GB
 

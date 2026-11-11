@@ -1,4 +1,4 @@
-"""Command line: list crates, analyse crates, master and undo. Only `master` and `undo` change music files."""
+"""Command line: list crates, analyse, master, undo, and `serve` the app. Only `master` and `undo` change music files."""
 
 from pathlib import Path
 
@@ -102,3 +102,18 @@ def undo(names: list[str] = typer.Argument(..., help="Crate names (subcrates inc
             console.print(f"restored  {p.stem}")
             done += 1
     console.print(f"{done} tracks restored")
+
+
+@app.command()
+def serve(port: int = 8765, open_browser: bool = typer.Option(True, "--open/--no-open")) -> None:
+    """Start the app on http://127.0.0.1:<port> (local only)."""
+    import threading
+    import webbrowser
+
+    import uvicorn
+
+    url = f"http://127.0.0.1:{port}"
+    console.print(f"Masterz: {url}  (Ctrl+C to stop)")
+    if open_browser:
+        threading.Timer(1.0, webbrowser.open, [url]).start()
+    uvicorn.run("masterz.server:app", host="127.0.0.1", port=port, log_level="warning")

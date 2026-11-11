@@ -19,7 +19,7 @@ LOUD = "loud"  # louder, and turning down is switched off: never touched
 LOW_BITRATE = "low-bitrate"
 FAKE_QUALITY = "fake-quality"  # bitrate or WAV says high quality, the missing treble says otherwise (made from a worse file)
 CLIPPED = "clipped"
-SQUASHED = "squashed"  # very little room between peaks and average: little punch left (informational)
+DENSE = "dense"  # dense master: little room between peaks and average (Krisp – Sunlight: 9.1 dB). Turned down less
 REDOWNLOAD_FLAGS = {LOW_BITRATE, FAKE_QUALITY, CLIPPED}
 
 MP3GAIN_STEP_DB = 1.5  # an MP3's volume can be changed without re-encoding, in steps of 1.5 dB
@@ -35,7 +35,7 @@ class Rules:
     min_bitrate_kbps: int = 224  # 192k and below go to the re-download list
     min_cutoff_khz: float = 18.5  # a real 256-320k MP3 keeps content up to about 19-20 kHz
     max_overs_per_min: float = 5000.0  # about 0.1% of the samples above 0 dBFS once decoded
-    min_plr: float = 7.0
+    dense_plr: float = 9.5  # below: a dense master (a third of the loud tracks of the 2027 crates)
 
 
 @dataclass
@@ -61,13 +61,15 @@ def flags_for(m: Measurement, rules: Rules) -> list[str]:
         flags.append(FAKE_QUALITY)
     if m.overs_per_min > rules.max_overs_per_min:
         flags.append(CLIPPED)
-    if m.plr < rules.min_plr:
-        flags.append(SQUASHED)
+    if m.plr < rules.dense_plr:
+        flags.append(DENSE)
     return flags
 
 
 def turn_down_gain(m: Measurement, rules: Rules) -> float:
-    gain = rules.target_lufs - m.lufs
+    """To the target; a dense master only to the top of the range: turned down, it sounds flatter still (owner, 2026-11-11)."""
+    aim = rules.target_lufs + (rules.tolerance_lu if m.plr < rules.dense_plr else 0)
+    gain = aim - m.lufs
     if m.codec == "mp3":
         return -max(1, round(-gain / MP3GAIN_STEP_DB)) * MP3GAIN_STEP_DB
     return gain

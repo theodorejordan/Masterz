@@ -1,0 +1,172 @@
+// The tracks of the chosen crate: file quality, loudness, what Masterz did or would do.
+import { useState } from 'preact/hooks';
+import type { Settings, Track } from './api.ts';
+import { MASTERABLE, statusOf } from './api.ts';
+
+export const FLAG_LABELS: Record<string, { label: string; warn: boolean; title: string }> = {
+  'low-bitrate': { label: 'Low bitrate', warn: true, title: 'Below 224 kbps: look for a better copy' },
+  'fake-quality': { label: 'Fake quality', warn: true, title: 'Claims high quality, but its treble stops early: made from a worse file' },
+  clipped: { label: 'Clipped', warn: true, title: 'Distortion baked into the master: look for another release' },
+  dense: { label: 'Dense master', warn: false, title: 'Little room between peaks and average: turned down less' },
+};
+
+const fmt = (x: number) => (x > 0 ? `+${x.toFixed(1)}` : x.toFixed(1));
+
+/** Loudness on a line from −18 to −6 LUFS: the target range (box), where the track is or was (hollow dot),
+ * where it goes (dashed) or went (filled dot, solid line). */
+export function LoudnessLine(props: { from: number; to: number | null; done: boolean; target: number; tolerance: number }) {
+  const { from, to, done } = props;
+  const W = 132;
+  const x = (lufs: number) => 4 + ((Math.min(-6, Math.max(-18, lufs)) + 18) / 12) * (W - 8);
+  const lo = x(props.target - props.tolerance);
+  const hi = x(props.target + props.tolerance);
+  return (
+    <svg class="meter" viewBox={`0 0 ${W} 16`} width={W} height={16} role="img" aria-label={`${from} LUFS`}>
+      <line x1={4} x2={W - 4} y1={8} y2={8} class="meter-axis" />
+      <rect x={lo} y={3} width={hi - lo} height={10} rx={2} class="meter-target" />
+      {to !== null && <line x1={x(from)} x2={x(to)} y1={8} y2={8} class={done ? 'meter-move done' : 'meter-move'} />}
+      <circle cx={x(from)} cy={8} r={3.2} class="meter-from" />
+      {to !== null && <circle cx={x(to)} cy={8} r={3.2} class={done ? 'meter-to done' : 'meter-to'} />}
+    </svg>
+  );
+}
+
+function Meter(props: { t: Track; settings: Settings }) {
+  const { t, settings } = props;
+  if (t.lufs === undefined && !t.masterz) return null;
+  const from = t.masterz ? t.masterz.lufs_before : t.lufs!;
+  const to = t.masterz
+    ? t.masterz.lufs_after
+    : t.verdict === 'turn-down' || t.verdict === 'bring-up'
+      ? t.lufs! + t.gain_db!
+      : null;
+  return <LoudnessLine from={from} to={to} done={!!t.masterz} target={settings.target_lufs} tolerance={settings.tolerance_lu} />;
+}
+
+function statusText(t: Track): string {
+  const s = statusOf(t);
+  if (s === 'missing') return 'File missing';
+  if (s === 'unmeasured') return 'Not analysed yet';
+  if (s === 'mastered') {
+    const m = t.masterz!;
+    return `Mastered: ${m.lufs_before.toFixed(1)} → ${m.lufs_after.toFixed(1)}`;
+  }
+  if (s === 'redownload') return 'Re-download';
+  if (s === 'todo' && !MASTERABLE.includes(t.format)) return `${t.format.toUpperCase()} not handled yet`;
+  if (t.verdict === 'bring-up') return 'Bring up';
+  if (t.verdict === 'turn-down') return `Turn down ${fmt(t.gain_db!)} dB`;
+  if (t.verdict === 'loud') return 'Loud, kept';
+  return 'In range';
+}
+
+type SortKey = 'name' | 'file' | 'lufs' | 'plr' | 'status';
+type Sort = { key: SortKey; dir: 1 | -1 } | null;
+
+const STATUS_ORDER = ['todo', 'redownload', 'mastered', 'fine', 'unmeasured', 'missing'];
+
+function sortValue(t: Track, key: SortKey): string | number {
+  if (key === 'name') return t.name.toLowerCase();
+  if (key === 'file') return t.bitrate_kbps === null ? 10000 : (t.bitrate_kbps ?? -1); // lossless first when descending
+  if (key === 'lufs') return t.lufs ?? -100;
+  if (key === 'plr') return t.plr ?? -100;
+  return STATUS_ORDER.indexOf(statusOf(t)) * 100 + (t.verdict ? ['bring-up', 'turn-down', 'in-range', 'loud'].indexOf(t.verdict) : 0);
+}
+
+export function Tracks(props: {
+  tracks: Track[];
+  settings: Settings;
+  selected: Set<string>;
+  onToggle: (path: string) => void;
+  onToggleAll: (all: boolean) => void;
+}) {
+  const { settings, selected } = props;
+  const [sort, setSort] = useState<Sort>(null);
+  const tracks = sort
+    ? [...props.tracks].sort((a, b) => {
+        const va = sortValue(a, sort.key);
+        const vb = sortValue(b, sort.key);
+        return (va < vb ? -1 : va > vb ? 1 : 0) * sort.dir;
+      })
+    : props.tracks;
+  // Click: ascending, again: descending, again: back to the crate's order.
+  const header = (key: SortKey, label: string, cls = '', title = '') => {
+    const dir = sort?.key === key ? sort.dir : 0;
+    const next = () => setSort(dir === 0 ? { key, dir: 1 } : dir === 1 ? { key, dir: -1 } : null);
+    return (
+      <th class={cls} title={title} aria-sort={dir === 1 ? 'ascending' : dir === -1 ? 'descending' : 'none'}>
+        <button class="th-sort" onClick={next}>
+          {label}
+          <span class="sort-mark" aria-hidden="true">{dir === 1 ? '↑' : dir === -1 ? '↓' : ''}</span>
+        </button>
+      </th>
+    );
+  };
+  const someChecked = tracks.some((t) => selected.has(t.path));
+  const allChecked = tracks.length > 0 && tracks.every((t) => selected.has(t.path));
+  if (tracks.length === 0) return <p class="caption empty">No tracks here.</p>;
+  return (
+    <table class="tracks">
+      <thead>
+        <tr>
+          <th class="col-check">
+            <input
+              type="checkbox"
+              checked={allChecked}
+              ref={(el) => {
+                if (el) el.indeterminate = someChecked && !allChecked;
+              }}
+              onChange={() => props.onToggleAll(!allChecked)}
+              aria-label="Select all"
+            />
+          </th>
+          {header('name', 'Track')}
+          {header('file', 'File', '', 'File quality: format and bitrate')}
+          {header('lufs', 'Loudness', 'col-num', 'How loud the track feels on average, in LUFS')}
+          <th class="col-meter">
+            <span class="visually-hidden">Loudness line</span>
+          </th>
+          {header('plr', 'Punch', 'col-num', 'Room between the peaks and the average level, in dB: higher = punchier')}
+          {header('status', 'Status')}
+        </tr>
+      </thead>
+      <tbody>
+        {tracks.map((t) => {
+          const s = statusOf(t);
+          return (
+            <tr key={t.path} class={`row-${s}`} aria-selected={selected.has(t.path)} onClick={() => props.onToggle(t.path)}>
+              <td class="col-check">
+                <input
+                  type="checkbox"
+                  checked={selected.has(t.path)}
+                  onClick={(e) => e.stopPropagation()}
+                  onChange={() => props.onToggle(t.path)}
+                  aria-label={`Select ${t.name}`}
+                />
+              </td>
+              <td class="col-name" title={t.path}>
+                {t.name}
+              </td>
+              <td class="col-file">
+                <span class="tag">{t.quality ?? t.format.toUpperCase()}</span>
+                {(t.flags ?? []).map((f) => {
+                  const info = FLAG_LABELS[f];
+                  return info ? (
+                    <span key={f} class={info.warn ? 'tag tag-warn' : 'tag'} title={info.title}>
+                      {info.label}
+                    </span>
+                  ) : null;
+                })}
+              </td>
+              <td class="col-num">{t.lufs !== undefined ? t.lufs.toFixed(1) : '·'}</td>
+              <td class="col-meter">
+                <Meter t={t} settings={settings} />
+              </td>
+              <td class="col-num">{t.plr !== undefined ? t.plr.toFixed(1) : '·'}</td>
+              <td class={`col-status status-${s}`}>{statusText(t)}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}

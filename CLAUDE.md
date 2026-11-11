@@ -30,6 +30,8 @@ uv run masterz crates                      # Serato crates with track counts
 uv run masterz report 2027 "2027 reste"    # measure crates (subcrates included) → reports/<name>.md and .csv
 uv run masterz master "<crate>"            # master in place (asks first; Serato must be closed)
 uv run masterz undo "<crate>"              # restore the originals from ~/Masterz Backup
+uv run masterz serve                       # the app on http://127.0.0.1:8765 (needs web/dist: cd web && npm run build)
+cd web && npm run dev                      # frontend dev server on :5173, API proxied to serve on :8765
 ```
 Needs ffmpeg and mp3gain (`brew install ffmpeg mp3gain`).
 
@@ -45,3 +47,6 @@ Needs ffmpeg and mp3gain (`brew install ffmpeg mp3gain`).
 - `src/masterz/master.py`: one track in place: process, checks, backup, replace; undo.
 - `src/masterz/report.py`: parallel measuring with a cache, Markdown + CSV report.
 - `src/masterz/cli.py`: the `masterz` command.
+- `src/masterz/server.py`: the app's API (crates, tracks, one background job at a time, settings) + serves `web/dist`.
+- `web/src/`: the app (Preact + TS). `api.ts` (types, calls, `statusOf`), `App.tsx` (layout, toolbar, job bar,
+  settings), `CrateTree.tsx`, `Tracks.tsx` (table, loudness line, tags), `styles.css` (AttaqueDéfense's look).

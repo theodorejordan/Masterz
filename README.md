@@ -3,16 +3,25 @@
 Master DJ tracks on your Mac so they all play at the same loudness, without killing their dynamics.
 Already-mastered tracks are left alone, and Serato keeps its cues, beatgrids, play counts and crates.
 
-> **Status:** step 3 of 5: mastering works from the command line; the app comes next. See [`docs/STATUS.md`](docs/STATUS.md).
+> **Status:** step 4 of 5: the app works; polish and preview come next. See [`docs/STATUS.md`](docs/STATUS.md).
 
 ## Install
 
 ```sh
-brew install uv ffmpeg mp3gain
+brew install uv ffmpeg mp3gain node
 uv sync
+cd web && npm install && npm run build && cd ..
 ```
 
-## Usage
+## The app
+
+```sh
+uv run masterz serve      # opens http://127.0.0.1:8765
+```
+
+Pick a crate (a parent crate includes its subcrates), check the tracks, Master. Close Serato first.
+
+## Command line
 
 ```sh
 uv run masterz crates                     # your Serato crates

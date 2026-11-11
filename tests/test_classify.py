@@ -1,4 +1,4 @@
-from masterz.classify import (BRING_UP, CLIPPED, FAKE_QUALITY, IN_RANGE, LOUD, LOW_BITRATE, SQUASHED, TURN_DOWN, Rules,
+from masterz.classify import (BRING_UP, CLIPPED, FAKE_QUALITY, IN_RANGE, LOUD, LOW_BITRATE, DENSE, TURN_DOWN, Rules,
                               classify)
 from masterz.measure import Measurement
 
@@ -20,13 +20,19 @@ def test_quiet_track_is_brought_up():
 
 
 def test_loud_mp3_is_turned_down_in_mp3gain_steps():
-    assert classify(track(lufs=-8)).gain_db == -3.0  # 2 steps of 1.5 dB
-    assert classify(track(lufs=-9.6)).gain_db == -1.5  # at least one step
-    assert classify(track(lufs=-6.6)).gain_db == -4.5  # 4.4 dB → 3 steps
+    assert classify(track(lufs=-8, true_peak=3)).gain_db == -3.0  # 2 steps of 1.5 dB
+    assert classify(track(lufs=-9.6, true_peak=3)).gain_db == -1.5  # at least one step
+    assert classify(track(lufs=-6.6, true_peak=5)).gain_db == -4.5  # 4.4 dB → 3 steps
+
+
+def test_dense_master_is_turned_down_less():
+    krisp = classify(track(lufs=-8.7, true_peak=0.4))  # 9.1 dB between peak and loudness
+    assert DENSE in krisp.flags and not krisp.redownload
+    assert krisp.gain_db == -1.5  # to about -10.2 instead of -11.7
 
 
 def test_loud_wav_is_turned_down_exactly():
-    v = classify(track(lufs=-8.3, codec="pcm_s16le", bitrate=None))
+    v = classify(track(lufs=-8.3, true_peak=3, codec="pcm_s16le", bitrate=None))
     assert (v.verdict, v.gain_db) == (TURN_DOWN, -2.7)
 
 
@@ -42,6 +48,3 @@ def test_redownload_flags():
     assert classify(track(overs=20000)).redownload
 
 
-def test_squashed_is_informational_only():
-    v = classify(track(lufs=-6, true_peak=0))
-    assert SQUASHED in v.flags and not v.redownload

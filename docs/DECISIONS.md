@@ -160,3 +160,8 @@ Log of technical and design decisions. Newest entries at the bottom of each sect
 - **Speed**, 42 s → 19 s for a 6-minute track (measured), and 2 tracks at once in the app (about 1 GB each):
   LAME quality 2 instead of 0 (21 s → 7.7 s per encode, same measured error: −39.0 vs −39.1 dB); the true-peak
   envelope is computed once per track (it scales with the gain); the new file's measurement is cached directly.
+
+## "Ready" filter (owner, 2026-11-11)
+
+- Next to All: **Ready** = good to go: mastered by Masterz, checked and left as is, or already in range (loud tracks
+  kept as they are when turning down is off included). Not the re-download list.

@@ -6,9 +6,10 @@ import { CrateTree } from './CrateTree.tsx';
 import { Guide } from './Guide.tsx';
 import { Tracks } from './Tracks.tsx';
 
-type Filter = 'all' | 'todo' | 'mastered' | 'redownload';
+type Filter = 'all' | 'ready' | 'todo' | 'mastered' | 'redownload';
 const FILTERS: { key: Filter; label: string }[] = [
   { key: 'all', label: 'All' },
+  { key: 'ready', label: 'Ready' }, // good to go: mastered, left as is, or already in range
   { key: 'todo', label: 'To do' },
   { key: 'mastered', label: 'Mastered' },
   { key: 'redownload', label: 'Re-download' },
@@ -70,6 +71,7 @@ export function App() {
     () =>
       tracks.filter((t) => {
         const s = statusOf(t);
+        if (filter === 'ready') return s === 'mastered' || s === 'fine';
         if (filter === 'todo') return s === 'todo';
         if (filter === 'mastered') return s === 'mastered';
         if (filter === 'redownload') return s === 'redownload';
@@ -79,10 +81,11 @@ export function App() {
   );
 
   const counts = useMemo(() => {
-    const c = { todo: 0, mastered: 0, redownload: 0 };
+    const c = { ready: 0, todo: 0, mastered: 0, redownload: 0 };
     for (const t of tracks) {
       const s = statusOf(t);
       if (s in c) c[s as keyof typeof c]++;
+      if (s === 'mastered' || s === 'fine') c.ready++;
     }
     return c;
   }, [tracks]);

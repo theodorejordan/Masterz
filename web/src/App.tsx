@@ -123,6 +123,17 @@ export function App() {
         </nav>
 
         <main class="main">
+          {busy && job && job.kind !== 'analyse' && (
+            <div class="mask" role="status">
+              <div class="mask-card">
+                <p class="mask-title">{JOB_VERBS[job.kind]}…</p>
+                <p class="caption">
+                  {job.done}/{job.total} done{job.current ? ` · ${job.current}` : ''}
+                </p>
+                <p class="caption">The list updates when it's finished. Keep Serato closed until then.</p>
+              </div>
+            </div>
+          )}
           {!crate ? (
             <div class="welcome">
               <p class="welcome-title">Pick a crate</p>

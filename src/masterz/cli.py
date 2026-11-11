@@ -8,8 +8,8 @@ from rich.progress import Progress
 
 from masterz import master as mastering
 from masterz import serato, tags
-from masterz.classify import classify
-from masterz.report import measure_all, write_report
+from masterz.classify import Rules, classify
+from masterz.report import measure_all, remember, write_report
 
 app = typer.Typer(no_args_is_help=True, add_completion=False)
 console = Console()
@@ -67,6 +67,8 @@ def master(
         p, v = Path(m.path), classify(m)
         if tags.read_masterz(p):
             skipped.append((p, "already mastered by Masterz"))
+        elif reason := mastering.left_alone_reason(p, Rules()):
+            skipped.append((p, f"left as is before: {reason}"))
         elif not v.touched:
             skipped.append((p, v.verdict))
         elif v.redownload and not include_flagged:
@@ -83,12 +85,16 @@ def master(
         return
 
     for p, m, v in todo:
-        try:
-            r = mastering.master_track(p, m, v)
+        outcome, r = mastering.master_one(p, m, v, Rules())
+        if outcome == "done":
+            remember(p, r.after)
             console.print(f"[green]done[/green]  {p.stem}: {r.lufs_before:.1f} → {r.lufs_after:.1f} LUFS, "
                           f"peak {r.true_peak_after:.1f} dBTP, limiting {r.max_reduction_db:.1f} dB ({r.mode})")
-        except Exception as e:  # one track failing must not stop the others; nothing was written for it
-            console.print(f"[red]failed[/red]  {p.stem}: {e}")
+        elif outcome == "left-alone":
+            mastering.record_left_alone(p, r, Rules())
+            console.print(f"[dim]left as is[/dim]  {p.stem}: {r}")
+        else:  # one track failing must not stop the others; nothing was written for it
+            console.print(f"[red]failed[/red]  {p.stem}: {r}")
     console.print(f"Backups and log: {mastering.BACKUP_DIR}")
 
 

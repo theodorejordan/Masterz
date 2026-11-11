@@ -6,6 +6,7 @@ Only 127.0.0.1 is listened on: nothing is reachable from the network.
 
 import json
 import threading
+from concurrent.futures import ProcessPoolExecutor, as_completed
 import uuid
 from dataclasses import asdict, replace
 from pathlib import Path
@@ -19,10 +20,11 @@ from masterz import master as mastering
 from masterz import serato, tags
 from masterz.classify import Rules, classify
 from masterz.measure import Measurement
-from masterz.report import PROJECT_DIR, REPORTS_DIR, cache_key, load_cache, measure_all
+from masterz.report import PROJECT_DIR, REPORTS_DIR, cache_key, load_cache, measure_all, remember
 
 SETTINGS_FILE = REPORTS_DIR / "settings.json"
 WEB_DIST = PROJECT_DIR / "web" / "dist"
+MASTER_WORKERS = 2  # tracks mastered at once: about 1 GB each, the Mac has 8 GB
 EDITABLE = ("target_lufs", "turn_down", "limit_budget_db", "punch_floor_db")
 
 app = FastAPI(title="Masterz")
@@ -114,12 +116,13 @@ def get_crates() -> list[dict]:
     return [{"name": c.name, "parts": c.parts, "count": len(serato.crate_tracks(c))} for c in serato.list_crates()]
 
 
-def track_row(path: Path, cache: dict, rules: Rules) -> dict:
+def track_row(path: Path, cache: dict, rules: Rules, left_alone: dict) -> dict:
     row = {"path": str(path), "name": path.stem, "format": path.suffix.lower().lstrip("."), "exists": path.exists(),
-           "measured": False, "masterz": None, "has_backup": False}
+           "measured": False, "masterz": None, "has_backup": False, "left_alone": None}
     if not row["exists"]:
         return row
     row["masterz"] = tags.read_masterz(path)
+    row["left_alone"] = mastering.left_alone_reason(path, rules, left_alone)
     row["has_backup"] = mastering.backup_path(path).exists()
     cached = cache.get(cache_key(path))
     if cached:
@@ -134,8 +137,8 @@ def track_row(path: Path, cache: dict, rules: Rules) -> dict:
 @app.get("/api/tracks")
 def get_tracks(crate: str) -> list[dict]:
     paths = serato.tracks_under(crate)
-    cache, rules = load_cache(), load_rules()
-    return [track_row(p, cache, rules) for p in paths]
+    cache, rules, left_alone = load_cache(), load_rules(), mastering._load_left_alone()
+    return [track_row(p, cache, rules, left_alone) for p in paths]
 
 
 class PathsIn(BaseModel):
@@ -164,20 +167,26 @@ def master(body: PathsIn) -> dict:
     rules = load_rules()
 
     def work(j: Job):
-        for path in paths:
-            j.current = path.stem
-            try:
-                measured, errors = measure_all([path])
-                if errors:
-                    raise RuntimeError(errors[0])
-                m = measured[0]
-                r = mastering.master_track(path, m, classify(m, rules), rules)
-                measure_all([path])  # cache the new file's measurement
-                j.results.append({"path": str(path), "ok": True,
-                                  "message": f"{r.lufs_before:.1f} → {r.lufs_after:.1f} LUFS"})
-            except Exception as e:  # nothing was written for this track
-                j.results.append({"path": str(path), "ok": False, "message": str(e)})
-            j.done += 1
+        measured, errors = measure_all(paths)
+        j.results += [{"path": None, "ok": False, "message": e} for e in errors]
+        j.current = f"{len(measured)} tracks, {MASTER_WORKERS} at a time"
+        with ProcessPoolExecutor(MASTER_WORKERS) as pool:
+            futures = {pool.submit(mastering.master_one, Path(m.path), m, classify(m, rules), rules): m for m in measured}
+            for future in as_completed(futures):
+                m = futures[future]
+                path = Path(m.path)
+                outcome, value = future.result()
+                if outcome == "done":
+                    remember(path, value.after)
+                    message = f"{value.lufs_before:.1f} → {value.lufs_after:.1f} LUFS"
+                elif outcome == "left-alone":
+                    mastering.record_left_alone(path, value, rules)
+                    message = f"left as is: {value}"
+                else:
+                    message = value
+                j.results.append({"path": str(path), "ok": outcome != "failed", "message": message})
+                j.done += 1
+                j.current = path.stem
 
     return start("master", paths, work)
 

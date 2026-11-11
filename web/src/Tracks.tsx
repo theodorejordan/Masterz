@@ -49,6 +49,7 @@ function statusText(t: Track): string {
   const s = statusOf(t);
   if (s === 'missing') return 'File missing';
   if (s === 'unmeasured') return 'Not analysed yet';
+  if (s === 'mastered' && !t.masterz) return 'Checked, left as is';
   if (s === 'mastered') {
     const m = t.masterz!;
     return `Mastered: ${m.lufs_before.toFixed(1)} → ${m.lufs_after.toFixed(1)}`;
@@ -187,7 +188,14 @@ export function Tracks(props: {
                 <Meter t={t} settings={settings} />
               </td>
               <td class="col-num">{t.plr !== undefined ? t.plr.toFixed(1) : '·'}</td>
-              <td class={`col-status status-${s}`}>{statusText(t)}</td>
+              <td class={`col-status status-${s}`}>
+                {statusText(t)}
+                {t.left_alone && !t.masterz && (
+                  <span class="info" tabIndex={0} aria-label={t.left_alone} onClick={(e) => e.stopPropagation()}>
+                    i<span class="info-tip" role="tooltip">{t.left_alone}</span>
+                  </span>
+                )}
+              </td>
             </tr>
             {open && (
               <tr class="row-player">

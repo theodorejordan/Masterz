@@ -56,6 +56,14 @@ def measure_all(paths: list[Path], on_progress=lambda done, total, path: None) -
     return [results[p] for p in paths if p in results], errors
 
 
+def remember(path: Path, measurement: dict) -> None:
+    """Cache a measurement made elsewhere (the file Masterz just wrote), so it isn't decoded again."""
+    cache = load_cache()
+    cache[cache_key(path)] = measurement
+    REPORTS_DIR.mkdir(exist_ok=True)
+    CACHE_FILE.write_text(json.dumps(cache, indent=1, ensure_ascii=False))
+
+
 def fmt(x: float) -> str:
     return f"{x:+.1f}" if x > 0 else f"{x:.1f}"
 

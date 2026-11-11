@@ -23,6 +23,7 @@ export type Track = {
   measured: boolean;
   masterz: MasterzInfo | null;
   has_backup: boolean;
+  left_alone: string | null; // checked by Masterz and deliberately not changed: why
   quality?: string;
   bitrate_kbps?: number | null;
   lufs?: number;
@@ -75,7 +76,7 @@ export type Status = 'missing' | 'unmeasured' | 'mastered' | 'redownload' | 'tod
 
 export function statusOf(t: Track): Status {
   if (!t.exists) return 'missing';
-  if (t.masterz) return 'mastered';
+  if (t.masterz || t.left_alone) return 'mastered';
   if (!t.measured) return 'unmeasured';
   if (t.redownload) return 'redownload';
   if (t.verdict === 'bring-up' || t.verdict === 'turn-down') return 'todo';

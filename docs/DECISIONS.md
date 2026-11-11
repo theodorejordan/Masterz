@@ -149,3 +149,14 @@ Log of technical and design decisions. Newest entries at the bottom of each sect
   resets. The waveform has 4,000 points per track for that.
 - "Select to do" replaced by "Select all" (owner): selects the tracks shown (the filter applies); Master and Undo
   only act on the selected tracks they apply to.
+
+## Left alone, job mask, speed (owner, 2026-11-11)
+
+- **Left alone**: a track Masterz checked and deliberately didn't change (bringing it up would gain under 0.5 LU, or
+  its peaks are already too high for the limiting budget) is filed under **Mastered** as "Checked, left as is" with an
+  ⓘ giving the reason, not under To do. Stored in `reports/left_alone.json`, keyed by the file (size, date) and the
+  settings that decided it (target, limiting, punch floor): changing one of those makes the track worth a new try.
+- **Mask**: while mastering or restoring, the track list is veiled (blur) with the progress in front.
+- **Speed**, 42 s → 19 s for a 6-minute track (measured), and 2 tracks at once in the app (about 1 GB each):
+  LAME quality 2 instead of 0 (21 s → 7.7 s per encode, same measured error: −39.0 vs −39.1 dB); the true-peak
+  envelope is computed once per track (it scales with the gain); the new file's measurement is cached directly.

@@ -64,8 +64,10 @@ def gain_curve(peaks: np.ndarray, ceiling: float, sample_rate: int,
     return np.minimum(smooth, released)
 
 
-def limit(x: np.ndarray, sample_rate: int, ceiling_db: float, **kwargs) -> tuple[np.ndarray, float]:
-    """(limited audio, deepest gain reduction in dB). `x`: float array (samples, channels)."""
+def limit(x: np.ndarray, sample_rate: int, ceiling_db: float, peaks: np.ndarray | None = None,
+          **kwargs) -> tuple[np.ndarray, float]:
+    """(limited audio, deepest gain reduction in dB). `x`: float array (samples, channels).
+    `peaks`: its true-peak envelope if already known (the envelope of x * g is g times the envelope of x)."""
     ceiling = 10 ** (ceiling_db / 20)
-    g = gain_curve(true_peak_envelope(x), ceiling, sample_rate, **kwargs)
+    g = gain_curve(true_peak_envelope(x) if peaks is None else peaks, ceiling, sample_rate, **kwargs)
     return (x * g[:, None]).astype(np.float32), -db(float(g.min()))

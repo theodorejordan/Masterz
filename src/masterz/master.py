@@ -24,8 +24,9 @@ import pyloudnorm
 from masterz import audio_io, tags
 from masterz.classify import MIN_BRING_UP_DB as MIN_USEFUL_GAIN_DB
 from masterz.classify import MP3GAIN_STEP_DB, TURN_DOWN, Rules, Verdict, bring_up_aim
-from masterz.limiter import limit, true_peak_db
+from masterz.limiter import db, limit, true_peak_envelope
 from masterz.measure import Measurement, measure
+from masterz.report import REPORTS_DIR, cache_key
 
 BACKUP_DIR = Path.home() / "Masterz Backup"  # outside ~/Music, so no DJ software imports it by mistake
 LOG_FILE = BACKUP_DIR / "log.jsonl"
@@ -41,6 +42,38 @@ class MasterzError(Exception):
     pass
 
 
+class LeftAlone(MasterzError):
+    """Checked and deliberately not changed (shown with its reason, not as an error)."""
+
+
+LEFT_ALONE_FILE = REPORTS_DIR / "left_alone.json"
+
+
+def _left_alone_key(path: Path, rules: Rules) -> str:
+    # The decision depends on the file and on the settings: changing either makes the track worth a new try.
+    return f"{cache_key(path)}|{rules.target_lufs}|{rules.limit_budget_db}|{rules.punch_floor_db}"
+
+
+def _load_left_alone() -> dict:
+    try:
+        return json.loads(LEFT_ALONE_FILE.read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def record_left_alone(path: Path, reason: str, rules: Rules) -> None:
+    data = _load_left_alone()
+    data[str(path)] = {"key": _left_alone_key(path, rules), "reason": reason,
+                       "date": datetime.now().isoformat(timespec="seconds")}
+    LEFT_ALONE_FILE.parent.mkdir(exist_ok=True)
+    LEFT_ALONE_FILE.write_text(json.dumps(data, indent=1, ensure_ascii=False))
+
+
+def left_alone_reason(path: Path, rules: Rules, data: dict | None = None) -> str | None:
+    entry = (data if data is not None else _load_left_alone()).get(str(path))
+    return entry["reason"] if entry and entry["key"] == _left_alone_key(path, rules) else None
+
+
 @dataclass
 class Result:
     path: str
@@ -53,6 +86,7 @@ class Result:
     true_peak_after: float
     backup: str
     date: str
+    after: dict  # the new file's measurement, for the cache
 
 
 def serato_running() -> bool:
@@ -64,12 +98,14 @@ def bring_up_audio(audio: np.ndarray, sample_rate: int, wish_db: float, rules: R
     `limit_budget_db` of limiting. The limiting first brings the peaks under the ceiling, what's left raises the loudness."""
     meter = pyloudnorm.Meter(sample_rate)
     aim = bring_up_aim(rules)
-    cap = ceiling_db + rules.limit_budget_db - true_peak_db(audio)  # more gain would need more limiting
+    peaks = true_peak_envelope(audio)  # once: it scales with the gain
+    cap = ceiling_db + rules.limit_budget_db - db(float(peaks.max()))  # more gain would need more limiting
     if cap < MIN_USEFUL_GAIN_DB:
-        raise MasterzError("its peaks are already too high to bring it up gently")
+        raise LeftAlone(f"its peaks are already high: bringing it up would need more than {rules.limit_budget_db} dB of limiting")
     gain = min(wish_db, cap)
     for _ in range(3):  # limiting lowers the loudness a little: aim again, within the cap
-        out, reduction = limit(audio * 10 ** (gain / 20), sample_rate, ceiling_db)
+        g = 10 ** (gain / 20)
+        out, reduction = limit(audio * g, sample_rate, ceiling_db, peaks=peaks * g)
         lufs = meter.integrated_loudness(out)
         if lufs > aim + 0.1:
             gain -= lufs - aim
@@ -94,7 +130,8 @@ def write_bring_up(path: Path, tmp: Path, m: Measurement, v: Verdict, rules: Rul
             tmp.write_bytes(audio_io.build_pcm(path.read_bytes(), layout, audio_io.to_pcm(out, layout)))
         after = measure(tmp)
         if after.lufs - m.lufs < MIN_USEFUL_GAIN_DB:
-            raise MasterzError(f"would only gain {after.lufs - m.lufs:+.1f} LU: left alone (not worth a re-encode)")
+            raise LeftAlone(f"it would only gain {after.lufs - m.lufs:+.1f} LU with {rules.limit_budget_db} dB of "
+                            f"limiting: not worth a re-encode")
         if after.true_peak <= rules.ceiling_dbtp:
             return after, gain, reduction
         ceiling -= after.true_peak - rules.ceiling_dbtp + CEILING_STEP_DB  # lower by the overshoot seen
@@ -180,11 +217,21 @@ def master_track(path: Path, m: Measurement, v: Verdict, rules: Rules = Rules())
         tmp.unlink(missing_ok=True)
 
     result = Result(str(path), v.verdict, round(gain, 2), round(reduction, 2), m.lufs, after.lufs,
-                    m.true_peak, after.true_peak, str(backup), info["date"])
+                    m.true_peak, after.true_peak, str(backup), info["date"], after.to_dict() | {"path": str(path)})
     BACKUP_DIR.mkdir(parents=True, exist_ok=True)
     with open(LOG_FILE, "a") as f:
-        f.write(json.dumps({"action": "master"} | asdict(result)) + "\n")
+        f.write(json.dumps({"action": "master"} | {k: v for k, v in asdict(result).items() if k != "after"}) + "\n")
     return result
+
+
+def master_one(path: Path, m: Measurement, v: Verdict, rules: Rules) -> tuple[str, Result | str]:
+    """For a process pool: ("done", result), ("left-alone", reason) or ("failed", reason). Never raises."""
+    try:
+        return "done", master_track(path, m, v, rules)
+    except LeftAlone as e:
+        return "left-alone", str(e)
+    except Exception as e:  # nothing was written for this track
+        return "failed", str(e)
 
 
 def undo(path: Path) -> None:

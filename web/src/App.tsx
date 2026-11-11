@@ -109,14 +109,14 @@ export function App() {
         <span class="wordmark">masterz</span>
         <span class={seratoOpen ? 'serato serato-open' : 'serato'}>
           <span class="dot" aria-hidden="true" />
-          {seratoOpen ? 'Serato is open: close it to master' : 'Serato closed'}
+          {seratoOpen ? 'serato is open: close it to master' : 'serato closed'}
         </span>
         <button class="btn btn-small" aria-pressed={showGuide} onClick={() => setShowGuide(!showGuide)}>
-          How to read
+          how to read
         </button>
         {state && (
           <button class="btn btn-small" aria-pressed={showSettings} onClick={() => setShowSettings(!showSettings)}>
-            Target {state.settings.target_lufs} LUFS
+            target {state.settings.target_lufs} lufs
           </button>
         )}
       </header>

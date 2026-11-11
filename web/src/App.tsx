@@ -56,6 +56,14 @@ export function App() {
 
   const run = (p: Promise<Job>) => p.then(setJob).catch((e) => setError(e.message));
 
+  const home = () => {
+    if (locked) return;
+    setCrate(null);
+    setTracks([]);
+    setSelected(new Set());
+    history.replaceState(null, '', location.pathname);
+  };
+
   const open = async (name: string) => {
     if (locked) return;
     setCrate(name);
@@ -107,7 +115,9 @@ export function App() {
   return (
     <div class="app">
       <header class="topbar">
-        <span class="wordmark">masterz</span>
+        <button class="wordmark" onClick={home} disabled={locked} title="Back to the start">
+          masterz
+        </button>
         <span class={seratoOpen ? 'serato serato-open' : 'serato'}>
           <span class="dot" aria-hidden="true" />
           {seratoOpen ? 'serato is open: close it to master' : 'serato closed'}

@@ -1,9 +1,11 @@
 // The tracks of the chosen crate: file quality, loudness, what Masterz did or would do.
 import { Fragment } from 'preact';
+import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import type { Settings, Track } from './api.ts';
-import { MASTERABLE, statusOf } from './api.ts';
+import { MASTERABLE, REPLACEABLE, statusOf } from './api.ts';
 import { Player } from './Player.tsx';
+import { ReplacePanel } from './Replace.tsx';
 
 export const FLAG_LABELS: Record<string, { label: string; warn: boolean; title: string }> = {
   'low-bitrate': { label: 'Low bitrate', warn: true, title: 'Below 224 kbps: look for a better copy' },
@@ -45,14 +47,19 @@ function Meter(props: { t: Track; settings: Settings }) {
   return <LoudnessLine from={from} to={to} done={!!t.masterz} target={settings.target_lufs} tolerance={settings.tolerance_lu} />;
 }
 
-function statusText(t: Track): string {
+function statusText(t: Track): ComponentChildren {
   const s = statusOf(t);
   if (s === 'missing') return 'File missing';
   if (s === 'unmeasured') return 'Not analysed yet';
   if (s === 'mastered' && !t.masterz) return 'Checked, left as is';
   if (s === 'mastered') {
     const m = t.masterz!;
-    return `Mastered: ${m.lufs_before.toFixed(1)} → ${m.lufs_after.toFixed(1)}`;
+    return (
+      <>
+        <span class="narrow-hide">Mastered: </span>
+        {m.lufs_before.toFixed(1)} → {m.lufs_after.toFixed(1)}
+      </>
+    );
   }
   if (s === 'redownload') return 'Re-download';
   if (s === 'todo' && !MASTERABLE.includes(t.format)) return `${t.format.toUpperCase()} not handled yet`;
@@ -81,10 +88,15 @@ export function Tracks(props: {
   selected: Set<string>;
   onToggle: (path: string) => void;
   onToggleAll: (all: boolean) => void;
+  canWrite: boolean; // Serato closed and no job running
+  why: string; // why not, when it can't
+  onReplace: (path: string, id: string) => void;
+  onOpenCrate: (name: string) => void;
 }) {
   const { settings, selected } = props;
   const [sort, setSort] = useState<Sort>(null);
-  const [listening, setListening] = useState<string | null>(null);
+  // One panel under a row at a time: listening or replacing.
+  const [panel, setPanel] = useState<{ path: string; what: 'listen' | 'replace' } | null>(null);
   const tracks = sort
     ? [...props.tracks].sort((a, b) => {
         const va = sortValue(a, sort.key);
@@ -93,7 +105,7 @@ export function Tracks(props: {
       })
     : props.tracks;
   // Click: ascending, again: descending, again: back to the crate's order.
-  const header = (key: SortKey, label: string, cls = '', title = '') => {
+  const header = (key: SortKey, label: ComponentChildren, cls = '', title = '') => {
     const dir = sort?.key === key ? sort.dir : 0;
     const next = () => setSort(dir === 0 ? { key, dir: 1 } : dir === 1 ? { key, dir: -1 } : null);
     return (
@@ -127,8 +139,19 @@ export function Tracks(props: {
             <span class="visually-hidden">Listen</span>
           </th>
           {header('name', 'Track')}
+          <th class="col-crates">
+            <span class="visually-hidden">Crates</span>
+          </th>
           {header('file', 'File', '', 'File quality: format and bitrate')}
-          {header('lufs', 'Loudness', 'col-num', 'How loud the track feels on average, in LUFS')}
+          {header(
+            'lufs',
+            <>
+              <span class="narrow-hide">Loudness</span>
+              <span class="narrow-show">LUFS</span>
+            </>,
+            'col-num',
+            'How loud the track feels on average, in LUFS',
+          )}
           <th class="col-meter">
             <span class="visually-hidden">Loudness line</span>
           </th>
@@ -139,7 +162,8 @@ export function Tracks(props: {
       <tbody>
         {tracks.map((t) => {
           const s = statusOf(t);
-          const open = listening === t.path;
+          const open = panel?.path === t.path && panel.what === 'listen';
+          const replacing = panel?.path === t.path && panel.what === 'replace';
           return (
             <Fragment key={t.path}>
             <tr class={`row-${s}`} aria-selected={selected.has(t.path)} onClick={() => props.onToggle(t.path)}>
@@ -160,7 +184,7 @@ export function Tracks(props: {
                     aria-label={`Listen to ${t.name}`}
                     onClick={(e) => {
                       e.stopPropagation();
-                      setListening(open ? null : t.path);
+                      setPanel(open ? null : { path: t.path, what: 'listen' });
                     }}
                   >
                     <svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true">
@@ -172,8 +196,28 @@ export function Tracks(props: {
               <td class="col-name" title={t.path}>
                 {t.name}
               </td>
+              <td class="col-crates">
+                {t.crates.length > 0 && (
+                  <span class="crates" tabIndex={0} onClick={(e) => e.stopPropagation()}>
+                    {t.crates.length}
+                    <span class="crates-word"> {t.crates.length === 1 ? 'crate' : 'crates'}</span>
+                    <span class="crates-tip" role="tooltip">
+                      {t.crates.map((c) => (
+                        <button key={c} class="crates-link" onClick={() => props.onOpenCrate(c)}>
+                          {c.split('%%').join(' / ')}
+                        </button>
+                      ))}
+                    </span>
+                  </span>
+                )}
+              </td>
               <td class="col-file">
                 <span class="tag">{t.quality ?? t.format.toUpperCase()}</span>
+                {t.replaced && (
+                  <span class="tag" title="Replaced by a better copy; the old file is in the backup folder">
+                    Replaced
+                  </span>
+                )}
                 {(t.flags ?? []).map((f) => {
                   const info = FLAG_LABELS[f];
                   return info ? (
@@ -189,18 +233,55 @@ export function Tracks(props: {
               </td>
               <td class="col-num">{t.plr !== undefined ? t.plr.toFixed(1) : '·'}</td>
               <td class={`col-status status-${s}`}>
+                <span class="status-cell">
+                <span class="status-text">
                 {statusText(t)}
                 {t.left_alone && !t.masterz && (
                   <span class="info" tabIndex={0} aria-label={t.left_alone} onClick={(e) => e.stopPropagation()}>
                     i<span class="info-tip" role="tooltip">{t.left_alone}</span>
                   </span>
                 )}
+                </span>
+                {t.exists && REPLACEABLE.includes(t.format) && (
+                  <button
+                    class={s === 'redownload' ? 'replace-btn shown' : 'replace-btn'}
+                    aria-expanded={replacing}
+                    aria-label={`Replace ${t.name} with a better copy`}
+                    title="Replace with a better copy"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setPanel(replacing ? null : { path: t.path, what: 'replace' });
+                    }}
+                  >
+                    <span class="replace-label">Replace</span>
+                    <svg class="replace-icon" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
+                      <path d="M2 4 H10 M7.5 1.5 L10 4 L7.5 6.5 M10 8 H2 M4.5 5.5 L2 8 L4.5 10.5" fill="none" stroke="currentColor" stroke-width="1.2" />
+                    </svg>
+                  </button>
+                )}
+                </span>
               </td>
             </tr>
             {open && (
               <tr class="row-player">
-                <td colSpan={8}>
+                <td colSpan={9}>
                   <Player track={t} />
+                </td>
+              </tr>
+            )}
+            {replacing && (
+              <tr class="row-player">
+                <td colSpan={9}>
+                  <ReplacePanel
+                    track={t}
+                    canWrite={props.canWrite}
+                    why={props.why}
+                    onReplace={(id) => {
+                      setPanel(null);
+                      props.onReplace(t.path, id);
+                    }}
+                    onClose={() => setPanel(null)}
+                  />
                 </td>
               </tr>
             )}

@@ -88,7 +88,11 @@ export function Guide(props: { settings: Settings; onClose: () => void }) {
         <dt>Mastered</dt>
         <dd>Done by Masterz: loudness before → after. Undo puts the original back.</dd>
         <dt>Re-download</dt>
-        <dd>The file itself is the problem (see the red tags): Masterz skips it. Find a better copy.</dd>
+        <dd>
+          The file itself is the problem (see the red tags): Masterz skips it. Find a better copy and drop it on the
+          track's Replace button: Masterz checks it's the same track and lines up in time with the old one (so the
+          cues don't move), keeps every Serato tag, then masters it.
+        </dd>
       </dl>
 
       <h3>Tags</h3>
@@ -108,6 +112,13 @@ export function Guide(props: { settings: Settings; onClose: () => void }) {
             <dd>{f.title}.</dd>
           </Fragment>
         ))}
+        <dt>
+          <span class="tag">Replaced</span>
+        </dt>
+        <dd>
+          The audio was replaced by a better copy. The old file is in the backup folder: Undo first removes the
+          mastering of the new copy, then puts the old file back.
+        </dd>
       </dl>
     </aside>
   );

@@ -164,7 +164,9 @@ def masterz_frame(info: dict) -> Frame:
     return Frame("TXXX", b"\x00\x00", b"\x00" + MASTERZ_KEY.encode() + b"\x00" + text.encode("latin-1"))
 
 
-def mark_mastered(path: Path, info: dict, loudness_added_db: float) -> None:
+def rewrite_tag(path: Path, loudness_added_db: float, info: dict | None) -> None:
+    """Serato's auto-gain shifted by the loudness added; the Masterz mark set to `info`, or removed when None
+    (a replaced track's new audio isn't mastered)."""
     data = path.read_bytes()
     tag = read_tag(data) or Tag(4, [], 0)
     frames = []
@@ -174,8 +176,13 @@ def mark_mastered(path: Path, info: dict, loudness_added_db: float) -> None:
         if f.key == f"GEOB:{AUTOTAGS}" and f.flags == b"\x00\x00":
             f = Frame(f.fid, f.flags, shift_autogain(f.data, loudness_added_db))
         frames.append(f)
-    frames.append(masterz_frame(info))
+    if info is not None:
+        frames.append(masterz_frame(info))
     path.write_bytes(write_tag(data, Tag(tag.version, frames, tag.size)))
+
+
+def mark_mastered(path: Path, info: dict, loudness_added_db: float) -> None:
+    rewrite_tag(path, loudness_added_db, info)
 
 
 def read_masterz(path: Path) -> dict | None:

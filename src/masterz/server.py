@@ -11,12 +11,14 @@ import uuid
 from dataclasses import asdict, replace
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
+from starlette.concurrency import run_in_threadpool
 
 from masterz import master as mastering
+from masterz import replace as replacing
 from masterz import serato, tags
 from masterz.classify import Rules, classify
 from masterz.measure import Measurement
@@ -113,17 +115,30 @@ def get_state() -> dict:
 
 @app.get("/api/crates")
 def get_crates() -> list[dict]:
-    return [{"name": c.name, "parts": c.parts, "count": len(serato.crate_tracks(c))} for c in serato.list_crates()]
+    # modified: when Serato last wrote the crate file (adding or removing tracks; it sometimes rewrites several at once)
+    return [{"name": c.name, "parts": c.parts, "count": len(serato.crate_tracks(c)), "modified": c.file.stat().st_mtime}
+            for c in serato.list_crates()]
 
 
-def track_row(path: Path, cache: dict, rules: Rules, left_alone: dict) -> dict:
+def crates_by_track() -> dict[Path, list[str]]:
+    """Every crate each track is in (195 small files: a few ms)."""
+    found: dict[Path, list[str]] = {}
+    for c in serato.list_crates():
+        for p in serato.crate_tracks(c):
+            found.setdefault(p, []).append(c.name)
+    return found
+
+
+def track_row(path: Path, cache: dict, rules: Rules, left_alone: dict, crates: dict | None = None) -> dict:
     row = {"path": str(path), "name": path.stem, "format": path.suffix.lower().lstrip("."), "exists": path.exists(),
-           "measured": False, "masterz": None, "has_backup": False, "left_alone": None}
+           "crates": (crates or {}).get(path, []),
+           "measured": False, "masterz": None, "has_backup": False, "replaced": False, "left_alone": None}
     if not row["exists"]:
         return row
     row["masterz"] = tags.read_masterz(path)
     row["left_alone"] = mastering.left_alone_reason(path, rules, left_alone)
     row["has_backup"] = mastering.backup_path(path).exists()
+    row["replaced"] = replacing.replaced_path(path).exists()
     cached = cache.get(cache_key(path))
     if cached:
         m = Measurement(**{k: v for k, v in cached.items() if k in Measurement.__dataclass_fields__})
@@ -138,7 +153,8 @@ def track_row(path: Path, cache: dict, rules: Rules, left_alone: dict) -> dict:
 def get_tracks(crate: str) -> list[dict]:
     paths = serato.tracks_under(crate)
     cache, rules, left_alone = load_cache(), load_rules(), mastering._load_left_alone()
-    return [track_row(p, cache, rules, left_alone) for p in paths]
+    crates = crates_by_track()
+    return [track_row(p, cache, rules, left_alone, crates) for p in paths]
 
 
 class PathsIn(BaseModel):
@@ -201,14 +217,108 @@ def undo(body: PathsIn) -> dict:
         for path in paths:
             j.current = path.stem
             try:
-                mastering.undo(path)
+                message = replacing.undo_step(path)
                 measure_all([path])
-                j.results.append({"path": str(path), "ok": True, "message": "original restored"})
+                j.results.append({"path": str(path), "ok": True, "message": message})
             except Exception as e:
                 j.results.append({"path": str(path), "ok": False, "message": str(e)})
             j.done += 1
 
     return start("undo", paths, work)
+
+
+# Replace a track by a better copy (dropped in the app): check first, nothing written; then replace and master
+
+def crate_track(path: str) -> Path:
+    p = Path(path)
+    if p not in crate_track_set():
+        raise HTTPException(404, "not a track of a Serato crate")
+    if not p.exists():
+        raise HTTPException(404, "no such file")
+    return p
+
+
+INCOMING_MAX_AGE_S = 24 * 3600
+
+
+@app.post("/api/replace/check")
+async def replace_check(path: str, request: Request) -> dict:
+    """The dropped file's bytes as the body, its name in `X-Filename` (for the extension)."""
+    import time
+
+    old = crate_track(path)
+    incoming = replacing.incoming_dir()
+    incoming.mkdir(parents=True, exist_ok=True)
+    for f in incoming.iterdir():  # dropped files never applied
+        if time.time() - f.stat().st_mtime > INCOMING_MAX_AGE_S:
+            f.unlink(missing_ok=True)
+    suffix = Path(request.headers.get("x-filename", "new.mp3")).suffix.lower()[:6]
+    drop_id = uuid.uuid4().hex[:12]
+    new = incoming / f"{drop_id}{suffix}"
+    new.write_bytes(await request.body())
+
+    def run() -> dict:
+        measured, errors = measure_all([old])
+        if not measured:
+            return asdict(replacing.Check(False, f"the old track can't be measured: {errors}"))
+        return asdict(replacing.check(old, new, measured[0], load_rules()))
+
+    result = await run_in_threadpool(run)
+    if not result["ok"]:
+        new.unlink(missing_ok=True)
+    return result | {"id": drop_id if result["ok"] else None}
+
+
+class ReplaceIn(BaseModel):
+    path: str
+    id: str
+
+
+@app.post("/api/replace")
+def replace_apply(body: ReplaceIn) -> dict:
+    if mastering.serato_running():
+        raise HTTPException(409, "Serato is open: close it first")
+    path = crate_track(body.path)
+    found = [f for f in replacing.incoming_dir().glob(f"{body.id}.*") if body.id.isalnum()]
+    if not found:
+        raise HTTPException(404, "the dropped file is gone: drop it again")
+    new = found[0]
+    rules = load_rules()
+
+    def work(j: Job):
+        j.current = path.stem
+        measured, errors = measure_all([path])
+        if not measured:
+            raise mastering.MasterzError(f"the old track can't be measured: {errors}")
+        try:
+            r = replacing.replace_track(path, new, measured[0], rules)
+        except Exception as e:  # nothing was written
+            j.results.append({"path": str(path), "ok": False, "message": f"not replaced: {e}"})
+            j.done = 1
+            return
+        new.unlink(missing_ok=True)
+        remember(path, r.after)
+        how = "kept as is" if r.lossless else f"lined up ({r.lag_ms:+.1f} ms, re-encoded)"
+        m = Measurement(**{k: v for k, v in r.after.items() if k in Measurement.__dataclass_fields__})
+        v = classify(m, rules)
+        if v.redownload:
+            message = f"replaced, {how}; not mastered: the new copy is on the re-download list too"
+        elif not v.touched:
+            message = f"replaced, {how}; {m.lufs:.1f} LUFS, nothing more to do"
+        else:
+            outcome, value = mastering.master_one(path, m, v, rules)
+            if outcome == "done":
+                remember(path, value.after)
+                message = f"replaced, {how}; mastered {value.lufs_before:.1f} → {value.lufs_after:.1f} LUFS"
+            elif outcome == "left-alone":
+                mastering.record_left_alone(path, value, rules)
+                message = f"replaced, {how}; left as is: {value}"
+            else:
+                message = f"replaced, {how}; mastering failed: {value}"
+        j.results.append({"path": str(path), "ok": True, "message": message})
+        j.done = 1
+
+    return start("replace", [path], work)
 
 
 # Listening: waveform and audio of a track (the current file, or the original from the backup)

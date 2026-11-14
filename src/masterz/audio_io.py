@@ -61,16 +61,19 @@ def mp3_layout(path: Path) -> Mp3Layout:
     return Mp3Layout(data[:start], id3v1, delay)
 
 
-def decode(path: Path) -> tuple[np.ndarray, int]:
-    """(float32 audio (samples, 2), sample rate), as players that read gapless info hear it."""
+def decode(path: Path, sample_rate: int | None = None) -> tuple[np.ndarray, int]:
+    """(float32 audio (samples, 2), sample rate), as players that read gapless info hear it.
+    `sample_rate`: resample to it (to compare a file with another one at another rate)."""
     info = subprocess.run(
         ["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=sample_rate,channels",
          "-of", "csv=p=0", str(path)], capture_output=True, text=True, check=True).stdout.strip().split(",")
-    sample_rate, channels = int(info[0]), int(info[1])
+    channels = int(info[1])
     if channels > 2:
         raise UnsupportedFile(f"{channels} channels")
-    out = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-map", "0:a:0", "-ac", "2", "-f", "f32le", "-"],
-                         capture_output=True, check=True).stdout
+    resample = ["-ar", str(sample_rate)] if sample_rate and sample_rate != int(info[0]) else []
+    sample_rate = sample_rate or int(info[0])
+    out = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-map", "0:a:0", "-ac", "2", *resample,
+                          "-f", "f32le", "-"], capture_output=True, check=True).stdout
     return np.frombuffer(out, np.float32).reshape(-1, 2), sample_rate
 
 

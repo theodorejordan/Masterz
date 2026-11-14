@@ -45,8 +45,10 @@ Needs ffmpeg and mp3gain (`brew install ffmpeg mp3gain`).
 - `src/masterz/audio_io.py`: decode/encode with sample-exact MP3 timing, WAV/AIFF audio chunk replacement.
 - `src/masterz/tags.py`: byte-level ID3 edits (MASTERZ tag, Serato auto-gain), frame snapshots for checks.
 - `src/masterz/master.py`: one track in place: process, checks, backup, replace; undo.
+- `src/masterz/replace.py`: replace a track's audio by a better copy: same-track and timing check, old tag kept,
+  backup in `~/Masterz Backup/Replaced`, undo one step at a time.
 - `src/masterz/report.py`: parallel measuring with a cache, Markdown + CSV report.
 - `src/masterz/cli.py`: the `masterz` command.
 - `src/masterz/server.py`: the app's API (crates, tracks, one background job at a time, settings) + serves `web/dist`.
 - `web/src/`: the app (Preact + TS). `api.ts` (types, calls, `statusOf`), `App.tsx` (layout, toolbar, job bar,
-  settings), `CrateTree.tsx`, `Tracks.tsx` (table, loudness line, tags), `styles.css` (AttaqueDéfense's look).
+  settings), `CrateTree.tsx`, `Tracks.tsx` (table, loudness line, tags), `Replace.tsx` (drop zone), `styles.css` (AttaqueDéfense's look).

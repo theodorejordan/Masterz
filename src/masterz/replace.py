@@ -1,0 +1,252 @@
+"""Replace a track's audio by a better copy, keeping everything Serato knows about it (owner, 2026-11-13).
+
+Serato links cues, loops, beatgrid, play count and crates to the file's path and to its tag, so the new audio is
+written at the old path, under the old tag, and must line up in time with the old audio (or cues would move):
+1. `check`: the new copy is the same track (its audio matches the old one at 3 points of the track, with the same
+   offset everywhere) and how far it is offset. Nothing is written.
+2. `replace_track`: within 1 ms in both MP3 decoding modes, the new MP3's frames are kept as they are (no re-encode);
+   otherwise the audio is shifted by the offset and encoded once (320k, the old file's gapless convention).
+   Then the same checks as mastering: timing, tag frames. The old file goes to `~/Masterz Backup/Replaced/<path>`.
+3. `undo_step`: one step back per call: mastering of the new copy first, then the replacement itself.
+
+MP3 only for now (93% of the library); WAV/AIFF come next.
+"""
+
+import json
+import os
+import shutil
+import subprocess
+from dataclasses import asdict, dataclass, field
+from datetime import datetime
+from pathlib import Path
+
+import numpy as np
+
+from masterz import audio_io, tags
+from masterz import master as mastering
+from masterz.classify import Rules, classify
+from masterz.measure import Measurement, measure
+
+TOLERANCE_MS = 1.0  # Serato stores cues in ms: under 1 ms, nothing moves
+MAX_SHIFT_S = 2.0  # further than that, it's probably another edit of the track
+MIN_SIMILARITY = 0.5  # same master, other encode: ~0.95; another song: ~0
+MAX_SPREAD_MS = 0.5  # the offset must be the same along the track, or the speed differs
+WINDOW_S = 20
+POINTS = (0.25, 0.5, 0.75)
+REPLACEABLE = (".mp3",)
+
+
+class ReplaceError(mastering.MasterzError):
+    pass
+
+
+def replaced_path(path: Path) -> Path:
+    """Where the old file is kept: `~/Masterz Backup/Replaced/<same path>`, never overwritten."""
+    return mastering.BACKUP_DIR / "Replaced" / path.resolve().relative_to("/")
+
+
+def incoming_dir() -> Path:
+    """Dropped files waiting to be checked and applied."""
+    return mastering.BACKUP_DIR / "incoming"
+
+
+def align(old: np.ndarray, new: np.ndarray, center: int, length: int) -> tuple[int, float]:
+    """(lag, similarity) around `center`: old[n] ≈ new[n - lag], similarity 1 = identical, ~0 = unrelated.
+    A positive lag means the new copy starts early: it needs `lag` samples of silence in front."""
+    start = max(0, center - length // 2)
+    x = old[start : start + length].mean(axis=1).astype(np.float64)
+    y = new[start : start + length].mean(axis=1).astype(np.float64)
+    n = len(x) + len(y)
+    corr = np.fft.irfft(np.fft.rfft(x, n) * np.conj(np.fft.rfft(y, n)), n)
+    k = int(np.argmax(corr))
+    norm = float(np.sqrt(np.dot(x, x) * np.dot(y, y))) or 1.0
+    return (k if k < n // 2 else k - n), float(corr[k] / norm)
+
+
+def shift(audio: np.ndarray, lag: int) -> np.ndarray:
+    if lag > 0:
+        return np.concatenate([np.zeros((lag, audio.shape[1]), audio.dtype), audio])
+    return audio[-lag:]
+
+
+@dataclass
+class Check:
+    ok: bool
+    problem: str | None = None
+    lag_samples: int = 0  # how much the new copy is shifted to line up (positive: later)
+    lag_ms: float = 0.0
+    similarity: float = 0.0
+    lossless: bool = False  # the new MP3's frames are kept as they are
+    old_duration_s: float = 0.0
+    new_duration_s: float = 0.0
+    new: dict = field(default_factory=dict)  # the new copy's measurement
+    quality: str = ""
+    flags: list[str] = field(default_factory=list)
+    redownload: bool = False
+
+
+def _codec(path: Path) -> tuple[str, int]:
+    out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries",
+                          "stream=codec_name,sample_rate", "-of", "csv=p=0", str(path)],
+                         capture_output=True, text=True)
+    parts = out.stdout.strip().split(",")
+    if out.returncode != 0 or len(parts) < 2:
+        raise ReplaceError("not an audio file")
+    return parts[0], int(parts[1])
+
+
+def line_up(old: np.ndarray, new: np.ndarray, sample_rate: int) -> tuple[int, float]:
+    """(lag, similarity) of the new audio against the old, or ReplaceError saying why it doesn't line up."""
+    n = min(len(old), len(new))
+    length = min(WINDOW_S * sample_rate, n // 3)
+    found = []
+    for p in POINTS:
+        center = int(n * p)
+        seg = old[center - length // 2 : center + length // 2]
+        if len(seg) == 0 or float(np.sqrt((seg**2).mean())) < 1e-3:  # silence tells nothing
+            continue
+        found.append(align(old, new, center, length))
+    if not found:
+        raise ReplaceError("the old track is silent where it's compared")
+    similarity = min(s for _, s in found)
+    if similarity < MIN_SIMILARITY:
+        raise ReplaceError(f"doesn't match the old track ({similarity:.0%} alike): another song, or another speed")
+    lags = [lag for lag, _ in found]
+    spread_ms = (max(lags) - min(lags)) / sample_rate * 1000
+    if spread_ms > MAX_SPREAD_MS:
+        raise ReplaceError(f"the timing drifts by {spread_ms:.0f} ms along the track: different speed or edit")
+    lag = sorted(lags)[len(lags) // 2]
+    if abs(lag) > MAX_SHIFT_S * sample_rate:
+        raise ReplaceError(f"starts {abs(lag) / sample_rate:.1f} s {'earlier' if lag > 0 else 'later'} than the "
+                           f"old one: probably another edit")
+    return lag, similarity
+
+
+def check(old: Path, new: Path, old_m: Measurement, rules: Rules = Rules()) -> Check:
+    """Is `new` the same track as `old`, and how does it line up? Reads only."""
+    if old.suffix.lower() not in REPLACEABLE:
+        return Check(False, f"{old.suffix} tracks can't be replaced yet (MP3 only for now)")
+    try:
+        codec, new_rate = _codec(new)
+        old_audio, sample_rate = audio_io.decode(old)
+        new_audio, _ = audio_io.decode(new, sample_rate)
+        lag, similarity = line_up(old_audio, new_audio, sample_rate)
+        tolerance = round(sample_rate * TOLERANCE_MS / 1000)
+        lossless = codec == "mp3" and new_rate == sample_rate and abs(lag) <= tolerance
+        if lossless:  # players that ignore the gapless info must hear the same timing too
+            old_raw, new_raw = audio_io.decode_raw(old), audio_io.decode_raw(new)
+            raw_lag, _ = align(old_raw, new_raw, min(len(old_raw), len(new_raw)) // 2,
+                               min(WINDOW_S * sample_rate, len(old_raw) // 3))
+            lossless = abs(raw_lag) <= tolerance
+        if not lossless:
+            audio_io.prepare_mp3(old_audio[:1], audio_io.mp3_layout(old))  # an MP3 timing we can't rebuild
+        m = measure(new)
+    except (ReplaceError, audio_io.UnsupportedFile) as e:
+        return Check(False, str(e))
+    except subprocess.CalledProcessError:
+        return Check(False, "the file can't be decoded")
+    v = classify(m, rules)
+    return Check(True, None, 0 if lossless else lag, round(lag / sample_rate * 1000, 1), round(similarity, 3),
+                 lossless, old_m.duration_s, m.duration_s, m.to_dict(), m.quality, v.flags, v.redownload)
+
+
+def _mp3_frames(data: bytes) -> bytes:
+    """The audio frames of an MP3 file, without its ID3v2 and ID3v1 tags."""
+    end = len(data) - (128 if data[-128:-125] == b"TAG" else 0)
+    return data[audio_io.id3v2_size(data) : end]
+
+
+def _verify_timing(old: Path, new: Path, sample_rate: int) -> None:
+    tolerance = round(sample_rate * TOLERANCE_MS / 1000)
+    pairs = [(audio_io.decode(old)[0], audio_io.decode(new)[0]), (audio_io.decode_raw(old), audio_io.decode_raw(new))]
+    for a, b in pairs:
+        lag, _ = line_up(a, b, sample_rate)
+        if abs(lag) > tolerance:
+            raise ReplaceError(f"after writing, the timing is off by {lag} samples: not written")
+
+
+@dataclass
+class Replaced:
+    path: str
+    lossless: bool
+    lag_ms: float
+    lufs_before: float
+    lufs_after: float
+    backup: str
+    date: str
+    after: dict  # the new file's measurement, for the cache
+
+
+def replace_track(path: Path, new: Path, old_m: Measurement, rules: Rules = Rules()) -> Replaced:
+    if mastering.serato_running():
+        raise ReplaceError("Serato is open: close it first")
+    c = check(path, new, old_m, rules)
+    if not c.ok:
+        raise ReplaceError(c.problem)
+
+    layout = audio_io.mp3_layout(path)
+    tmp = path.with_name(f".{path.name}.masterz-tmp")
+    try:
+        if c.lossless:
+            frames = _mp3_frames(new.read_bytes())
+        else:
+            audio, _ = audio_io.decode(new, old_m.sample_rate)
+            to_encode, header = audio_io.prepare_mp3(shift(audio, c.lag_samples), layout)
+            frames = audio_io.encode_mp3(to_encode, old_m.sample_rate, header, tmp)
+        tmp.write_bytes(audio_io.build_mp3(frames, layout))  # the old tag, byte for byte
+        after = measure(tmp)
+        # The old Masterz mark goes (this audio isn't mastered); Serato's auto-gain follows the loudness change.
+        tags.rewrite_tag(tmp, after.lufs - old_m.lufs, None)
+
+        _verify_timing(path, tmp, old_m.sample_rate)
+        before_frames = tags.frames_snapshot(path)
+        after_frames = tags.frames_snapshot(tmp)
+        changed = {k for k in before_frames if after_frames.get(k) != before_frames[k]}
+        if changed - {f"GEOB:{tags.AUTOTAGS}"}:
+            raise ReplaceError(f"tags changed by mistake: {sorted(changed)}")
+
+        # The old file: before any mastering (the mastering backup) if there was one. The first old file stays.
+        mastered_backup = mastering.backup_path(path)
+        oldest = mastered_backup if mastered_backup.exists() else path
+        backup = replaced_path(path)
+        if not backup.exists():
+            backup.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(oldest, backup)
+            if mastering.sha256(backup) != mastering.sha256(oldest):
+                backup.unlink()
+                raise ReplaceError("backup copy differs from the old file")
+        shutil.copymode(path, tmp)
+        os.replace(tmp, path)
+        mastered_backup.unlink(missing_ok=True)  # it was the old audio's: the new copy gets its own when mastered
+    finally:
+        tmp.unlink(missing_ok=True)
+
+    result = Replaced(str(path), c.lossless, c.lag_ms, old_m.lufs, after.lufs, str(backup),
+                      datetime.now().isoformat(timespec="seconds"), after.to_dict() | {"path": str(path)})
+    with open(mastering.LOG_FILE, "a") as f:
+        f.write(json.dumps({"action": "replace"} | {k: v for k, v in asdict(result).items() if k != "after"}) + "\n")
+    return result
+
+
+def undo_step(path: Path) -> str:
+    """One step back: the mastering of the new copy, then the replacement. What was undone, in words."""
+    if mastering.serato_running():
+        raise mastering.MasterzError("Serato is open: close it first")
+    backup = replaced_path(path)
+    if mastering.backup_path(path).exists() and (tags.read_masterz(path) or not backup.exists()):
+        mastering.undo(path)
+        return "original restored" if not backup.exists() else "new copy restored, not mastered"
+    if not backup.exists():
+        raise mastering.MasterzError("no backup for this file")
+    tmp = path.with_name(f".{path.name}.masterz-tmp")
+    shutil.copy2(backup, tmp)
+    if mastering.sha256(tmp) != mastering.sha256(backup):
+        tmp.unlink()
+        raise mastering.MasterzError("restored copy differs from the backup")
+    os.replace(tmp, path)
+    backup.unlink()
+    mastering.backup_path(path).unlink(missing_ok=True)  # the new copy's: no longer this track's audio
+    with open(mastering.LOG_FILE, "a") as f:
+        f.write(json.dumps({"action": "undo-replace", "path": str(path),
+                            "date": datetime.now().isoformat(timespec="seconds")}) + "\n")
+    return "old file put back"

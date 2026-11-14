@@ -1,0 +1,147 @@
+import numpy as np
+import pytest
+from mutagen.id3 import ID3
+
+from masterz import audio_io, master, replace, tags
+from masterz.classify import classify
+from masterz.measure import measure
+from tests.test_master import MARKERS, SR, add_serato_tags, ffmpeg_write, music
+
+
+@pytest.fixture(autouse=True)
+def sandbox(tmp_path, monkeypatch):
+    monkeypatch.setattr(master, "BACKUP_DIR", tmp_path / "backup")
+    monkeypatch.setattr(master, "LOG_FILE", tmp_path / "backup" / "log.jsonl")
+    monkeypatch.setattr(master, "serato_running", lambda: False)
+    (tmp_path / "lib").mkdir()
+    (tmp_path / "new").mkdir()
+
+
+def old_track(tmp_path, x=None):
+    """The library's copy: a 128k MP3 with Serato's tags."""
+    f = tmp_path / "lib" / "track.mp3"
+    ffmpeg_write(music() if x is None else x, f, "-c:a", "libmp3lame", "-b:a", "128k")
+    t = ID3()
+    add_serato_tags(t)
+    t.save(f, v2_version=3)
+    return f
+
+
+def new_copy(tmp_path, x, *args, name="better.mp3"):
+    f = tmp_path / "new" / name
+    ffmpeg_write(x, f, *(args or ("-c:a", "libmp3lame", "-b:a", "320k")))
+    return f
+
+
+def other_song(seconds=40):
+    rng = np.random.default_rng(99)
+    return (rng.normal(0, 0.1, (SR * seconds, 2))).astype(np.float32)
+
+
+def test_align_sign():
+    x = music()
+    late = replace.shift(x, 500)  # 500 samples of silence in front
+    lag, sim = replace.align(late, x, len(x) // 2, SR * 5)
+    assert lag == 500 and sim > 0.99
+    assert np.array_equal(replace.shift(late, -500), x)
+
+
+def test_same_master_lines_up_and_is_kept_as_is(tmp_path):
+    old = old_track(tmp_path)
+    new = new_copy(tmp_path, music())
+    c = replace.check(old, new, measure(old))
+    assert c.ok and c.lossless and c.lag_samples == 0
+    assert c.quality == "MP3 320k" and not c.redownload
+
+    r = replace.replace_track(old, new, measure(old))
+
+    assert r.lossless
+    data = old.read_bytes()
+    assert replace._mp3_frames(data) == replace._mp3_frames(new.read_bytes())  # no re-encode
+    t = ID3(old)
+    assert t["GEOB:Serato Markers2"].data == MARKERS
+    assert t["TXXX:SERATO_PLAYCOUNT"].text == ["23"]
+    assert measure(old).bitrate_kbps == 320
+    assert replace.replaced_path(old).exists()
+
+
+@pytest.mark.parametrize("how", ["no-gapless-header", "starts-25ms-early", "starts-25ms-late", "flac"])
+def test_offset_copy_is_shifted_into_place(tmp_path, how):
+    x = music()
+    old = old_track(tmp_path, x)
+    if how == "no-gapless-header":
+        new = new_copy(tmp_path, x, "-c:a", "libmp3lame", "-b:a", "320k", "-write_xing", "0")
+    elif how == "flac":
+        new = new_copy(tmp_path, replace.shift(x, 300), "-c:a", "flac", name="better.flac")
+    else:
+        new = new_copy(tmp_path, replace.shift(x, -1102 if how.endswith("early") else 1102))
+
+    c = replace.check(old, new, measure(old))
+    assert c.ok and not c.lossless and c.lag_samples != 0
+
+    replace.replace_track(old, new, measure(old))
+
+    backup = replace.replaced_path(old)
+    for decode in (lambda p: audio_io.decode(p)[0], audio_io.decode_raw):
+        lag, _ = replace.align(decode(backup), decode(old), SR * 20, SR * 10)
+        assert abs(lag) <= SR // 1000
+    assert ID3(old)["GEOB:Serato Markers2"].data == MARKERS
+
+
+def test_refuses_another_song(tmp_path):
+    old = old_track(tmp_path)
+    c = replace.check(old, new_copy(tmp_path, other_song()), measure(old))
+    assert not c.ok and "doesn't match" in c.problem
+    with pytest.raises(replace.ReplaceError):
+        replace.replace_track(old, new_copy(tmp_path, other_song(), name="b.mp3"), measure(old))
+    assert not replace.replaced_path(old).exists()
+
+
+def test_refuses_a_different_speed(tmp_path):
+    x = music()
+    old = old_track(tmp_path, x)
+    n = len(x)
+    t = np.arange(int(n / 1.002)) * 1.002  # 0.2% faster: 40 ms off by the end of 40 s
+    faster = np.stack([np.interp(t, np.arange(n), x[:, ch]) for ch in (0, 1)], axis=1).astype(np.float32)
+    c = replace.check(old, new_copy(tmp_path, faster), measure(old))
+    assert not c.ok and ("drifts" in c.problem or "another speed" in c.problem)
+
+
+def test_refuses_a_big_offset(tmp_path):
+    x = music()
+    old = old_track(tmp_path, x)
+    c = replace.check(old, new_copy(tmp_path, replace.shift(x, 3 * SR)), measure(old))
+    assert not c.ok and "another edit" in c.problem
+
+
+def test_only_mp3_for_now(tmp_path):
+    f = tmp_path / "lib" / "a.wav"
+    ffmpeg_write(music(), f, "-c:a", "pcm_s16le")
+    c = replace.check(f, new_copy(tmp_path, music()), measure(f))
+    assert not c.ok and "MP3 only" in c.problem
+
+
+def test_undo_one_step_at_a_time(tmp_path):
+    old = old_track(tmp_path)
+    m = measure(old)
+    master.master_track(old, m, classify(m))  # the old copy was mastered before
+    pre_master = master.backup_path(old).read_bytes()
+
+    new = new_copy(tmp_path, music())
+    replace.replace_track(old, new, measure(old))
+    assert replace.replaced_path(old).read_bytes() == pre_master  # the very first file is kept
+    assert not master.backup_path(old).exists()
+    assert tags.read_masterz(old) is None  # the new audio isn't mastered
+    new_unmastered = old.read_bytes()
+
+    m2 = measure(old)
+    master.master_track(old, m2, classify(m2))
+    assert tags.read_masterz(old)
+
+    assert replace.undo_step(old) == "new copy restored, not mastered"
+    assert old.read_bytes() == new_unmastered
+    assert replace.undo_step(old) == "old file put back"
+    assert old.read_bytes() == pre_master
+    assert not replace.replaced_path(old).exists() and not master.backup_path(old).exists()
+    with pytest.raises(master.MasterzError):
+        replace.undo_step(old)

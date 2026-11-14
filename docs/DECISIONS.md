@@ -165,3 +165,44 @@ Log of technical and design decisions. Newest entries at the bottom of each sect
 
 - Next to All: **Ready** = good to go: mastered by Masterz, checked and left as is, or already in range (loud tracks
   kept as they are when turning down is off included). Not the re-download list.
+
+## Layout (owner, 2026-11-11)
+
+- Target settings open in a side panel like the guide, one panel at a time; the wordmark goes back to the start page.
+
+## Replace a track by a better copy (owner, 2026-11-13)
+
+- For tracks on the re-download list (or any track): a **Replace** button at the end of the row (always shown on
+  re-download tracks, on hover elsewhere) opens a drop zone under the row. The owner drops the new file; Masterz
+  checks it and shows a summary (same track, how it lines up, quality, warnings, durations); nothing is written
+  until "Replace and master". `src/masterz/replace.py`.
+- **Same track, same timing**: the old and new audio are cross-correlated at 25%, 50% and 75% of the track (20 s
+  windows). Refused if they don't match (under 50% alike: another song or another speed), if the offset differs
+  along the track by more than 0.5 ms (drift: different speed or edit), or if it's over 2 s (another edit).
+- **Within 1 ms in both MP3 decoding modes** (gapless-aware players and the others): the new MP3's frames are kept
+  as they are, no re-encode (Serato stores cues in ms). **Otherwise** the new audio is shifted by the offset and
+  encoded once (320k, the old file's gapless convention), e.g. one file with the gapless header and one without
+  (~25 ms apart). The new copy may be another format (e.g. FLAC); it's written as MP3 at the old path.
+- **Tags**: the old file's ID3 tag byte for byte (cues, loops, beatgrid, colours, play count, artwork, title); the
+  new file's own tag is dropped. Serato's auto-gain is shifted by the loudness difference; the Masterz mark is
+  removed (the new audio isn't mastered). Then the same checks as mastering: timing (both modes), tag frames.
+- Then measured and mastered like any track, in the same job; not mastered if the new copy is on the
+  re-download list too.
+- **Backups**: the old file goes to `~/Masterz Backup/Replaced/<same path>`, before any mastering (if it had been
+  mastered, its mastering backup is the one kept), never overwritten (a second replacement keeps the very first
+  file). **Undo goes one step back** per click: first the new copy's mastering, then the old file comes back.
+- **MP3 only** for now. WAV/AIFF next (owner, 2026-11-13): the new copy (MP3, WAV, FLAC) decoded and written as a
+  real WAV/AIFF at the old path, never an MP3 with the old extension (CDJs pick the decoder from the extension,
+  and Serato links by path). In the ~710 tracks measured, 16 of the 23 WAV/AIFF are on the re-download list.
+- Dropped files wait in `~/Masterz Backup/incoming/` (deleted once applied, refused, or after a day).
+
+## Crates per track, crate order (owner, 2026-11-13)
+
+- Each track shows how many crates it's in ("3 crates" next to its name); hovering lists them, a click opens one.
+- A switch above the crate tree: **A–Z** (Serato's names, subcrates under their parent) or **recent** (most recently
+  changed first; a parent counts as recent when any subcrate is). Remembered in the browser. "Changed" is when
+  Serato last wrote the crate file: it rewrites several at once sometimes (7 crates at the same minute on
+  2026-11-11), so it's approximate.
+- The table always fits the window (owner, 2026-11-13): the track name takes the room left and shrinks first (…);
+  the Replace button sits in the status cell. Under 1200 px wide: narrower sidebar and loudness line, crate count
+  without the word, Replace as an icon, "LUFS" header, "✓ −13.4 → −12.3" for mastered tracks.

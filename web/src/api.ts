@@ -1,6 +1,6 @@
 // The local server's JSON API (src/masterz/server.py).
 
-export type Crate = { name: string; parts: string[]; count: number };
+export type Crate = { name: string; parts: string[]; count: number; modified: number }; // modified: Unix time
 
 export type Settings = {
   target_lufs: number;
@@ -20,9 +20,11 @@ export type Track = {
   name: string;
   format: string;
   exists: boolean;
+  crates: string[]; // every crate it's in, full names ("2027%%main")
   measured: boolean;
   masterz: MasterzInfo | null;
   has_backup: boolean;
+  replaced: boolean; // its audio was replaced by a better copy (the old file is kept)
   left_alone: string | null; // checked by Masterz and deliberately not changed: why
   quality?: string;
   bitrate_kbps?: number | null;
@@ -38,12 +40,27 @@ export type Track = {
 
 export type Job = {
   id: string;
-  kind: 'analyse' | 'master' | 'undo';
+  kind: 'analyse' | 'master' | 'undo' | 'replace';
   total: number;
   done: number;
   current: string | null;
   results: { path: string | null; ok: boolean; message: string }[];
   running: boolean;
+};
+
+/** A dropped file checked against the track it would replace. Nothing written yet. */
+export type ReplaceCheck = {
+  ok: boolean;
+  problem: string | null;
+  id: string | null; // to apply it
+  lag_ms: number;
+  lossless: boolean; // the new MP3 kept as it is, no re-encode
+  similarity: number;
+  old_duration_s: number;
+  new_duration_s: number;
+  quality: string;
+  flags: string[];
+  redownload: boolean;
 };
 
 async function call<T>(method: string, url: string, body?: unknown): Promise<T> {
@@ -67,6 +84,16 @@ export const api = {
   analyse: (paths: string[]) => call<Job>('POST', '/api/analyse', { paths }),
   master: (paths: string[]) => call<Job>('POST', '/api/master', { paths }),
   undo: (paths: string[]) => call<Job>('POST', '/api/undo', { paths }),
+  checkReplace: async (path: string, file: File): Promise<ReplaceCheck> => {
+    const res = await fetch(`/api/replace/check?path=${encodeURIComponent(path)}`, {
+      method: 'POST',
+      headers: { 'X-Filename': encodeURIComponent(file.name) },
+      body: file,
+    });
+    if (!res.ok) throw new Error((await res.json().catch(() => null))?.detail ?? `${res.status} ${res.statusText}`);
+    return res.json();
+  },
+  replace: (path: string, id: string) => call<Job>('POST', '/api/replace', { path, id }),
   saveSettings: (s: Pick<Settings, 'target_lufs' | 'turn_down' | 'limit_budget_db' | 'punch_floor_db'>) =>
     call<Settings>('PUT', '/api/settings', s),
 };
@@ -84,3 +111,4 @@ export function statusOf(t: Track): Status {
 }
 
 export const MASTERABLE = ['mp3', 'wav', 'aif', 'aiff'];
+export const REPLACEABLE = ['mp3']; // WAV/AIFF next

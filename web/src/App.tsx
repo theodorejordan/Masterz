@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { Crate, Job, State, Track } from './api.ts';
 import { api, MASTERABLE, statusOf } from './api.ts';
+import type { CrateOrder } from './CrateTree.tsx';
 import { CrateTree } from './CrateTree.tsx';
 import { Guide } from './Guide.tsx';
 import { Tracks } from './Tracks.tsx';
@@ -16,7 +17,7 @@ const FILTERS: { key: Filter; label: string }[] = [
 ];
 
 const canMaster = (t: Track) => statusOf(t) === 'todo' && MASTERABLE.includes(t.format);
-const canUndo = (t: Track) => statusOf(t) === 'mastered' && t.has_backup;
+const canUndo = (t: Track) => (statusOf(t) === 'mastered' && t.has_backup) || t.replaced; // one step back each time
 
 export function App() {
   const [state, setState] = useState<State | null>(null);
@@ -30,6 +31,23 @@ export function App() {
   // One side panel at a time: the guide or the settings. ?guide in the URL opens the guide (handy for a link).
   const [panel, setPanel] = useState<'guide' | 'settings' | null>(location.search.includes('guide') ? 'guide' : null);
   const togglePanel = (p: 'guide' | 'settings') => setPanel(panel === p ? null : p);
+
+  // Crate tree order: A–Z or most recently changed first. Remembered in this browser.
+  const [order, setOrder] = useState<CrateOrder>(() => {
+    try {
+      return localStorage.getItem('masterz.order') === 'recent' ? 'recent' : 'name';
+    } catch {
+      return 'name';
+    }
+  });
+  const changeOrder = (o: CrateOrder) => {
+    setOrder(o);
+    try {
+      localStorage.setItem('masterz.order', o);
+    } catch {
+      /* private window: not remembered */
+    }
+  };
 
   const refreshTracks = (name = crate) => name && api.tracks(name).then(setTracks).catch((e) => setError(e.message));
 
@@ -134,10 +152,19 @@ export function App() {
 
       <div class="body">
         <nav class="sidebar" aria-label="Crates" aria-disabled={locked} title={locked ? 'Wait for the job to finish' : undefined}>
-          <CrateTree crates={crates} selected={crate} onSelect={open} />
+          <div class="seg seg-small tree-order" role="group" aria-label="Sort crates">
+            <button aria-pressed={order === 'name'} onClick={() => changeOrder('name')}>
+              A–Z
+            </button>
+            <button aria-pressed={order === 'recent'} onClick={() => changeOrder('recent')} title="Most recently changed in Serato first">
+              recent
+            </button>
+          </div>
+          <CrateTree crates={crates} selected={crate} order={order} onSelect={open} />
         </nav>
 
         <main class="main">
+          <div class="main-inner">
           {busy && job && job.kind !== 'analyse' && (
             <div class="mask" role="status">
               <div class="mask-card">
@@ -199,9 +226,14 @@ export function App() {
                   selected={selected}
                   onToggle={toggle}
                   onToggleAll={(all) => setSelected(new Set(all ? shown.map((t) => t.path) : []))}
+                  canWrite={!busy && !seratoOpen}
+                  why={seratoOpen ? 'Serato is open: close it first' : 'Wait for the job to finish'}
+                  onReplace={(path, id) => run(api.replace(path, id))}
+                  onOpenCrate={open}
                 />}
             </>
           )}
+          </div>
         </main>
       </div>
 
@@ -223,8 +255,8 @@ export function App() {
 
 const percent = (job: Job) => (job.total ? Math.round((job.done / job.total) * 100) : 0);
 
-const JOB_VERBS = { analyse: 'Analysing', master: 'Mastering', undo: 'Restoring' };
-const JOB_DONE = { analyse: 'Analysed', master: 'Mastered', undo: 'Restored' };
+const JOB_VERBS = { analyse: 'Analysing', master: 'Mastering', undo: 'Restoring', replace: 'Replacing' };
+const JOB_DONE = { analyse: 'Analysed', master: 'Mastered', undo: 'Restored', replace: 'Replaced' };
 
 function JobBar(props: { job: Job; onClose: () => void }) {
   const { job } = props;

@@ -738,7 +738,7 @@ th[aria-sort='descending'] .th-sort {
 
 .mask {
   position: absolute;
-  inset: 0;
+  inset: 0 calc(-1 * var(--gutter)); /* as wide as the full-bleed table, gutters included */
   z-index: 1;
   display: flex;
   align-items: flex-start;

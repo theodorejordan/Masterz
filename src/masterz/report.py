@@ -3,6 +3,7 @@
 import csv
 import json
 import os
+import threading
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from datetime import date
@@ -14,7 +15,7 @@ from masterz.measure import Measurement, measure
 PROJECT_DIR = Path(__file__).resolve().parents[2]
 REPORTS_DIR = PROJECT_DIR / "reports"  # git-ignored: reports, measurement cache, app settings
 CACHE_FILE = REPORTS_DIR / "measurements.json"
-WORKERS = 3  # each worker holds one decoded track (about 130 MB): fine on 8 GB
+WORKERS = 4  # measuring streams the audio (little memory); 4 = the M1's fast cores: 0.74 s/track vs 0.88 with 3, no gain past 4
 
 
 def cache_key(path: Path) -> str:
@@ -22,8 +23,24 @@ def cache_key(path: Path) -> str:
     return f"{path}|{st.st_size}|{int(st.st_mtime)}"
 
 
+CACHE_LOCK = threading.Lock()  # the app's analysis queue and its jobs write the cache from several threads
+
+
 def load_cache() -> dict[str, dict]:
     return json.loads(CACHE_FILE.read_text()) if CACHE_FILE.exists() else {}
+
+
+def save_measurements(new: dict[str, dict]) -> None:
+    """Add measurements (by cache key) to the cache file, keeping what others wrote meanwhile."""
+    if not new:
+        return
+    with CACHE_LOCK:
+        cache = load_cache()
+        cache.update(new)
+        REPORTS_DIR.mkdir(exist_ok=True)
+        tmp = CACHE_FILE.with_suffix(".tmp")  # written aside then swapped: a reader never sees half a file
+        tmp.write_text(json.dumps(cache, indent=1, ensure_ascii=False))
+        os.replace(tmp, CACHE_FILE)
 
 
 def measure_all(paths: list[Path], on_progress=lambda done, total, path: None) -> tuple[list[Measurement], list[str]]:
@@ -40,6 +57,7 @@ def measure_all(paths: list[Path], on_progress=lambda done, total, path: None) -
         else:
             todo.append(p)
     done = len(results)
+    new = {}
     with ProcessPoolExecutor(WORKERS) as pool:
         futures = {pool.submit(measure, p): p for p in todo}
         for future in as_completed(futures):
@@ -47,21 +65,17 @@ def measure_all(paths: list[Path], on_progress=lambda done, total, path: None) -
             done += 1
             try:
                 results[p] = future.result()
-                cache[cache_key(p)] = results[p].to_dict()
+                new[cache_key(p)] = results[p].to_dict()
             except Exception as e:  # one broken file must not stop the report
                 errors.append(f"{p}: {e}")
             on_progress(done, len(paths), p)
-    REPORTS_DIR.mkdir(exist_ok=True)
-    CACHE_FILE.write_text(json.dumps(cache, indent=1, ensure_ascii=False))
+    save_measurements(new)
     return [results[p] for p in paths if p in results], errors
 
 
 def remember(path: Path, measurement: dict) -> None:
     """Cache a measurement made elsewhere (the file Masterz just wrote), so it isn't decoded again."""
-    cache = load_cache()
-    cache[cache_key(path)] = measurement
-    REPORTS_DIR.mkdir(exist_ok=True)
-    CACHE_FILE.write_text(json.dumps(cache, indent=1, ensure_ascii=False))
+    save_measurements({cache_key(path): measurement})
 
 
 def fmt(x: float) -> str:

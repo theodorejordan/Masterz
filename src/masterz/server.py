@@ -1,6 +1,7 @@
 """Local web server for the app: JSON API under /api, the built frontend (web/dist) everywhere else.
 
-One background job at a time (analyse, master or undo): processing a track uses about 1 GB, and the Mac has 8 GB.
+One background job at a time (master, undo or replace): processing a track uses about 1 GB, and the Mac has 8 GB.
+Analysis is a separate shared queue (analysis.py), paused while a job runs.
 Only 127.0.0.1 is listened on: nothing is reachable from the network.
 """
 
@@ -20,6 +21,7 @@ from starlette.concurrency import run_in_threadpool
 from masterz import master as mastering
 from masterz import replace as replacing
 from masterz import serato, tags
+from masterz.analysis import Analysis
 from masterz.classify import Rules, classify
 from masterz.measure import Measurement
 from masterz.report import PROJECT_DIR, REPORTS_DIR, cache_key, load_cache, measure_all, remember
@@ -161,18 +163,64 @@ class PathsIn(BaseModel):
     paths: list[str]
 
 
+class AnalyseIn(PathsIn):
+    crate: str
+
+
+# Analysis: one shared queue (see analysis.py); paused while a job runs
+
+analysis = Analysis(paused=lambda: bool(job and job.running))
+
+
+def unmeasured() -> list[Path]:
+    """Every track of every crate not measured yet (2,219 tracks: under 0.1 s)."""
+    cache = load_cache()
+    return sorted(p for p in crate_track_set() if p.exists() and cache_key(p) not in cache)
+
+
+@app.get("/api/analysis")
+def get_analysis() -> dict:
+    """The queue, and each crate's share of it: [done, total] for the crates opened (a parent counts its subcrates'
+    tracks too), or every crate once "analyse all" was asked; the tracks being measured, the failures, and how many
+    tracks of the crates are neither measured nor asked for ("analyse all" shows while there are some)."""
+    snap = analysis.snapshot()
+    crates: dict[str, list[int]] = {}
+    if snap["wanted"]:
+        by_track = crates_by_track()
+        for p in snap["wanted"]:
+            names = {"%%".join(c.split("%%")[: i + 1]) for c in by_track.get(p, []) for i in range(c.count("%%") + 1)}
+            if "library" not in snap["scopes"]:
+                names &= snap["scopes"]  # a track opened with one crate doesn't make the others it's in show
+            for name in names:
+                entry = crates.setdefault(name, [0, 0])
+                entry[1] += 1
+                entry[0] += p in snap["finished"]
+    done = len(snap["finished"])
+    return {
+        "running": snap["running"],
+        "run": snap["run"],
+        "done": done,
+        "total": len(snap["wanted"]),
+        "crates": crates,
+        "current": sorted(str(p) for p in snap["current"]),
+        "errors": snap["errors"],
+        "unqueued": len([p for p in unmeasured() if p not in snap["wanted"]]),
+    }
+
+
 @app.post("/api/analyse")
-def analyse(body: PathsIn) -> dict:
-    paths = [Path(p) for p in body.paths if Path(p).exists()]
+def analyse(body: AnalyseIn) -> dict:
+    """Add a crate's tracks to the queue (those already measured or asked for are skipped)."""
+    cache = load_cache()
+    analysis.add([p for p in map(Path, body.paths) if p.exists() and cache_key(p) not in cache], body.crate)
+    return get_analysis()
 
-    def work(j: Job):
-        def progress(done, total, path):
-            j.done, j.current = done, path.stem
-        _, errors = measure_all(paths, progress)
-        j.results = [{"path": None, "ok": False, "message": e} for e in errors]
-        j.done = len(paths)
 
-    return start("analyse", paths, work)
+@app.post("/api/analyse/library")
+def analyse_library() -> dict:
+    """Every track not measured yet: once done, crates open without waiting."""
+    analysis.add(unmeasured(), "library")
+    return get_analysis()
 
 
 @app.post("/api/master")

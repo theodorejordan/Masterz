@@ -58,7 +58,7 @@ export function CrateTree(props: { crates: Crate[]; selected: string | null; ord
 
   const render = (n: Node, depth: number) => (
     <li key={n.name}>
-      <div class="crate" aria-current={props.selected === n.name} style={{ paddingLeft: `${8 + depth * 14}px` }}>
+      <div class="crate" aria-current={props.selected === n.name} style={{ paddingLeft: `${16 + depth * 14}px` }}>
         {n.children.length > 0 ? (
           <button class="crate-toggle" aria-expanded={open.has(n.name)} aria-label={`Open ${n.label}`} onClick={() => toggle(n.name)}>
             <svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true">

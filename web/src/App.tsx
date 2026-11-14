@@ -1,6 +1,6 @@
 // The app: crate tree on the left, the chosen crate's tracks on the right, the running job at the bottom.
-import { useEffect, useMemo, useState } from 'preact/hooks';
-import type { Crate, Job, State, Track } from './api.ts';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import type { Analysis, Crate, Job, State, Track } from './api.ts';
 import { api, MASTERABLE, statusOf } from './api.ts';
 import type { CrateOrder } from './CrateTree.tsx';
 import { CrateTree } from './CrateTree.tsx';
@@ -28,6 +28,17 @@ export function App() {
   const [filter, setFilter] = useState<Filter>('all');
   const [job, setJob] = useState<Job | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The crate being opened: the current view stays, veiled, until its tracks arrive. Only the last click counts.
+  const [opening, setOpening] = useState<string | null>(null);
+  const openSeq = useRef(0);
+  // The crate on screen, for answers that arrive later (a job's end, an analysis)
+  const crateRef = useRef<string | null>(null);
+  crateRef.current = crate;
+  const [reloading, setReloading] = useState(false); // new figures are on their way
+  // The shared analysis queue (every crate opened, "analyse all"); its failures, once closed, stay hidden
+  const [analysis, setAnalysis] = useState<Analysis | null>(null);
+  const [closedRun, setClosedRun] = useState(0);
+  const checkAnalysis = () => api.analysis().then(setAnalysis).catch(() => {});
   // One side panel at a time: the guide or the settings. ?guide in the URL opens the guide (handy for a link).
   const [panel, setPanel] = useState<'guide' | 'settings' | null>(location.search.includes('guide') ? 'guide' : null);
   const togglePanel = (p: 'guide' | 'settings') => setPanel(panel === p ? null : p);
@@ -49,12 +60,20 @@ export function App() {
     }
   };
 
-  const refreshTracks = (name = crate) => name && api.tracks(name).then(setTracks).catch((e) => setError(e.message));
+  const refreshTracks = () => {
+    const name = crateRef.current;
+    if (!name) return Promise.resolve();
+    return api
+      .tracks(name)
+      .then((list) => crateRef.current === name && setTracks(list))
+      .catch((e) => setError(e.message));
+  };
 
   useEffect(() => {
     api.crates().then(setCrates).catch((e) => setError(e.message));
     if (location.hash.length > 1) open(decodeURIComponent(location.hash.slice(1))); // a reload keeps the crate
     api.job().then(setJob);
+    checkAnalysis();
     const poll = () => api.state().then(setState).catch(() => setState(null));
     poll();
     const id = setInterval(poll, 3000);
@@ -67,15 +86,28 @@ export function App() {
     const id = setInterval(async () => {
       const next = await api.job();
       setJob(next);
-      if (next && !next.running) refreshTracks();
+      if (next && !next.running) {
+        setReloading(true);
+        refreshTracks().finally(() => setReloading(false));
+        checkAnalysis();
+      }
     }, 1000);
     return () => clearInterval(id);
   }, [job?.id, job?.running]);
+
+  // While tracks are analysed, follow the queue
+  useEffect(() => {
+    if (!analysis?.running) return;
+    const id = setInterval(checkAnalysis, 1000);
+    return () => clearInterval(id);
+  }, [analysis?.running, analysis?.run]);
 
   const run = (p: Promise<Job>) => p.then(setJob).catch((e) => setError(e.message));
 
   const home = () => {
     if (locked) return;
+    openSeq.current++;
+    setOpening(null);
     setCrate(null);
     setTracks([]);
     setSelected(new Set());
@@ -84,14 +116,27 @@ export function App() {
 
   const open = async (name: string) => {
     if (locked) return;
-    setCrate(name);
-    setSelected(new Set());
-    setError(null);
-    const list = await api.tracks(name);
-    setTracks(list);
-    history.replaceState(null, '', `#${encodeURIComponent(name)}`);
+    const seq = ++openSeq.current;
+    setOpening(name);
+    let list: Track[] = [];
+    let failed: string | null = null;
+    try {
+      list = await api.tracks(name);
+    } catch (e) {
+      failed = (e as Error).message;
+    }
+    if (seq !== openSeq.current) return; // another crate was clicked meanwhile
+    // Tracks never measured join the analysis queue, next to whatever is analysed already
     const unmeasured = list.filter((t) => t.exists && !t.measured).map((t) => t.path);
-    if (unmeasured.length && !job?.running) run(api.analyse(unmeasured));
+    const next = await (unmeasured.length ? api.analyse(unmeasured, name) : api.analysis()).catch(() => null);
+    if (seq !== openSeq.current) return;
+    if (next) setAnalysis(next);
+    setOpening(null);
+    setCrate(name);
+    setTracks(list);
+    setSelected(new Set());
+    setError(failed);
+    history.replaceState(null, '', `#${encodeURIComponent(name)}`);
   };
 
   const shown = useMemo(
@@ -121,8 +166,25 @@ export function App() {
   const toMaster = chosen.filter(canMaster);
   const toUndo = chosen.filter(canUndo);
   const busy = !!job?.running;
-  const locked = busy && job?.kind !== 'analyse'; // mastering or restoring: stay on this crate until it's done
+  const locked = busy; // mastering, restoring or replacing: stay on this crate until it's done
   const seratoOpen = !!state?.serato_running;
+
+  // A crate's list shows once all its tracks are measured; until then, the veil shows its share of the analysis.
+  const pending = tracks.filter((t) => t.exists && !t.measured);
+  const entry = (crate && analysis?.crates[crate]) || null;
+  const crateDone = !!entry && entry[0] >= entry[1];
+  const waiting = !!crate && pending.length > 0 && ((!!entry && !crateDone && !!analysis?.running) || reloading);
+  // This crate's tracks are all done (or the queue stopped): reload them once
+  useEffect(() => {
+    if (!crate || pending.length === 0 || !analysis) return;
+    if (crateDone || !analysis.running) {
+      setReloading(true);
+      refreshTracks().finally(() => setReloading(false));
+    }
+  }, [crate, crateDone, analysis?.running, analysis?.run]);
+  const inProgress = analysis?.running ? analysis.crates : null;
+  const allPct = analysis && analysis.total ? Math.round((analysis.done / analysis.total) * 100) : 0;
+  const measuringHere = analysis ? pending.filter((t) => analysis.current.includes(t.path)).map((t) => t.name) : [];
 
   const toggle = (path: string) => {
     const next = new Set(selected);
@@ -152,34 +214,65 @@ export function App() {
 
       <div class="body">
         <nav class="sidebar" aria-label="Crates" aria-disabled={locked} title={locked ? 'Wait for the job to finish' : undefined}>
-          <div class="seg seg-small tree-order" role="group" aria-label="Sort crates">
-            <button aria-pressed={order === 'name'} onClick={() => changeOrder('name')}>
-              A–Z
-            </button>
-            <button aria-pressed={order === 'recent'} onClick={() => changeOrder('recent')} title="Most recently changed in Serato first">
-              recent
-            </button>
+          <div class="tree-head">
+            <div class="seg seg-small" role="group" aria-label="Sort crates">
+              <button aria-pressed={order === 'name'} onClick={() => changeOrder('name')}>
+                A–Z
+              </button>
+              <button aria-pressed={order === 'recent'} onClick={() => changeOrder('recent')} title="Most recently changed in Serato first">
+                recent
+              </button>
+            </div>
+            {analysis && analysis.unqueued > 0 ? (
+              <button
+                class="btn-link"
+                title={`${analysis.unqueued} track${analysis.unqueued > 1 ? 's' : ''} never measured: measure them all now, so every crate opens without waiting`}
+                onClick={() => api.analyseLibrary().then(setAnalysis).catch((e) => setError(e.message))}
+              >
+                analyse all
+              </button>
+            ) : analysis?.running ? (
+              <span class="library" title={`${analysis.done}/${analysis.total} tracks measured`}>
+                <span class="library-running">analysing {allPct}%</span>
+                <span class="mini-progress" aria-hidden="true">
+                  <span style={{ width: `${allPct}%` }} />
+                </span>
+              </span>
+            ) : null}
           </div>
-          <CrateTree crates={crates} selected={crate} order={order} onSelect={open} />
+          <CrateTree crates={crates} selected={opening ?? crate} progress={inProgress} order={order} onSelect={open} />
         </nav>
 
         <main class="main">
           <div class="main-inner">
-          {busy && job && job.kind !== 'analyse' && (
-            <div class="mask" role="status">
+          {locked && job ? (
+            <JobVeil
+              title={JOB_VERBS[job.kind]}
+              pct={percent(job)}
+              lines={[
+                `${job.done}/${job.total} done${job.current ? ` · ${job.current}` : ''}`,
+                "The list updates when it's finished. Keep Serato closed until then.",
+              ]}
+            />
+          ) : opening ? (
+            <div class="mask mask-opening" role="status">
               <div class="mask-card">
-                <p class="mask-title">{JOB_VERBS[job.kind].toLowerCase()}…</p>
-                <div class="mask-progress" aria-hidden="true">
-                  <div style={{ width: `${percent(job)}%` }} />
-                </div>
-                <p class="mask-percent">{percent(job)}%</p>
-                <p class="caption">
-                  {job.done}/{job.total} done{job.current ? ` · ${job.current}` : ''}
-                </p>
-                <p class="caption">The list updates when it's finished. Keep Serato closed until then.</p>
+                <p class="mask-title">opening…</p>
+                <p class="caption">{opening.split('%%').join(' / ')}</p>
               </div>
             </div>
-          )}
+          ) : waiting ? (
+            <JobVeil
+              title="Analysing"
+              pct={entry ? Math.round((entry[0] / Math.max(entry[1], 1)) * 100) : 100}
+              lines={[
+                `${entry ? `${entry[0]}/${entry[1]}` : `${pending.length}`} done${measuringHere.length ? ` · ${measuringHere[0]}` : ''}`,
+                analysis && entry && analysis.total > entry[1]
+                  ? 'Other crates are analysed at the same time. Once only per track, then it opens instantly.'
+                  : "Tracks measured for the first time: once only, then it's instant.",
+              ]}
+            />
+          ) : null}
           {!crate ? (
             <div class="welcome">
               <p class="welcome-title">Pick a crate</p>
@@ -248,7 +341,29 @@ export function App() {
           }}
         />
       )}
-      {job && !(job.running && job.kind !== 'analyse') && <JobBar job={job} onClose={() => setJob(null)} />}
+      {/* Analysis shows in the veil and the crate tree, never here; once done, here only if some tracks failed */}
+      {job && !job.running ? (
+        <JobBar job={job} onClose={() => setJob(null)} />
+      ) : (
+        analysis &&
+        !analysis.running &&
+        analysis.errors.length > 0 &&
+        closedRun !== analysis.run && (
+          // Analysis never shows down here, except tracks that couldn't be measured
+          <JobBar
+            job={{
+              id: `analysis-${analysis.run}`,
+              kind: 'analyse',
+              total: analysis.total,
+              done: analysis.total,
+              current: null,
+              results: analysis.errors.map((message) => ({ path: null, ok: false, message })),
+              running: false,
+            }}
+            onClose={() => setClosedRun(analysis.run)}
+          />
+        )
+      )}
     </div>
   );
 }
@@ -257,6 +372,26 @@ const percent = (job: Job) => (job.total ? Math.round((job.done / job.total) * 1
 
 const JOB_VERBS = { analyse: 'Analysing', master: 'Mastering', undo: 'Restoring', replace: 'Replacing' };
 const JOB_DONE = { analyse: 'Analysed', master: 'Mastered', undo: 'Restored', replace: 'Replaced' };
+
+/** Work in front of the veiled list: what, how far, the details. */
+function JobVeil(props: { title: string; pct: number; lines: string[] }) {
+  return (
+    <div class="mask" role="status">
+      <div class="mask-card">
+        <p class="mask-title">{props.title.toLowerCase()}…</p>
+        <div class="mask-progress" aria-hidden="true">
+          <div style={{ width: `${props.pct}%` }} />
+        </div>
+        <p class="mask-percent">{props.pct}%</p>
+        {props.lines.map((l) => (
+          <p class="caption" key={l}>
+            {l}
+          </p>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 function JobBar(props: { job: Job; onClose: () => void }) {
   const { job } = props;

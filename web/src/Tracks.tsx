@@ -14,6 +14,38 @@ export const FLAG_LABELS: Record<string, { label: string; warn: boolean; title: 
   dense: { label: 'Dense master', warn: false, title: 'Little room between peaks and average: turned down less' },
 };
 
+// One line per track: the file's quality, then its most telling flag; the others behind "+n", on hover
+const TAG_ORDER = ['fake-quality', 'clipped', 'low-bitrate', 'replaced', 'dense'];
+const REPLACED = { label: 'Replaced', warn: false, title: 'Replaced by a better copy; the old file is in the backup folder' };
+
+function FileTags(props: { t: Track }) {
+  const { t } = props;
+  const keys = [...(t.flags ?? []).filter((f) => FLAG_LABELS[f]), ...(t.replaced ? ['replaced'] : [])];
+  keys.sort((a, b) => TAG_ORDER.indexOf(a) - TAG_ORDER.indexOf(b));
+  const tag = (k: string) => {
+    const info = k === 'replaced' ? REPLACED : FLAG_LABELS[k];
+    return (
+      <span key={k} class={info.warn ? 'tag tag-warn' : 'tag'} title={info.title}>
+        {info.label}
+      </span>
+    );
+  };
+  return (
+    <span class="tags">
+      <span class="tag">{t.quality ?? t.format.toUpperCase()}</span>
+      {keys.length > 0 && tag(keys[0])}
+      {keys.length > 1 && (
+        <span class="tag tag-more" tabIndex={0} onClick={(e) => e.stopPropagation()}>
+          +{keys.length - 1}
+          <span class="crates-tip tags-tip" role="tooltip">
+            {keys.slice(1).map(tag)}
+          </span>
+        </span>
+      )}
+    </span>
+  );
+}
+
 const fmt = (x: number) => (x > 0 ? `+${x.toFixed(1)}` : x.toFixed(1));
 
 /** Loudness on a line from −18 to −6 LUFS: the target range (box), where the track is or was (hollow dot),
@@ -166,8 +198,18 @@ export function Tracks(props: {
           const replacing = panel?.path === t.path && panel.what === 'replace';
           return (
             <Fragment key={t.path}>
-            <tr class={`row-${s}`} aria-selected={selected.has(t.path)} onClick={() => props.onToggle(t.path)}>
-              <td class="col-check">
+            <tr
+              class={`row-${s}`}
+              aria-selected={selected.has(t.path)}
+              onClick={() => t.exists && setPanel(open ? null : { path: t.path, what: 'listen' })}
+            >
+              <td
+                class="col-check"
+                onClick={(e) => {
+                  e.stopPropagation(); // the checkbox's cell selects, the rest of the row opens the player
+                  if (e.target === e.currentTarget) props.onToggle(t.path);
+                }}
+              >
                 <input
                   type="checkbox"
                   checked={selected.has(t.path)}
@@ -212,20 +254,7 @@ export function Tracks(props: {
                 )}
               </td>
               <td class="col-file">
-                <span class="tag">{t.quality ?? t.format.toUpperCase()}</span>
-                {t.replaced && (
-                  <span class="tag" title="Replaced by a better copy; the old file is in the backup folder">
-                    Replaced
-                  </span>
-                )}
-                {(t.flags ?? []).map((f) => {
-                  const info = FLAG_LABELS[f];
-                  return info ? (
-                    <span key={f} class={info.warn ? 'tag tag-warn' : 'tag'} title={info.title}>
-                      {info.label}
-                    </span>
-                  ) : null;
-                })}
+                <FileTags t={t} />
               </td>
               <td class="col-num">{t.lufs !== undefined ? t.lufs.toFixed(1) : '·'}</td>
               <td class="col-meter">

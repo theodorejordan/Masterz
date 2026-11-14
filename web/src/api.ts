@@ -48,6 +48,18 @@ export type Job = {
   running: boolean;
 };
 
+/** The shared analysis queue: every crate opened and "analyse all" add to it; all of them move forward together. */
+export type Analysis = {
+  running: boolean;
+  run: number;
+  done: number;
+  total: number;
+  crates: Record<string, [number, number]>; // crates opened, or all after "analyse all" (subcrates included): [done, total]
+  current: string[]; // paths being measured
+  errors: string[]; // failures of the running run, or of the last one
+  unqueued: number; // tracks of the crates neither measured nor asked for
+};
+
 /** A dropped file checked against the track it would replace. Nothing written yet. */
 export type ReplaceCheck = {
   ok: boolean;
@@ -81,7 +93,9 @@ export const api = {
   crates: () => call<Crate[]>('GET', '/api/crates'),
   tracks: (crate: string) => call<Track[]>('GET', `/api/tracks?crate=${encodeURIComponent(crate)}`),
   job: () => call<Job | null>('GET', '/api/job'),
-  analyse: (paths: string[]) => call<Job>('POST', '/api/analyse', { paths }),
+  analysis: () => call<Analysis>('GET', '/api/analysis'),
+  analyse: (paths: string[], crate: string) => call<Analysis>('POST', '/api/analyse', { paths, crate }),
+  analyseLibrary: () => call<Analysis>('POST', '/api/analyse/library'),
   master: (paths: string[]) => call<Job>('POST', '/api/master', { paths }),
   undo: (paths: string[]) => call<Job>('POST', '/api/undo', { paths }),
   checkReplace: async (path: string, file: File): Promise<ReplaceCheck> => {

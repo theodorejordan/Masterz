@@ -191,7 +191,7 @@ Log of technical and design decisions. Newest entries at the bottom of each sect
 - **Backups**: the old file goes to `~/Masterz Backup/Replaced/<same path>`, before any mastering (if it had been
   mastered, its mastering backup is the one kept), never overwritten (a second replacement keeps the very first
   file). **Undo goes one step back** per click: first the new copy's mastering, then the old file comes back.
-- **MP3 only** for now. WAV/AIFF next (owner, 2026-11-13): the new copy (MP3, WAV, FLAC) decoded and written as a
+- **MP3 only**. WAV/AIFF dropped (owner, 2026-11-14); the idea, if it comes back (2026-11-13): the new copy (MP3, WAV, FLAC) decoded and written as a
   real WAV/AIFF at the old path, never an MP3 with the old extension (CDJs pick the decoder from the extension,
   and Serato links by path). In the ~710 tracks measured, 16 of the 23 WAV/AIFF are on the re-download list.
 - Dropped files wait in `~/Masterz Backup/incoming/` (deleted once applied, refused, or after a day).
@@ -206,3 +206,24 @@ Log of technical and design decisions. Newest entries at the bottom of each sect
 - The table always fits the window (owner, 2026-11-13): the track name takes the room left and shrinks first (…);
   the Replace button sits in the status cell. Under 1200 px wide: narrower sidebar and loudness line, crate count
   without the word, Replace as an icon, "LUFS" header, "✓ −13.4 → −12.3" for mastered tracks.
+
+## Opening a crate, analysis in the veil (owner, 2026-11-14)
+- **A crate's list shows once its tracks are in and measured.** Until then the current view stays, veiled like
+  during mastering: "opening…" while the list loads (shown after 0.15 s only, so a small crate doesn't flash), then
+  "analysing…" with the % bar for tracks measured for the first time. No more 0 counts or a list filling in.
+- **Analysis is one shared queue** (owner): a crate opened, another one opened meanwhile, "analyse all": all add
+  their tracks to the same queue and move forward together (tracks picked at random, 4 at a time), never one crate
+  after the other. It doesn't lock anything (read-only); while a mastering job runs, nothing new starts, then it
+  carries on. Measurements reach the cache every 3 s (written aside then swapped), not only at the end. A track that
+  can't be measured is tried again only when its crate is reopened. (`analysis.py`)
+- Analysis never shows in the bottom bar (owner): a thin line under each crate opened (a parent counts its
+  subcrates), or under every crate after "analyse all", filling up; not under the other crates that share tracks
+  with the one opened, though they get measured too (owner: it looked like they were launched); the veil with the open crate's own share. The bar only comes once it's done,
+  if some tracks couldn't be measured. Mastering, restoring and replacing keep their bar (their results).
+- **"analyse all"**, a link next to A–Z / recent, only while some tracks of the crates are neither measured nor
+  queued (1,465 of 2,219 on 2026-11-14): adds them all to the queue; while the queue runs, "analysing n%" there.
+- **4 tracks measured at once** (was 3): measuring streams the audio, so memory isn't the limit; on the M1, 0.88 s
+  per track with 3, 0.74 with 4, no gain with 6 or 8 (4 fast cores). The true peak (4x oversampled) is ~75% of a
+  track's measuring time; the limiter's scipy version agrees within 0.1 dB but is slower, so ffmpeg's stays.
+- **A click on a track opens its player** (owner); the checkbox and its cell select it for mastering.
+- The veil's card sits in the middle of the list's visible part, whatever the scroll.

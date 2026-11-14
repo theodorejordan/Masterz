@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-11-13. Update this file whenever a step starts or ends, or a discussion is settled.
+Last updated: 2026-11-14. Update this file whenever a step starts or ends, or a discussion is settled.
 
 ## Roadmap
 
@@ -11,7 +11,7 @@ Last updated: 2026-11-13. Update this file whenever a step starts or ends, or a 
 | 3 | Processing: limiter, mp3gain turn-down, in-place write with tags, backup/undo | Done (2026-11-11): Serato test passed |
 | 4 | UI: crate browser, guide, sorting, punch floor, listening (Before/After) | Done (2026-11-11) |
 | 5 | Polish, `v0.1.0` | Done (2026-11-11): `v0.1.0` released |
-| 6 | Next features: replace a track by a better copy (MP3 done, Serato test passed; WAV/AIFF next) | In progress |
+| 6 | Next features: replace a track by a better copy (MP3 done, Serato test passed) | Done (2026-11-14) |
 
 ## Next conversation: start here
 1. **`v0.1.0` released** (2026-11-11). Since then: Ready filter, target settings in a side panel, wordmark → start page.
@@ -20,9 +20,15 @@ Last updated: 2026-11-13. Update this file whenever a step starts or ends, or a 
      **Serato test passed (2026-11-14)** on Finnebassen – Baby (Ron Basejam Remix): 192k fake → real 320k, shifted
      104 ms then mastered −16.7 → −15.1; in Serato the cue and beatgrid sit right, 41 plays, date added and crates
      kept, the length (08:08.12) and bitrate (320 kbps) shown are the new file's: Serato re-read it.
-   - Step 2: WAV/AIFF (the new copy written as a real WAV/AIFF at the old path).
+   - WAV/AIFF: dropped (owner, 2026-11-14).
+   **Next, being researched (2026-11-14): reach the library from the work computer** (sync, drive or remote access).
 3. **Owner's ideas (2026-11-13), built**: the crates a track is in ("3 crates" next to the name, list on hover, a click
    opens one); crate tree sorted A–Z or recent (switch above the tree).
+   **Built 2026-11-14** (docs/DECISIONS.md > Opening a crate): analysis as one shared queue (crates opened and
+   "analyse all" move forward together, a line under each crate), crates open behind a veil, a click on a track
+   opens its player, one row height (36 px) for crates and tracks with labels on one line.
+   - Not done: the "+1" and shorter quality labels if track names feel too cut; the whole library is not
+     measured yet (906 tracks left on 2026-11-14): "analyse all".
 4. Other proposals, after the owner's own ideas:
    - Rekordbox / USB / CDJ check of mastered tracks;
    - FLAC and M4A support (16 + 5 tracks);

@@ -43,7 +43,13 @@ function loadOpen(): Set<string> {
   }
 }
 
-export function CrateTree(props: { crates: Crate[]; selected: string | null; order: CrateOrder; onSelect: (name: string) => void }) {
+export function CrateTree(props: {
+  crates: Crate[];
+  selected: string | null;
+  order: CrateOrder;
+  onSelect: (name: string) => void;
+  progress: Record<string, [number, number]> | null; // crates being analysed (subcrates included): [done, total]
+}) {
   const [open, setOpen] = useState(loadOpen);
   const toggle = (name: string) => {
     const next = new Set(open);
@@ -56,11 +62,26 @@ export function CrateTree(props: { crates: Crate[]; selected: string | null; ord
     }
   };
 
+  // A thin line under every crate with tracks being analysed, filling up as they're done
+  const analysed = (n: Node) => {
+    const e = props.progress?.[n.name];
+    return e && e[0] < e[1] ? Math.round((e[0] / e[1]) * 100) : null;
+  };
+
   const render = (n: Node, depth: number) => (
     <li key={n.name}>
-      <div class="crate" aria-current={props.selected === n.name} style={{ paddingLeft: `${16 + depth * 14}px` }}>
+      {/* The whole row opens the crate; the arrow only folds it */}
+      <div
+        class="crate"
+        aria-current={props.selected === n.name}
+        style={{ paddingLeft: `${16 + depth * 14}px` }}
+        onClick={() => props.onSelect(n.name)}
+      >
         {n.children.length > 0 ? (
-          <button class="crate-toggle" aria-expanded={open.has(n.name)} aria-label={`Open ${n.label}`} onClick={() => toggle(n.name)}>
+          <button class="crate-toggle" aria-expanded={open.has(n.name)} aria-label={`Open ${n.label}`} onClick={(e) => {
+              e.stopPropagation();
+              toggle(n.name);
+            }}>
             <svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true">
               <path d="M3 1.5 L7 5 L3 8.5" fill="none" stroke="currentColor" stroke-width="1.3" />
             </svg>
@@ -68,11 +89,16 @@ export function CrateTree(props: { crates: Crate[]; selected: string | null; ord
         ) : (
           <span class="crate-toggle" />
         )}
-        <button class="crate-name" title={`Changed ${ago(n.latest)}`} onClick={() => props.onSelect(n.name)}>
+        <button class="crate-name" title={`Changed ${ago(n.latest)}`}>
           {n.label}
         </button>
         <span class="crate-count">{n.total}</span>
       </div>
+      {analysed(n) !== null && (
+        <div class="mini-progress crate-progress" style={{ marginLeft: `${16 + depth * 14}px` }} aria-hidden="true">
+          <span style={{ width: `${analysed(n)}%` }} />
+        </div>
+      )}
       {n.children.length > 0 && open.has(n.name) && <ul>{n.children.map((c) => render(c, depth + 1))}</ul>}
     </li>
   );

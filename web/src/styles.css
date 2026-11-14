@@ -5,6 +5,7 @@
 @import '@fontsource/outfit/latin-300.css';
 
 :root {
+  --row: 36px; /* every row: crates and tracks */
   --ground: #dcd7cc;
   --felt: #eeeae2;
   --ink: #1b1b1f;
@@ -136,7 +137,12 @@ body {
   flex: 1;
   min-width: 0;
   overflow-y: auto;
-  padding: 20px var(--gutter) 80px;
+  padding: 0 var(--gutter);
+}
+
+/* The top and bottom room is main-inner's, not main's: the veil covers it and its card centres right */
+.main-inner {
+  padding: 20px 0 80px;
 }
 
 /* Crate tree */
@@ -152,7 +158,8 @@ body {
   display: flex;
   align-items: center;
   gap: 4px;
-  height: 32px;
+  height: var(--row);
+  cursor: pointer;
   padding-right: 16px;
 }
 
@@ -327,6 +334,26 @@ body {
   white-space: nowrap;
 }
 
+.tags {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.tag-more {
+  position: relative;
+  cursor: default;
+}
+
+.tag-more:hover .tags-tip,
+.tag-more:focus-within .tags-tip {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+
 .tag-warn {
   border-color: var(--danger);
   color: var(--danger);
@@ -393,7 +420,8 @@ body {
 }
 
 .tracks td {
-  padding: 7px 8px;
+  height: var(--row);
+  padding: 0 8px;
   border-bottom: 1px solid var(--hair);
   vertical-align: middle;
 }
@@ -512,6 +540,7 @@ body {
   right: 0;
   bottom: 0;
   left: 0;
+  z-index: 3; /* above the veil and the side panels, across the whole width */
   border-top: 1px solid var(--line);
   background: var(--felt);
 }
@@ -551,7 +580,11 @@ body {
 
   .main {
     --gutter: 16px;
-    padding: 16px;
+    padding: 0 16px;
+  }
+
+  .main-inner {
+    padding: 16px 0;
   }
 }
 
@@ -743,14 +776,14 @@ th[aria-sort='descending'] .th-sort {
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  padding-top: 22vh;
   background: rgb(220 215 204 / 0.6);
   backdrop-filter: blur(3px);
 }
 
 .mask-card {
-  position: sticky;
-  top: 22vh;
+  position: sticky; /* centered in the visible part of the list, wherever it's scrolled */
+  top: 50%;
+  transform: translateY(-50%);
   padding: 22px 28px;
   border: 1px solid var(--ink);
   border-radius: 12px;
@@ -790,6 +823,17 @@ th[aria-sort='descending'] .th-sort {
 
 .mask-card .caption + .caption {
   margin-top: 4px;
+}
+
+/* Opening a crate: the veil only shows if the tracks take a moment (a small crate opens in a blink, no flash) */
+.mask-opening {
+  animation: mask-in 0.2s ease-out 0.15s both;
+}
+
+@keyframes mask-in {
+  from {
+    opacity: 0;
+  }
 }
 
 /* ⓘ with its reason on hover or focus */
@@ -916,8 +960,11 @@ th[aria-sort='descending'] .th-sort {
 }
 
 /* Crate tree order: A–Z or recent */
-.tree-order {
-  margin: 0 0 10px 8px;
+.tree-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 8px 10px;
 }
 
 .seg-small button {
@@ -1001,7 +1048,11 @@ th[aria-sort='descending'] .th-sort {
 
   .main {
     --gutter: 16px;
-    padding: 16px 16px 80px;
+    padding: 0 16px;
+  }
+
+  .main-inner {
+    padding: 16px 0 80px;
   }
 
   .col-meter .meter {
@@ -1036,4 +1087,44 @@ th[aria-sort='descending'] .th-sort {
   .seg button {
     padding: 0 8px;
   }
+}
+
+/* Analysis progress outside the veil: a thin line under the crate being analysed, and under "analyse library" */
+.mini-progress {
+  display: block;
+  height: 2px;
+  overflow: hidden;
+  background: var(--hair);
+}
+
+.mini-progress span {
+  display: block;
+  height: 100%;
+  background: var(--ink);
+  transition: width 0.4s;
+}
+
+.crate-progress {
+  margin: -6px 16px 6px; /* close under its crate's name, room before the next crate */
+}
+
+.library {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  cursor: default;
+}
+
+.library-running {
+  padding: 0 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.library .mini-progress {
+  position: absolute;
+  right: 6px;
+  bottom: 2px;
+  left: 6px;
 }

@@ -17,6 +17,29 @@ Keep them up to date: when a decision is made or a step ends, update the right f
 - Never commit or push without the owner's explicit go-ahead for that specific change. No AI attribution in commits.
 - Commits follow [Conventional Commits](https://www.conventionalcommits.org/); releases are tagged with [SemVer](https://semver.org/).
 
+## UI changes and BeastUI
+The UI is moving to **BeastUI**, the owner's own UI system, kept in a separate repo: `../BeastUI`
+(github.com/theodorejordan/BeastUI). Its brief and audit are in `../BeastUI/docs/ui-system/`.
+Before any UI change, say **where it belongs** and **how big it is**:
+- **System change**: how a shared piece looks or behaves (buttons, fields, focus, tooltips, side panels, progress,
+  table styling, spacing, radius and type scales). Test: would AttaqueDéfense want the same change? If yes, it belongs
+  in BeastUI.
+- **Theme change**: this app's personality (colours, corner roundness, motion). It stays here, as token values, never
+  by copying and editing a shared component.
+- **App change**: one screen's layout, or a Masterz-only piece (LoudnessLine, the waveform excerpt, crate logic). It
+  stays here.
+- **Size**: a one-screen tweak, a pattern repeated across screens (likely system), or a new component (ask about
+  BeastUI first). For the last two, raise it before coding.
+
+Masterz is BeastUI's first app: it is planned to move in v0.1. Until then:
+- make the change here, keep it small, and don't build shared components or a design system inside this repo;
+- when it's a system change, say so and offer to log it as a BeastUI issue
+  (`gh issue create -R theodorejordan/BeastUI`), asking before creating it.
+
+Once migrated:
+- system changes are made in BeastUI (add it to the session with `/add-dir ../BeastUI`, linked locally), then released;
+- a local CSS override here is only a temporary escape hatch: commented, and logged as a BeastUI issue.
+
 ## Safety with the music library
 - The owner's music and Serato folder (`~/Music/_Serato_`) are real data. Analysis is read-only.
 - Never write to a music file outside the in-place mastering flow (backup first, Serato closed). Never touch Serato's database or crates.

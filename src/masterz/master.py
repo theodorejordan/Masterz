@@ -179,8 +179,9 @@ def backup_path(path: Path) -> Path:
 SUPPORTED = (".mp3", ".wav", ".aif", ".aiff")
 
 
-def master_track(path: Path, m: Measurement, v: Verdict, rules: Rules = Rules()) -> Result:
-    if serato_running():
+def master_track(path: Path, m: Measurement, v: Verdict, rules: Rules = Rules(), serato_knows: bool = True) -> Result:
+    """`serato_knows=False`: a file just added, not in Serato yet; Serato can stay open (it won't rewrite its tag)."""
+    if serato_knows and serato_running():
         raise MasterzError("Serato is open: close it first")
     if tags.read_masterz(path):
         raise MasterzError("already mastered by Masterz")
@@ -224,10 +225,10 @@ def master_track(path: Path, m: Measurement, v: Verdict, rules: Rules = Rules())
     return result
 
 
-def master_one(path: Path, m: Measurement, v: Verdict, rules: Rules) -> tuple[str, Result | str]:
+def master_one(path: Path, m: Measurement, v: Verdict, rules: Rules, serato_knows: bool = True) -> tuple[str, Result | str]:
     """For a process pool: ("done", result), ("left-alone", reason) or ("failed", reason). Never raises."""
     try:
-        return "done", master_track(path, m, v, rules)
+        return "done", master_track(path, m, v, rules, serato_knows)
     except LeftAlone as e:
         return "left-alone", str(e)
     except Exception as e:  # nothing was written for this track

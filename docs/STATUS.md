@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-11-14. Update this file whenever a step starts or ends, or a discussion is settled.
+Last updated: 2026-11-19. Update this file whenever a step starts or ends, or a discussion is settled.
 
 ## Roadmap
 
@@ -12,8 +12,15 @@ Last updated: 2026-11-14. Update this file whenever a step starts or ends, or a 
 | 4 | UI: crate browser, guide, sorting, punch floor, listening (Before/After) | Done (2026-11-11) |
 | 5 | Polish, `v0.1.0` | Done (2026-11-11): `v0.1.0` released |
 | 6 | Next features: replace a track by a better copy (MP3 done, Serato test passed) | Done (2026-11-14) |
+| 7 | Add a downloaded track to a crate (check, name, caps, format, master, into the crate) | Done (2026-11-19): Serato test passed |
 
 ## Next conversation: start here
+0. **Add tracks (2026-11-19)**, done, Serato test passed (docs/DECISIONS.md > Add a downloaded track): named
+   "Artist - Title" from the tags, caps, MP3 320 / AIFF / WAV switch, one encode, download (and its Soulseek folder)
+   to the Trash, crates reloaded when Serato changes them. **To try**: a WAV/FLAC add, and a Replace from Soulseek.
+   Replace (2026-11-19): check reads quality first (old → new, verdict), then replace, then mastering; a copy at a
+   slightly other speed is matched (**Serato test passed** on Drifters Inc. – Rubberfunk: 0.003%, cues in place).
+   Not done: Replace still encodes twice when the new copy needs both lining up and mastering.
 1. **`v0.1.0` released** (2026-11-11). Since then: Ready filter, target settings in a side panel, wordmark → start page.
 2. **In progress: replace a track by a better copy, keeping its Serato data** (docs/DECISIONS.md > Replace).
    - Step 1, MP3 (2026-11-13): built and tested (`src/masterz/replace.py`, Replace button + drop zone in the app).

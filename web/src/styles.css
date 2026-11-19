@@ -1128,3 +1128,98 @@ th[aria-sort='descending'] .th-sort {
   bottom: 2px;
   left: 6px;
 }
+
+/* Add tracks: the checks of the picked files, the ones waiting for a decision */
+.main-drop {
+  outline: 1px dashed var(--ink);
+  outline-offset: -6px;
+  background: var(--felt);
+}
+
+.add-panel {
+  border: 1px solid var(--line);
+  background: var(--felt);
+  padding: 8px 12px;
+  margin-bottom: 12px;
+}
+
+.add-panel > p {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+}
+
+.add-panel > p.caption {
+  margin-top: 4px;
+}
+
+.add-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--row);
+  border-top: 1px solid var(--hair);
+  margin-top: 6px;
+}
+
+.add-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.add-panel .spacer,
+.add-row .spacer {
+  flex: 1;
+}
+
+.waiting {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* Replace: the check, most important first (quality, replace, then mastering) */
+.verdict {
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  gap: 6px 16px;
+  align-items: baseline;
+  margin-top: 14px;
+}
+
+.verdict p {
+  margin: 0;
+}
+
+.verdict-label {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.verdict-main {
+  margin-top: 4px !important;
+  font-weight: 600;
+}
+
+.status-good {
+  color: var(--ink);
+}
+
+.verdict-actions {
+  grid-column: 2;
+}
+
+.quality .tag {
+  margin-right: 2px;
+}
+
+.arrow {
+  color: var(--muted);
+  padding: 0 4px;
+}

@@ -11,7 +11,7 @@ export type Settings = {
   ceiling_dbtp: number;
 };
 
-export type State = { serato_running: boolean; settings: Settings; backup_dir: string };
+export type State = { serato_running: boolean; settings: Settings; backup_dir: string; crates_version: string };
 
 export type MasterzInfo = { mode: string; gain: number; limit: number; lufs_before: number; lufs_after: number; date: string };
 
@@ -26,6 +26,7 @@ export type Track = {
   has_backup: boolean;
   replaced: boolean; // its audio was replaced by a better copy (the old file is kept)
   left_alone: string | null; // checked by Masterz and deliberately not changed: why
+  waiting_for: string[]; // added in the app, goes into these crates once Serato is closed
   quality?: string;
   bitrate_kbps?: number | null;
   lufs?: number;
@@ -40,7 +41,7 @@ export type Track = {
 
 export type Job = {
   id: string;
-  kind: 'analyse' | 'master' | 'undo' | 'replace';
+  kind: 'analyse' | 'master' | 'undo' | 'replace' | 'add';
   total: number;
   done: number;
   current: string | null;
@@ -67,12 +68,36 @@ export type ReplaceCheck = {
   id: string | null; // to apply it
   lag_ms: number;
   lossless: boolean; // the new MP3 kept as it is, no re-encode
+  speed_ratio: number; // the new copy stretched by this much to run exactly like the old one (1: as it is)
   similarity: number;
   old_duration_s: number;
   new_duration_s: number;
   quality: string;
   flags: string[];
   redownload: boolean;
+  verdict: 'in-range' | 'bring-up' | 'turn-down' | 'loud' | '';
+  gain_db: number;
+  new: { lufs: number; cutoff_khz: number };
+};
+
+/** What a lossless download becomes (a lossy one is always MP3). */
+export type AddFormat = 'mp3' | 'aiff' | 'wav';
+
+/** A picked file checked before it's added to a crate. Nothing written yet. */
+export type AddCheck = {
+  ok: boolean;
+  problem: string | null;
+  id: string | null; // to add it
+  filename: string;
+  name: string; // the name it gets in the folder
+  quality: string;
+  flags: string[];
+  redownload: boolean;
+  duplicate: string | null; // a track of the library with the same name
+  converted: boolean; // written as MP3 320k
+  lufs: number;
+  duration_s: number;
+  cutoff_khz: number;
 };
 
 async function call<T>(method: string, url: string, body?: unknown): Promise<T> {
@@ -107,7 +132,21 @@ export const api = {
     if (!res.ok) throw new Error((await res.json().catch(() => null))?.detail ?? `${res.status} ${res.statusText}`);
     return res.json();
   },
-  replace: (path: string, id: string) => call<Job>('POST', '/api/replace', { path, id }),
+  checkAdd: async (crate: string, file: File, format: AddFormat): Promise<AddCheck> => {
+    const res = await fetch(`/api/add/check?crate=${encodeURIComponent(crate)}&format=${format}`, {
+      method: 'POST',
+      headers: { 'X-Filename': encodeURIComponent(file.name) },
+      body: file,
+    });
+    if (!res.ok) throw new Error((await res.json().catch(() => null))?.detail ?? `${res.status} ${res.statusText}`);
+    return res.json();
+  },
+  pickAdd: (crate: string) => call<{ paths: string[] }>('POST', `/api/add/pick?crate=${encodeURIComponent(crate)}`),
+  checkAddPath: (crate: string, path: string, format: AddFormat) =>
+    call<AddCheck>('POST', `/api/add/check_path?crate=${encodeURIComponent(crate)}&path=${encodeURIComponent(path)}&format=${format}`),
+  add: (crate: string, items: { id: string; filename: string }[], format: AddFormat) =>
+    call<Job>('POST', '/api/add', { crate, items, format }),
+  replace: (path: string, id: string, filename?: string) => call<Job>('POST', '/api/replace', { path, id, filename }),
   saveSettings: (s: Pick<Settings, 'target_lufs' | 'turn_down' | 'limit_budget_db' | 'punch_floor_db'>) =>
     call<Settings>('PUT', '/api/settings', s),
 };

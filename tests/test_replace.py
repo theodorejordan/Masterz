@@ -107,6 +107,23 @@ def test_refuses_a_different_speed(tmp_path):
     assert not c.ok and ("drifts" in c.problem or "another speed" in c.problem)
 
 
+def test_a_slightly_other_speed_is_matched(tmp_path):
+    """Drifters Inc. – Rubberfunk: the same master through another clock, 0.003% apart. Here 0.005%, 0.1 s late.
+    Little noise: like real music (91% alike on Rubberfunk), unlike pure noise, it still matches over a 20 s window."""
+    x = music(noise=0.01)
+    old = old_track(tmp_path, x)
+    n = len(x)
+    t = np.arange(int(n / 1.00005)) * 1.00005
+    faster = np.stack([np.interp(t, np.arange(n), x[:, ch]) for ch in (0, 1)], axis=1).astype(np.float32)
+    new = new_copy(tmp_path, replace.shift(faster, SR // 10))
+    old_m = measure(old)
+    c = replace.check(old, new, old_m)
+    assert c.ok, c.problem
+    assert c.speed_ratio == pytest.approx(1.00005, abs=5e-6) and not c.lossless
+    r = replace.replace_track(old, new, old_m)  # checks the timing in both decoding modes after writing
+    assert not r.lossless and tags.frames_snapshot(old)["GEOB:Serato Markers2"][1].endswith(MARKERS)
+
+
 def test_refuses_a_big_offset(tmp_path):
     x = music()
     old = old_track(tmp_path, x)

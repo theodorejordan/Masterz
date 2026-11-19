@@ -2,11 +2,11 @@
 import { useState } from 'preact/hooks';
 import type { ReplaceCheck, Track } from './api.ts';
 import { api } from './api.ts';
-import { FLAG_LABELS } from './Tracks.tsx';
+import { QualityText, whyBad } from './Quality.tsx';
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 
-export function ReplacePanel(props: { track: Track; canWrite: boolean; why: string; onReplace: (id: string) => void; onClose: () => void }) {
+export function ReplacePanel(props: { track: Track; canWrite: boolean; why: string; onReplace: (id: string, filename: string) => void; onClose: () => void }) {
   const { track } = props;
   const [over, setOver] = useState(false);
   const [file, setFile] = useState<File | null>(null);
@@ -26,7 +26,6 @@ export function ReplacePanel(props: { track: Track; canWrite: boolean; why: stri
   };
 
   const checking = file && !result && !error;
-  const warnings = (result?.flags ?? []).filter((f) => FLAG_LABELS[f]?.warn);
 
   return (
     <div class="replace" onClick={(e) => e.stopPropagation()}>
@@ -55,39 +54,87 @@ export function ReplacePanel(props: { track: Track; canWrite: boolean; why: stri
       </label>
 
       {error && <p class="error">{error}</p>}
-      {result && !result.ok && (
+      {result && !result.ok && !result.quality && (
         <p class="error">
           {file?.name}: {result.problem}. Nothing was changed.
         </p>
       )}
-      {result?.ok && (
-        <div class="replace-result">
+      {result && !result.ok && result.quality && (
+        <div class="verdict">
+          <p class="verdict-label">Quality</p>
           <p>
-            <span class="status-mastered">✓ Same track</span>
-            {' · '}
-            {result.lossless ? 'lines up exactly, kept as is' : `lines up after a ${Math.abs(result.lag_ms).toFixed(1)} ms shift (re-encoded once, 320k)`}
-            {' · '}
-            <span class="tag">{result.quality}</span>
-            {warnings.map((f) => (
-              <span key={f} class="tag tag-warn" title={FLAG_LABELS[f].title}>
-                {FLAG_LABELS[f].label}
-              </span>
-            ))}
-            {' · '}
-            {clock(result.new_duration_s)} <span class="muted">(old {clock(result.old_duration_s)})</span>
+            <QualityText quality={track.quality ?? track.format.toUpperCase()} flags={track.flags ?? []} cutoff={track.cutoff_khz} />
+            <span class="arrow"> → </span>
+            <QualityText quality={result.quality} flags={result.flags} cutoff={result.new.cutoff_khz} />
           </p>
-          {result.redownload && <p class="danger">This copy is on the re-download list too: it will be replaced but not mastered.</p>}
-          <p class="caption">The old file is kept in the backup folder; Undo puts it back.</p>
-          <div class="replace-actions">
-            <button class="btn btn-ink" disabled={!props.canWrite} title={props.canWrite ? undefined : props.why} onClick={() => props.onReplace(result.id!)}>
-              Replace and master
-            </button>
-            <button class="btn-link" onClick={props.onClose}>
-              Cancel
-            </button>
-          </div>
+          <p class="verdict-label">Replace</p>
+          <p class="verdict-main danger">✗ Can't replace: {result.problem}. Nothing was changed.</p>
         </div>
       )}
+      {result?.ok && <Verdict track={track} result={result} canWrite={props.canWrite} why={props.why}
+        onReplace={() => props.onReplace(result.id!, file!.name)} onClose={props.onClose} />}
+    </div>
+  );
+}
+
+/** The check, most important first: is the copy better, does it line up, what mastering does next. */
+function Verdict(props: { track: Track; result: ReplaceCheck; canWrite: boolean; why: string; onReplace: () => void; onClose: () => void }) {
+  const { track: t, result: r } = props;
+  const oldBad = !!t.redownload;
+  const sameQuality = !r.redownload && !oldBad && t.cutoff_khz !== undefined && Math.abs(r.new.cutoff_khz - t.cutoff_khz) < 0.5;
+  const better = !r.redownload && !sameQuality;
+  const durations = Math.abs(r.new_duration_s - r.old_duration_s) >= 1;
+  const after = r.new.lufs + r.gain_db;
+  const then = r.redownload
+    ? 'Not mastered (bad copy)'
+    : r.verdict === 'bring-up'
+      ? `Mastered: ${r.new.lufs.toFixed(1)} → about ${after.toFixed(1)} LUFS`
+      : r.verdict === 'turn-down'
+        ? `Turned down: ${r.new.lufs.toFixed(1)} → about ${after.toFixed(1)} LUFS`
+        : `${r.new.lufs.toFixed(1)} LUFS: nothing to do`;
+  return (
+    <div class="verdict">
+      <p class="verdict-label">Quality</p>
+      <div>
+        <p>
+          <QualityText quality={t.quality ?? t.format.toUpperCase()} flags={t.flags ?? []} cutoff={t.cutoff_khz} />
+          <span class="arrow"> → </span>
+          <QualityText quality={r.quality} flags={r.flags} cutoff={r.new.cutoff_khz} />
+        </p>
+        <p class={better ? 'verdict-main status-good' : sameQuality ? 'verdict-main' : 'verdict-main danger'}>
+          {better ? '✓ Better copy' : sameQuality ? '= Same quality as the old file' : `✗ Not better: ${whyBad(r.flags)}. Look for another one.`}
+        </p>
+      </div>
+      <p class="verdict-label">Replace</p>
+      <p>
+        ✓ Same track, same edit ·{' '}
+        {r.lossless
+          ? 'kept as is, no re-encode'
+          : `lined up (${Math.abs(r.lag_ms).toFixed(1)} ms shift${
+              r.speed_ratio !== 1 ? `, speed matched by ${Math.abs((r.speed_ratio - 1) * 100).toFixed(3)}%` : ''
+            }) · written as MP3 320k`}
+        {durations && (
+          <span class="muted">
+            {' '}· {clock(r.new_duration_s)} (old {clock(r.old_duration_s)})
+          </span>
+        )}
+      </p>
+      <p class="verdict-label">Then</p>
+      <p>{then}</p>
+      <div class="replace-actions verdict-actions">
+        <button
+          class={better ? 'btn btn-ink' : 'btn'}
+          disabled={!props.canWrite}
+          title={props.canWrite ? undefined : props.why}
+          onClick={props.onReplace}
+        >
+          {better ? (r.redownload || r.verdict === 'in-range' || r.verdict === 'loud' ? 'Replace' : 'Replace and master') : 'Replace anyway'}
+        </button>
+        <button class="btn-link" onClick={props.onClose}>
+          Cancel
+        </button>
+        <span class="caption">The old file stays in the backup folder; Undo puts it back.</span>
+      </div>
     </div>
   );
 }

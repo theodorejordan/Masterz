@@ -1,7 +1,9 @@
 // The app: crate tree on the left, the chosen crate's tracks on the right, the running job at the bottom.
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import type { Analysis, Crate, Job, State, Track } from './api.ts';
+import type { AddFormat, Analysis, Crate, Job, State, Track } from './api.ts';
 import { api, MASTERABLE, statusOf } from './api.ts';
+import type { Source } from './Add.tsx';
+import { AddPanel } from './Add.tsx';
 import type { CrateOrder } from './CrateTree.tsx';
 import { CrateTree } from './CrateTree.tsx';
 import { Guide } from './Guide.tsx';
@@ -35,6 +37,27 @@ export function App() {
   const crateRef = useRef<string | null>(null);
   crateRef.current = crate;
   const [reloading, setReloading] = useState(false); // new figures are on their way
+  // Files picked (or dropped) to add to the open crate
+  const [adding, setAdding] = useState<Source[] | null>(null);
+  const [picking, setPicking] = useState(false); // the Mac's file dialog is open
+  const [dropOver, setDropOver] = useState(false);
+  // What a lossless download becomes: remembered in this browser
+  const [format, setFormat] = useState<AddFormat>(() => {
+    try {
+      const f = localStorage.getItem('masterz.format');
+      return f === 'aiff' || f === 'wav' ? f : 'mp3';
+    } catch {
+      return 'mp3';
+    }
+  });
+  const changeFormat = (f: AddFormat) => {
+    setFormat(f);
+    try {
+      localStorage.setItem('masterz.format', f);
+    } catch {
+      /* private window: not remembered */
+    }
+  };
   // The shared analysis queue (every crate opened, "analyse all"); its failures, once closed, stay hidden
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
   const [closedRun, setClosedRun] = useState(0);
@@ -80,6 +103,19 @@ export function App() {
     return () => clearInterval(id);
   }, []);
 
+  // Crates changed in Serato (a track removed, a crate added…) or by Masterz: reload them and the open list.
+  // Not while a job runs or a crate opens: the job reloads at its end, opening fetches fresh anyway.
+  const seenVersion = useRef<string | null>(null);
+  useEffect(() => {
+    const v = state?.crates_version;
+    if (!v) return;
+    if (seenVersion.current && seenVersion.current !== v && !job?.running && !opening) {
+      api.crates().then(setCrates).catch(() => {});
+      refreshTracks();
+    }
+    if (!job?.running && !opening) seenVersion.current = v;
+  }, [state?.crates_version, job?.running, opening]);
+
   // While a job runs, follow it; when it ends, reload the tracks.
   useEffect(() => {
     if (!job?.running) return;
@@ -90,6 +126,7 @@ export function App() {
         setReloading(true);
         refreshTracks().finally(() => setReloading(false));
         checkAnalysis();
+        if (next.kind === 'add') api.crates().then(setCrates).catch(() => {});
       }
     }, 1000);
     return () => clearInterval(id);
@@ -135,6 +172,7 @@ export function App() {
     setCrate(name);
     setTracks(list);
     setSelected(new Set());
+    setAdding(null);
     setError(failed);
     history.replaceState(null, '', `#${encodeURIComponent(name)}`);
   };
@@ -243,7 +281,22 @@ export function App() {
           <CrateTree crates={crates} selected={opening ?? crate} progress={inProgress} order={order} onSelect={open} />
         </nav>
 
-        <main class="main">
+        <main
+          class={dropOver ? 'main main-drop' : 'main'}
+          onDragOver={(e) => {
+            if (!crate || locked || !e.dataTransfer?.types.includes('Files')) return;
+            e.preventDefault();
+            setDropOver(true);
+          }}
+          onDragLeave={(e) => e.currentTarget === e.target && setDropOver(false)}
+          onDrop={(e) => {
+            if (!crate || locked) return;
+            e.preventDefault();
+            setDropOver(false);
+            const files = [...(e.dataTransfer?.files ?? [])];
+            if (files.length) setAdding(files);
+          }}
+        >
           <div class="main-inner">
           {locked && job ? (
             <JobVeil
@@ -301,6 +354,21 @@ export function App() {
                   Clear
                 </button>
                 <span class="spacer" />
+                <button
+                  class="btn"
+                  disabled={busy || !!adding || picking}
+                  title="Pick downloaded tracks (or drop them on the list): title and artist in caps, mastered, put in this crate"
+                  onClick={() => {
+                    setPicking(true);
+                    api
+                      .pickAdd(crate)
+                      .then((r) => r.paths.length && setAdding(r.paths))
+                      .catch((e) => setError(e.message))
+                      .finally(() => setPicking(false));
+                  }}
+                >
+                  {picking ? 'Choosing…' : 'Add tracks'}
+                </button>
                 <button class="btn" disabled={busy || seratoOpen || toUndo.length === 0} onClick={() => run(api.undo(toUndo.map((t) => t.path)))}>
                   Undo {toUndo.length || ''}
                 </button>
@@ -313,6 +381,17 @@ export function App() {
                 </button>
               </div>
               {error && <p class="error">{error}</p>}
+              {adding && (
+                <AddPanel
+                  crate={crate}
+                  files={adding}
+                  format={format}
+                  busy={busy}
+                  seratoOpen={seratoOpen}
+                  onAdd={(items) => run(api.add(crate, items, format))}
+                  onClose={() => setAdding(null)}
+                />
+              )}
               {state && <Tracks
                   tracks={shown}
                   settings={state.settings}
@@ -321,7 +400,7 @@ export function App() {
                   onToggleAll={(all) => setSelected(new Set(all ? shown.map((t) => t.path) : []))}
                   canWrite={!busy && !seratoOpen}
                   why={seratoOpen ? 'Serato is open: close it first' : 'Wait for the job to finish'}
-                  onReplace={(path, id) => run(api.replace(path, id))}
+                  onReplace={(path, id, filename) => run(api.replace(path, id, filename))}
                   onOpenCrate={open}
                 />}
             </>
@@ -370,8 +449,8 @@ export function App() {
 
 const percent = (job: Job) => (job.total ? Math.round((job.done / job.total) * 100) : 0);
 
-const JOB_VERBS = { analyse: 'Analysing', master: 'Mastering', undo: 'Restoring', replace: 'Replacing' };
-const JOB_DONE = { analyse: 'Analysed', master: 'Mastered', undo: 'Restored', replace: 'Replaced' };
+const JOB_VERBS = { analyse: 'Analysing', master: 'Mastering', undo: 'Restoring', replace: 'Replacing', add: 'Adding' };
+const JOB_DONE = { analyse: 'Analysed', master: 'Mastered', undo: 'Restored', replace: 'Replaced', add: 'Added' };
 
 /** Work in front of the veiled list: what, how far, the details. */
 function JobVeil(props: { title: string; pct: number; lines: string[] }) {

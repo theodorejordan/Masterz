@@ -194,6 +194,17 @@ Log of technical and design decisions. Newest entries at the bottom of each sect
 - **MP3 only**. WAV/AIFF dropped (owner, 2026-11-14); the idea, if it comes back (2026-11-13): the new copy (MP3, WAV, FLAC) decoded and written as a
   real WAV/AIFF at the old path, never an MP3 with the old extension (CDJs pick the decoder from the extension,
   and Serato links by path). In the ~710 tracks measured, 16 of the 23 WAV/AIFF are on the re-download list.
+- **A slightly other speed is matched** (owner, 2026-11-19): Drifters Inc. – Rubberfunk's real 320k (CD rip) ran
+  0.003% faster than the old copy (another clock: the offset grew steadily from 466 to 477 ms). The offset is
+  measured at 5 points (20, 35, 50, 65, 80% of the track); if it grows along a straight line (within 0.5 ms) and the
+  speed differs by under 0.1%, the new copy is resampled to the old one's speed (scipy `resample_poly`, exact
+  ratio, ~1 s per track; 0.003% ≈ 0.05 cent of pitch, inaudible), then lined up and encoded once. Anything else
+  still refused. In practice 20 s windows stop matching past ~0.01% on noisy material; real music holds better.
+- **The check reads in order of importance** (owner, 2026-11-19): **Quality**, old → new (format, problems, how
+  high the treble goes, the real measure) with a verdict: ✓ Better copy / = Same quality (both good, treble within
+  0.5 kHz) / ✗ Not better, and why ("made from a lower-quality file"); **Replace**: same track, how it lines up;
+  **Then**: what mastering will do. The button follows: "Replace and master" (black) for a better copy, "Replace
+  anyway" otherwise. Add tracks shows flagged files with the same quality line.
 - Dropped files wait in `~/Masterz Backup/incoming/` (deleted once applied, refused, or after a day).
 
 ## Crates per track, crate order (owner, 2026-11-13)
@@ -227,3 +238,41 @@ Log of technical and design decisions. Newest entries at the bottom of each sect
   track's measuring time; the limiter's scipy version agrees within 0.1 dB but is slower, so ffmpeg's stays.
 - **A click on a track opens its player** (owner); the checkbox and its cell select it for mastering.
 - The veil's card sits in the middle of the list's visible part, whatever the scroll.
+
+## Add a downloaded track to a crate (owner, 2026-11-19)
+- Replaces the old flow (download → Finder → drag to `new folder 2027` → drag to Serato → rename). In a crate,
+  **Add tracks** (or drop files on the list): Masterz does the rest. `src/masterz/add.py`, `web/src/Add.tsx`.
+- **Add tracks opens the Mac's own file dialog** (osascript "choose file"), on `~/Music/Soulseek Downloads/complete`
+  (owner, 2026-11-19): a browser's picker can't be told where to start. Files dropped on the list still work.
+- **Checked first** (nothing written): quality and re-download flags, a track of the library with the same file name,
+  a file already in the folder. Good files go on at once; a bad copy (low bitrate, fake quality, clipped) or a
+  duplicate waits with "Add anyway" / "Skip", so the owner re-downloads right away.
+- **Where**: always `~/Music/BANK/ALL/new folder 2027` (owner), renamed **"Artist - Title.mp3"** from the tags, as
+  tagged (not in caps), brackets kept ("(Original Mix)"). Cleaned (owner, 2026-11-19): track numbers in front
+  ("01 - ", "A1. "), junk brackets ("[Free Download]", "(320)"), the artist repeated at the start of the title
+  (Bandcamp: "Sub Basics" / "Sub Basics - Corners" → "Corners", in the title tag too); "/" and ":" replaced.
+- **The download goes to the Trash** once added (or once a replacement is done): the file of the same name and
+  same bytes, in `~/Downloads` or in SoulseekQt's `~/Music/Soulseek Downloads/complete/<user>/<folder>/`; from
+  Soulseek, its folders up to the user's one too, as long as nothing else is in them (another track from the same
+  user stays, with its folders). No copy of the download is kept any more (`~/Masterz Backup/Added/` dropped). The browser can't move
+  the file in Downloads: it's copied; the download as it came is also kept in `~/Masterz Backup/Added/`.
+- **Formats** (owner, 2026-11-19): a switch next to Add tracks, **MP3 320 / AIFF / WAV**, remembered in the browser,
+  says what a lossless download (WAV, AIFF, FLAC, ALAC) becomes; a lossy one (MP3, AAC…) always ends as MP3 (an
+  AIFF from an MP3 would only be bigger). Tags and cover art carried over (ffmpeg). Replace keeps the old file's
+  format: Serato links the track by its path, extension included.
+- **One encode** (owner): a non-MP3 download is mastered first (same rules as `master.py`: gain, limiter, ceiling
+  checked on the MP3) and encoded once, 44.1 or 48 kHz. Nothing to undo then (no unmastered MP3 ever existed):
+  re-add the file if needed. WAV/AIFF results are mastered in place like any track (backup, Undo).
+- **Caps** (owner): title and artist in capitals (from the file name "Artist - Title" when the tag has none);
+  album and file name left as they are; every other tag frame kept byte for byte.
+- **Mastered** like any track (same rules, backup, undo); not if it's on the re-download list. Serato can stay open:
+  it doesn't know the new file yet, so it won't rewrite its tag.
+- **Into the crate**: one entry appended at the end of the `.crate` file, after a backup
+  (`~/Masterz Backup/Crates/`), written aside, read back, then swapped. Only with Serato closed (it rewrites crates
+  when it quits): otherwise the track shows "when Serato closes" and goes in as soon as it's closed (checked every
+  5 s, `reports/pending_crates.json`). This lifts "never touch the crates" for appending only (owner, 2026-11-19).
+  Serato's database is never written. **Serato test passed (2026-11-19)**: Sub Basics – Corners showed in its crate,
+  title and artist in caps, added that day; Serato analyses it (BPM, key) with Analyze Files, which no other
+  program can start.
+- **Crates kept in sync** (owner, 2026-11-19): `/api/state` (asked every 3 s) carries a version made of the crate
+  files' dates; when Serato (or Masterz) changes a crate, the app reloads the crate tree and the open list.

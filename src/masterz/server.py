@@ -6,7 +6,10 @@ Only 127.0.0.1 is listened on: nothing is reachable from the network.
 """
 
 import json
+import shutil
 import threading
+import time
+from contextlib import asynccontextmanager
 from concurrent.futures import ProcessPoolExecutor, as_completed
 import uuid
 from dataclasses import asdict, replace
@@ -18,6 +21,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
+from masterz import add as adding
 from masterz import master as mastering
 from masterz import replace as replacing
 from masterz import serato, tags
@@ -31,7 +35,26 @@ WEB_DIST = PROJECT_DIR / "web" / "dist"
 MASTER_WORKERS = 2  # tracks mastered at once: about 1 GB each, the Mac has 8 GB
 EDITABLE = ("target_lufs", "turn_down", "limit_budget_db", "punch_floor_db")
 
-app = FastAPI(title="Masterz")
+PENDING_POLL_S = 5  # how often tracks waiting for a crate check whether Serato was closed
+
+
+def watch_pending() -> None:
+    """Tracks added while Serato was open go into their crate as soon as it's closed."""
+    while True:
+        try:
+            adding.apply_pending()
+        except Exception:  # never stop watching; a failure is kept in the pending list or reported by the next add
+            pass
+        time.sleep(PENDING_POLL_S)
+
+
+@asynccontextmanager
+async def lifespan(_app):
+    threading.Thread(target=watch_pending, daemon=True).start()
+    yield
+
+
+app = FastAPI(title="Masterz", lifespan=lifespan)
 
 
 # Settings
@@ -112,7 +135,14 @@ def get_job() -> dict | None:
 @app.get("/api/state")
 def get_state() -> dict:
     return {"serato_running": mastering.serato_running(), "settings": asdict(load_rules()),
-            "backup_dir": str(mastering.BACKUP_DIR)}
+            "backup_dir": str(mastering.BACKUP_DIR), "crates_version": crates_version()}
+
+
+def crates_version() -> str:
+    """Changes whenever Serato (or Masterz) writes, adds or removes a crate, or a track waits for one: the app then
+    reloads the crates and the open list. 195 file dates: about 1 ms."""
+    files = list((serato.SERATO_DIR / "Subcrates").glob("*.crate")) + [adding.PENDING_FILE]
+    return str(hash(tuple((f.name, f.stat().st_mtime_ns) for f in files if f.exists())))
 
 
 @app.get("/api/crates")
@@ -131,9 +161,10 @@ def crates_by_track() -> dict[Path, list[str]]:
     return found
 
 
-def track_row(path: Path, cache: dict, rules: Rules, left_alone: dict, crates: dict | None = None) -> dict:
+def track_row(path: Path, cache: dict, rules: Rules, left_alone: dict, crates: dict | None = None,
+              waiting: list[str] | None = None) -> dict:
     row = {"path": str(path), "name": path.stem, "format": path.suffix.lower().lstrip("."), "exists": path.exists(),
-           "crates": (crates or {}).get(path, []),
+           "crates": (crates or {}).get(path, []), "waiting_for": waiting or [],
            "measured": False, "masterz": None, "has_backup": False, "replaced": False, "left_alone": None}
     if not row["exists"]:
         return row
@@ -154,9 +185,13 @@ def track_row(path: Path, cache: dict, rules: Rules, left_alone: dict, crates: d
 @app.get("/api/tracks")
 def get_tracks(crate: str) -> list[dict]:
     paths = serato.tracks_under(crate)
+    waiting: dict[Path, list[str]] = {}  # added in the app, waiting for Serato to close to go into their crate
+    for item in adding.load_pending():
+        waiting.setdefault(Path(item["path"]), []).append(item["crate"])
+    paths += [p for p in adding.pending_under(crate) if p not in paths]
     cache, rules, left_alone = load_cache(), load_rules(), mastering._load_left_alone()
     crates = crates_by_track()
-    return [track_row(p, cache, rules, left_alone, crates) for p in paths]
+    return [track_row(p, cache, rules, left_alone, crates, waiting.get(p)) for p in paths]
 
 
 class PathsIn(BaseModel):
@@ -320,6 +355,7 @@ async def replace_check(path: str, request: Request) -> dict:
 class ReplaceIn(BaseModel):
     path: str
     id: str
+    filename: str | None = None  # the dropped file's name: its copy in ~/Downloads goes to the Trash once replaced
 
 
 @app.post("/api/replace")
@@ -344,9 +380,12 @@ def replace_apply(body: ReplaceIn) -> dict:
             j.results.append({"path": str(path), "ok": False, "message": f"not replaced: {e}"})
             j.done = 1
             return
+        if body.filename:
+            adding.trash_download(body.filename, new)
         new.unlink(missing_ok=True)
         remember(path, r.after)
         how = "kept as is" if r.lossless else f"lined up ({r.lag_ms:+.1f} ms, re-encoded)"
+        # (a speed matched shows in the check; the log keeps the shift)
         m = Measurement(**{k: v for k, v in r.after.items() if k in Measurement.__dataclass_fields__})
         v = classify(m, rules)
         if v.redownload:
@@ -369,6 +408,110 @@ def replace_apply(body: ReplaceIn) -> dict:
     return start("replace", [path], work)
 
 
+# Add a downloaded track to a crate: check it first (quality, duplicate), nothing written; then add and master
+
+def clean_incoming() -> Path:
+    incoming = replacing.incoming_dir()
+    incoming.mkdir(parents=True, exist_ok=True)
+    for f in incoming.iterdir():  # dropped files never applied
+        if time.time() - f.stat().st_mtime > INCOMING_MAX_AGE_S:
+            f.unlink(missing_ok=True)
+    return incoming
+
+
+def crate_exists(name: str) -> None:
+    if name not in {c.name for c in serato.list_crates()}:
+        raise HTTPException(404, "no such crate")
+
+
+@app.post("/api/add/check")
+async def add_check(crate: str, request: Request, format: str = "mp3") -> dict:
+    """The picked file's bytes as the body, its name in `X-Filename` (URL-encoded); `format`: mp3, aiff or wav."""
+    from urllib.parse import unquote
+
+    crate_exists(crate)
+    filename = Path(unquote(request.headers.get("x-filename", ""))).name
+    drop_id = uuid.uuid4().hex[:12]
+    new = clean_incoming() / f"{drop_id}{Path(filename).suffix.lower()[:6]}"
+    new.write_bytes(await request.body())
+    result = asdict(await run_in_threadpool(adding.check, new, filename, load_rules(), None, format))
+    if not result["ok"]:
+        new.unlink(missing_ok=True)
+    return result | {"id": drop_id if result["ok"] else None, "filename": filename}
+
+
+picked_files: set[Path] = set()  # chosen in the Mac's dialog: the only paths check_path reads
+
+
+@app.post("/api/add/pick")
+async def add_pick(crate: str) -> dict:
+    """Open the Mac's file dialog on Soulseek's downloads; the files chosen (to check one by one)."""
+    crate_exists(crate)
+    paths = await run_in_threadpool(adding.pick_files, f"Add tracks to {crate.split('%%')[-1]}")
+    picked_files.update(paths)
+    return {"paths": [str(p) for p in paths]}
+
+
+@app.post("/api/add/check_path")
+async def add_check_path(crate: str, path: str, format: str = "mp3") -> dict:
+    """Like /api/add/check, for a file chosen in the Mac's dialog."""
+    crate_exists(crate)
+    source = Path(path)
+    if source not in picked_files or not source.is_file():
+        raise HTTPException(404, "not a file picked in the dialog")
+    drop_id = uuid.uuid4().hex[:12]
+    new = clean_incoming() / f"{drop_id}{source.suffix.lower()[:6]}"
+    await run_in_threadpool(shutil.copyfile, source, new)
+    result = asdict(await run_in_threadpool(adding.check, new, source.name, load_rules(), None, format))
+    if not result["ok"]:
+        new.unlink(missing_ok=True)
+    return result | {"id": drop_id if result["ok"] else None, "filename": source.name}
+
+
+class AddItem(BaseModel):
+    id: str
+    filename: str
+
+
+class AddIn(BaseModel):
+    crate: str
+    items: list[AddItem]
+    format: str = "mp3"
+
+
+@app.post("/api/add")
+def add_apply(body: AddIn) -> dict:
+    crate_exists(body.crate)
+    files = []
+    for item in body.items:
+        found = [f for f in replacing.incoming_dir().glob(f"{item.id}.*") if item.id.isalnum()]
+        if not found:
+            raise HTTPException(404, f"{item.filename} is gone: pick it again")
+        files.append((found[0], Path(item.filename).name))
+    rules = load_rules()
+
+    def work(j: Job):
+        for incoming, filename in files:
+            j.current = Path(filename).stem
+            try:
+                added = adding.add_track(incoming, filename, rules, None, body.format)
+            except Exception as e:  # nothing was written for this one
+                j.results.append({"path": None, "ok": False, "message": f"{filename}: not added: {e}"})
+                j.done += 1
+                continue
+            trashed = adding.trash_download(filename, incoming)
+            incoming.unlink(missing_ok=True)
+            adding.queue(body.crate, Path(added.path))
+            j.results.append({"path": added.path, "ok": True,
+                              "message": added.message + ("; the download went to the Trash" if trashed else "")})
+            j.done += 1
+        for item in adding.apply_pending():  # straight into the crate if Serato is closed
+            if not item["ok"]:
+                j.results.append({"path": item["path"], "ok": False, "message": f"not put in the crate: {item['message']}"})
+
+    return start("add", [f for f, _ in files], work)
+
+
 # Listening: waveform and audio of a track (the current file, or the original from the backup)
 
 EXCERPT_S = 45
@@ -378,7 +521,8 @@ _wave_cache: dict[str, dict] = {}
 
 
 def crate_track_set() -> set[Path]:
-    return {p for c in serato.list_crates() for p in serato.crate_tracks(c)}
+    """Tracks of the crates, and the ones added in the app waiting for their crate."""
+    return {p for c in serato.list_crates() for p in serato.crate_tracks(c)} | {Path(i["path"]) for i in adding.load_pending()}
 
 
 def audio_file(path: str, source: str) -> Path:

@@ -122,7 +122,7 @@ export function Tracks(props: {
   onToggleAll: (all: boolean) => void;
   canWrite: boolean; // Serato closed and no job running
   why: string; // why not, when it can't
-  onReplace: (path: string, id: string) => void;
+  onReplace: (path: string, id: string, filename: string) => void;
   onOpenCrate: (name: string) => void;
 }) {
   const { settings, selected } = props;
@@ -239,6 +239,11 @@ export function Tracks(props: {
                 {t.name}
               </td>
               <td class="col-crates">
+                {t.waiting_for.length > 0 && t.crates.length === 0 && (
+                  <span class="waiting" title={`Goes into ${t.waiting_for.map((c) => c.split('%%').join(' / ')).join(', ')} once Serato is closed`}>
+                    when Serato closes
+                  </span>
+                )}
                 {t.crates.length > 0 && (
                   <span class="crates" tabIndex={0} onClick={(e) => e.stopPropagation()}>
                     {t.crates.length}
@@ -305,9 +310,9 @@ export function Tracks(props: {
                     track={t}
                     canWrite={props.canWrite}
                     why={props.why}
-                    onReplace={(id) => {
+                    onReplace={(id, filename) => {
                       setPanel(null);
-                      props.onReplace(t.path, id);
+                      props.onReplace(t.path, id, filename);
                     }}
                     onClose={() => setPanel(null)}
                   />

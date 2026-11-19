@@ -42,7 +42,9 @@ Once migrated:
 
 ## Safety with the music library
 - The owner's music and Serato folder (`~/Music/_Serato_`) are real data. Analysis is read-only.
-- Never write to a music file outside the in-place mastering flow (backup first, Serato closed). Never touch Serato's database or crates.
+- Never write to a music file outside the in-place mastering flow (backup first, Serato closed), or the add flow
+  (a new file in `new folder 2027`). Never touch Serato's database. Crates: only append a new track at the end
+  (backup first, Serato closed); never change or remove anything in them.
 - Music files and `reports/` are git-ignored: never commit them.
 
 ## Commands
@@ -70,8 +72,10 @@ Needs ffmpeg and mp3gain (`brew install ffmpeg mp3gain`).
 - `src/masterz/master.py`: one track in place: process, checks, backup, replace; undo.
 - `src/masterz/replace.py`: replace a track's audio by a better copy: same-track and timing check, old tag kept,
   backup in `~/Masterz Backup/Replaced`, undo one step at a time.
+- `src/masterz/add.py`: add a download to a crate: check, copy (FLAC/M4A → MP3 320k), title and artist in caps,
+  master, append to the crate (waits for Serato to close).
 - `src/masterz/report.py`: parallel measuring with a cache, Markdown + CSV report.
 - `src/masterz/cli.py`: the `masterz` command.
 - `src/masterz/server.py`: the app's API (crates, tracks, one background job at a time, settings) + serves `web/dist`.
 - `web/src/`: the app (Preact + TS). `api.ts` (types, calls, `statusOf`), `App.tsx` (layout, toolbar, job bar,
-  settings), `CrateTree.tsx`, `Tracks.tsx` (table, loudness line, tags), `Replace.tsx` (drop zone), `styles.css` (AttaqueDéfense's look).
+  settings), `CrateTree.tsx`, `Tracks.tsx` (table, loudness line, tags), `Replace.tsx` (drop zone), `Add.tsx` (add tracks panel), `styles.css` (AttaqueDéfense's look).

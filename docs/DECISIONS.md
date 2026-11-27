@@ -300,7 +300,7 @@ Log of technical and design decisions. Newest entries at the bottom of each sect
 
 ### Mockups, round 1 (owner, 2026-11-27)
 
-The mockups: [Masterz Redesign](https://claude.ai/artifact/QJjPrvdYHRUNdQk3goyHDJ) (private page, v9: fake data, BeastUI
+The mockups: [Masterz Redesign](https://claude.ai/artifact/QJjPrvdYHRUNdQk3goyHDJ) (private page, v10: fake data, BeastUI
 0.1.0's real CSS, `tool` theme, light and dark). Read it with the Artifact tool (`action: "read"`) before migrating.
 Decided on it:
 
@@ -313,7 +313,9 @@ Decided on it:
 - **Crate**: one 24 px edge for the title, filters, checkboxes and names. **Add tracks** sits in the crate's toolbar
   next to Undo and Master (tracks go into the open crate). Rows are 32 px, like the tree's; controls 28; buttons in
   a row 20. Status glyphs change shape (empty circle to do, half to turn down, filled tick ready, red diamond
-  re-download). "Mastered" says only where it came from ("was −12.1"): the loudness column says where it is.
+  re-download). After the label, one number: the change in dB, done or planned ("bring up +1.2", "turn down −3.2",
+  "mastered +1.1"); where it lands is in the loudness column and on the line. Short labels ("left as is", "not
+  analysed") and a narrower loudness line (88 px for −20 … −4 LUFS) give the room to the track name.
 - **Other crates**: a tag after the name **only when the track is in other crates**: the count of *other* crates,
   then an open cardboard box (drawn here, close to Serato's crate idea, not its icon). Hover (or click, keyboard)
   lists them ("also in"); a click opens that crate.

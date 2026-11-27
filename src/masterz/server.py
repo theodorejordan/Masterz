@@ -515,7 +515,7 @@ def add_apply(body: AddIn) -> dict:
 # Listening: waveform and audio of a track (the current file, or the original from the backup)
 
 EXCERPT_S = 45
-WAVE_BUCKETS = 4000  # enough detail to zoom in (about 15 per second on a 4-minute track)
+WAVE_BUCKETS = 10000  # enough detail to zoom in (about 40 per second on a 4-minute track)
 WAVE_RATE = 8000
 _wave_cache: dict[str, dict] = {}
 

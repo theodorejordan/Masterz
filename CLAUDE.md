@@ -11,7 +11,7 @@ Read these before doing anything, so the owner never has to re-explain the proje
 Keep them up to date: when a decision is made or a step ends, update the right file in the same change.
 
 ## Working with the owner
-- Communicate in English (even if the owner writes in French).
+- Reply in the owner's language: French if they write in French, English if they write in English.
 - Discuss every design decision before implementing it. Present options with pros/cons and a recommendation; challenge bad ideas.
 - Plan before coding and get approval. Explain audio concepts simply and link sources.
 - Never commit or push without the owner's explicit go-ahead for that specific change. No AI attribution in commits.

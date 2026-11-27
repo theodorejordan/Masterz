@@ -146,7 +146,8 @@ Log of technical and design decisions. Newest entries at the bottom of each sect
   backup) / After switch at the same moment. `/api/audio` and `/api/waveform` only serve tracks of Serato crates
   (or their backup). Not loudness-matched: Before/After play at their real levels (the difference is the point).
 - Waveform zoom (owner): trackpad pinch zooms around the pointer (down to 4 s), a sideways swipe pans, "Whole track"
-  resets. The waveform has 4,000 points per track for that.
+  resets. The waveform has 4,000 points per track for that (10,000 since 2026-11-27: about 40 per second on a 4-minute
+  track, sharper when zoomed in).
 - "Select to do" replaced by "Select all" (owner): selects the tracks shown (the filter applies); Master and Undo
   only act on the selected tracks they apply to.
 
@@ -276,3 +277,65 @@ Log of technical and design decisions. Newest entries at the bottom of each sect
   program can start.
 - **Crates kept in sync** (owner, 2026-11-19): `/api/state` (asked every 3 s) carries a version made of the crate
   files' dates; when Serato (or Masterz) changes a crate, the app reloads the crate tree and the open list.
+
+## Redesign on BeastUI (owner, 2026-11-27)
+
+- The whole app moves to [BeastUI](https://theodorejordan.github.io/BeastUI/) 0.1.0 (`@beastui/css`,
+  `@beastui/preact`) with its **`tool` theme** (square corners, 28 px controls, 32 px rows, mono numbers, one amber
+  signal, lowercase chrome). Masterz-only values (colours, radius, motion) go in a small theme file of token values,
+  never in a copied component.
+- **Order: redesign first, then migrate** (owner): HTML mockups of the new layout and screens, with BeastUI's real CSS
+  and fake data, then the move straight to the new design, one screen and one commit at a time.
+- **The layout plans for coming features** (not built now):
+  - a **home page**: a library dashboard (data viz: loudness spread, file quality, progress by crate) and priorities
+    (e.g. the most played tracks that are low quality or not mastered yet, from Serato's play count);
+  - **Rekordbox as a second library** next to Serato, for Rekordbox users: its playlists, mastering its tracks,
+    its cues kept (they live in Rekordbox's database, not in the file). Writing for Rekordbox must be checked
+    before it's built.
+- **Side panel** (owner): one panel opened from the top right, with **settings, how to read and about** (the app's
+  purpose, how it works, built with BeastUI). It doesn't block the page; any other action closes it, except an
+  action that opens the panel, which swaps its content. That's a system change: BeastUI issue
+  [#6](https://github.com/theodorejordan/BeastUI/issues/6); built here until it ships.
+- **Stay in Masterz** (app pieces): the Replace/Add drop zone, the waveform and player, LoudnessLine.
+
+### Mockups, round 1 (owner, 2026-11-27)
+
+The mockups: [Masterz Redesign](https://claude.ai/artifact/QJjPrvdYHRUNdQk3goyHDJ) (private page, v9: fake data, BeastUI
+0.1.0's real CSS, `tool` theme, light and dark). Read it with the Artifact tool (`action: "read"`) before migrating.
+Decided on it:
+
+- **Top bar**: BeastUI docs' bar (`apps/docs/src/styles/docs.css`, `.docs-bar`): a control with 12 px above and
+  below plus its line (53 px in `tool`), wordmark in Outfit 300 24/32 (the letter spacing goes). Right side: the
+  Serato state and the panel button only. No "library" item in the left menu: the wordmark opens the home page.
+- **Home = library page**: 4 key figures (analysed, ready, to do, re-download), loudness spread with the target
+  range in amber (the `tool` theme's only signal), file quality, **first in line** (the most played tracks that
+  need work, from Serato's play count, with their action), progress by crate (ready / to do / re-download).
+- **Crate**: one 24 px edge for the title, filters, checkboxes and names. **Add tracks** sits in the crate's toolbar
+  next to Undo and Master (tracks go into the open crate). Rows are 32 px, like the tree's; controls 28; buttons in
+  a row 20. Status glyphs change shape (empty circle to do, half to turn down, filled tick ready, red diamond
+  re-download). "Mastered" says only where it came from ("was −12.1"): the loudness column says where it is.
+- **Other crates**: a tag after the name **only when the track is in other crates**: the count of *other* crates,
+  then an open cardboard box (drawn here, close to Serato's crate idea, not its icon). Hover (or click, keyboard)
+  lists them ("also in"); a click opens that crate.
+- **Player**: as today (pinch to zoom, swipe to pan, "whole track" once zoomed), 10,000 points, no options.
+- **Mastering**: the veil covers the whole crate (title, filters, buttons, table); the tree and panel stay usable.
+- **Replace**: "replace and master" and "cancel" are secondary buttons; the only filled button on screen is Master.
+- **Side panel**: one panel from the top right, **full height over the top bar**, its head as high as the bar.
+  Tabs: settings (mastering values, then **appearance: system / light / dark**), how to read, about (purpose, the
+  three steps, "built with BeastUI" with its link, versions: masterz 0.2.0 planned).
+- **Rekordbox hidden until it's built**: no library choice anywhere for now. When it comes: a first-launch screen
+  to pick Serato or Rekordbox, and the same choice at the top of the settings (two big cards, a confirmation
+  saying what reloads; nothing is written).
+- **Case**: `tool` renders chrome lowercase; file formats keep their capitals with `.b-keep` ("MP3 320").
+- **BeastUI issues opened** (built here until they ship, each local workaround commented):
+  [#6](https://github.com/theodorejordan/BeastUI/issues/6) non-modal drawer,
+  [#7](https://github.com/theodorejordan/BeastUI/issues/7) buttons in a detail row shrink,
+  [#8](https://github.com/theodorejordan/BeastUI/issues/8) link button,
+  [#9](https://github.com/theodorejordan/BeastUI/issues/9) small segmented control,
+  [#10](https://github.com/theodorejordan/BeastUI/issues/10) clickable tag,
+  [#11](https://github.com/theodorejordan/BeastUI/issues/11) `--b-size-bar`,
+  [#12](https://github.com/theodorejordan/BeastUI/issues/12) hover card.
+- **Still open** (decide during the migration): job steps (analyse → master → check → write) or one line; Replace's
+  drop zone and check summary side by side or one after the other; the Add banner at the top or a line at the
+  bottom; a second histogram "after mastering" on the home page; Space to play in the player.
+

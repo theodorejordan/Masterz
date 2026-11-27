@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-11-19. Update this file whenever a step starts or ends, or a discussion is settled.
+Last updated: 2026-11-27. Update this file whenever a step starts or ends, or a discussion is settled.
 
 ## Roadmap
 
@@ -13,8 +13,25 @@ Last updated: 2026-11-19. Update this file whenever a step starts or ends, or a 
 | 5 | Polish, `v0.1.0` | Done (2026-11-11): `v0.1.0` released |
 | 6 | Next features: replace a track by a better copy (MP3 done, Serato test passed) | Done (2026-11-14) |
 | 7 | Add a downloaded track to a crate (check, name, caps, format, master, into the crate) | Done (2026-11-19): Serato test passed |
+| 8 | Redesign on BeastUI `tool` (mockups, then migration screen by screen) | In progress: mockups done (2026-11-27), migration next |
 
 ## Next conversation: start here
+00. **Redesign on BeastUI: mockups done (2026-11-27), migration next.** Decisions and mockup link in
+   docs/DECISIONS.md > Redesign on BeastUI. Waveform already at 10,000 points. Migration plan, one screen and one
+   commit at a time (plan it with the owner before coding):
+   1. Install `@beastui/css` and `@beastui/preact` 0.1.0 and `@fontsource/ibm-plex-mono` in `web/`, import
+      `beastui.css`, `data-theme="tool"` on `<html>`, a small Masterz theme file (token values only).
+   2. Shell: top bar (docs' bar), crate tree (`b-tree`), side panel (local non-modal drawer, BeastUI #6) with
+      settings / how to read / about and the appearance switch.
+   3. Crate: toolbar (filters, select all, add tracks, undo, master), table (`b-table`), tags, status glyphs,
+      other-crates tag + hover list (local until BeastUI #10 and #12).
+   4. Player in the open row (10,000 points, BeastUI #7 worked around).
+   5. Mastering veil (`b-veil`) over the whole crate.
+   6. Replace and Add.
+   7. Home page: needs new API data (library-wide figures, loudness spread, quality, play counts from Serato's
+      `SERATO_PLAYCOUNT`, progress by crate).
+   8. Remove what's left of `styles.css`; before/after screenshots for BeastUI's case study; release `v0.2.0`.
+   Rekordbox stays hidden. BeastUI issues #6–#12 track what's built locally meanwhile.
 0. **Add tracks (2026-11-19)**, done, Serato test passed (docs/DECISIONS.md > Add a downloaded track): named
    "Artist - Title" from the tags, caps, MP3 320 / AIFF / WAV switch, one encode, download (and its Soulseek folder)
    to the Trash, crates reloaded when Serato changes them. **To try**: a WAV/FLAC add, and a Replace from Soulseek.
@@ -28,7 +45,7 @@ Last updated: 2026-11-19. Update this file whenever a step starts or ends, or a 
      104 ms then mastered −16.7 → −15.1; in Serato the cue and beatgrid sit right, 41 plays, date added and crates
      kept, the length (08:08.12) and bitrate (320 kbps) shown are the new file's: Serato re-read it.
    - WAV/AIFF: dropped (owner, 2026-11-14).
-   **Next, being researched (2026-11-14): reach the library from the work computer** (sync, drive or remote access).
+   Reaching the library from the work computer: **parked** (owner, 2026-11-27), redesign first.
 3. **Owner's ideas (2026-11-13), built**: the crates a track is in ("3 crates" next to the name, list on hover, a click
    opens one); crate tree sorted A–Z or recent (switch above the tree).
    **Built 2026-11-14** (docs/DECISIONS.md > Opening a crate): analysis as one shared queue (crates opened and

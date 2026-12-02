@@ -1,4 +1,5 @@
 // The app: crate tree on the left, the chosen crate's tracks on the right, the running job at the bottom.
+import { Button, Progress, SegmentedControl } from '@beastui/preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { AddFormat, Analysis, Crate, Job, State, Track } from './api.ts';
 import { api, MASTERABLE, statusOf } from './api.ts';
@@ -6,7 +7,8 @@ import type { Source } from './Add.tsx';
 import { AddPanel } from './Add.tsx';
 import type { CrateOrder } from './CrateTree.tsx';
 import { CrateTree } from './CrateTree.tsx';
-import { Guide } from './Guide.tsx';
+import type { PanelTab } from './Panel.tsx';
+import { PANEL_ID, SidePanel } from './Panel.tsx';
 import { Tracks } from './Tracks.tsx';
 
 type Filter = 'all' | 'ready' | 'todo' | 'mastered' | 'redownload';
@@ -62,9 +64,9 @@ export function App() {
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
   const [closedRun, setClosedRun] = useState(0);
   const checkAnalysis = () => api.analysis().then(setAnalysis).catch(() => {});
-  // One side panel at a time: the guide or the settings. ?guide in the URL opens the guide (handy for a link).
-  const [panel, setPanel] = useState<'guide' | 'settings' | null>(location.search.includes('guide') ? 'guide' : null);
-  const togglePanel = (p: 'guide' | 'settings') => setPanel(panel === p ? null : p);
+  // The side panel: settings, how to read, about. ?guide in the URL opens it on how to read (handy for a link).
+  const [panelOpen, setPanelOpen] = useState(location.search.includes('guide'));
+  const [panelTab, setPanelTab] = useState<PanelTab>(location.search.includes('guide') ? 'guide' : 'mastering');
 
   // Crate tree order: A–Z or most recently changed first. Remembered in this browser.
   const [order, setOrder] = useState<CrateOrder>(() => {
@@ -139,10 +141,31 @@ export function App() {
     return () => clearInterval(id);
   }, [analysis?.running, analysis?.run]);
 
-  const run = (p: Promise<Job>) => p.then(setJob).catch((e) => setError(e.message));
+  // The crate a job was started from: the veil covers that crate only, the others stay open to browse.
+  // Kept for the tab's life, so a reload during the job still knows it.
+  const [jobCrate, setJobCrate] = useState<string | null>(() => {
+    try {
+      return sessionStorage.getItem('masterz.jobCrate');
+    } catch {
+      return null;
+    }
+  });
+  const run = (p: Promise<Job>) => {
+    const from = crate;
+    return p
+      .then((j) => {
+        setJob(j);
+        setJobCrate(from);
+        try {
+          from ? sessionStorage.setItem('masterz.jobCrate', from) : sessionStorage.removeItem('masterz.jobCrate');
+        } catch {
+          /* private window: a reload veils every crate until the job ends */
+        }
+      })
+      .catch((e) => setError(e.message));
+  };
 
   const home = () => {
-    if (locked) return;
     openSeq.current++;
     setOpening(null);
     setCrate(null);
@@ -152,7 +175,6 @@ export function App() {
   };
 
   const open = async (name: string) => {
-    if (locked) return;
     const seq = ++openSeq.current;
     setOpening(name);
     let list: Track[] = [];
@@ -204,7 +226,10 @@ export function App() {
   const toMaster = chosen.filter(canMaster);
   const toUndo = chosen.filter(canUndo);
   const busy = !!job?.running;
-  const locked = busy; // mastering, restoring or replacing: stay on this crate until it's done
+  // The open crate is the one the job works on (or we don't know which): it's veiled until the job ends.
+  // Every other crate can be browsed meanwhile; its buttons wait for the job.
+  const veiled = busy && (!jobCrate || jobCrate === crate);
+  const jobPct = job?.running && jobCrate ? { crate: jobCrate, pct: percent(job) } : null;
   const seratoOpen = !!state?.serato_running;
 
   // A crate's list shows once all its tracks are measured; until then, the veil shows its share of the analysis.
@@ -232,65 +257,86 @@ export function App() {
 
   return (
     <div class="app">
-      <header class="topbar">
-        <button class="wordmark" onClick={home} disabled={locked} title="Back to the start">
+      <header class="mz-top">
+        <button type="button" class="mz-word" onClick={home} title="Back to the start">
           masterz
         </button>
-        <span class={seratoOpen ? 'serato serato-open' : 'serato'}>
-          <span class="dot" aria-hidden="true" />
-          {seratoOpen ? 'serato is open: close it to master' : 'serato closed'}
+        <span class="mz-dot" data-on={seratoOpen || undefined}>
+          {seratoOpen ? 'Serato is open: close it to master' : 'Serato closed'}
         </span>
-        <button class="btn btn-small" aria-pressed={panel === 'guide'} onClick={() => togglePanel('guide')}>
-          how to read
-        </button>
-        {state && (
-          <button class="btn btn-small" aria-pressed={panel === 'settings'} onClick={() => togglePanel('settings')}>
-            target
-          </button>
-        )}
+        <Button
+          variant="quiet"
+          iconOnly
+          aria-label="Settings, how to read, about"
+          aria-controls={PANEL_ID}
+          aria-expanded={panelOpen}
+          onClick={() => setPanelOpen(!panelOpen)}
+        >
+          <svg class="b-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
+            <circle cx="16" cy="7" r="2" />
+            <circle cx="10" cy="17" r="2" />
+          </svg>
+        </Button>
       </header>
 
-      <div class="body">
-        <nav class="sidebar" aria-label="Crates" aria-disabled={locked} title={locked ? 'Wait for the job to finish' : undefined}>
-          <div class="tree-head">
-            <div class="seg seg-small" role="group" aria-label="Sort crates">
-              <button aria-pressed={order === 'name'} onClick={() => changeOrder('name')}>
-                A–Z
-              </button>
-              <button aria-pressed={order === 'recent'} onClick={() => changeOrder('recent')} title="Most recently changed in Serato first">
-                recent
-              </button>
-            </div>
-            {analysis && analysis.unqueued > 0 ? (
+      <nav class="mz-side" aria-label="Crates">
+        <div class="mz-section">
+          <span>Crates</span>
+          <span class="grow" />
+          {/* Small segmented control: BeastUI issue #9, built here until it ships */}
+          <SegmentedControl
+            class="mz-seg-small"
+            label="Sort crates"
+            value={order}
+            onChange={changeOrder}
+            options={[
+              { value: 'name', label: 'A–Z' },
+              { value: 'recent', label: 'Recent' },
+            ]}
+          />
+        </div>
+        <div class="mz-tree">
+          <CrateTree crates={crates} selected={opening ?? crate} progress={inProgress} job={jobPct} order={order} onSelect={open} />
+        </div>
+        {analysis && (analysis.running || analysis.unqueued > 0) && (
+          <div class="mz-side-foot">
+            {analysis.running && (
+              <>
+                <div class="row">
+                  <span>Analysing</span>
+                  <span>
+                    {analysis.done.toLocaleString('en')} / {analysis.total.toLocaleString('en')}
+                  </span>
+                </div>
+                <Progress size="thin" value={allPct} aria-label="Tracks analysed" />
+              </>
+            )}
+            {analysis.unqueued > 0 && (
+              // A link-looking button: BeastUI issue #8, built here until it ships
               <button
-                class="btn-link"
-                title={`${analysis.unqueued} track${analysis.unqueued > 1 ? 's' : ''} never measured: measure them all now, so every crate opens without waiting`}
+                type="button"
+                class="mz-link"
+                title="Measure every track never measured, so every crate opens without waiting"
                 onClick={() => api.analyseLibrary().then(setAnalysis).catch((e) => setError(e.message))}
               >
-                analyse all
+                Analyse all · {analysis.unqueued.toLocaleString('en')} left
               </button>
-            ) : analysis?.running ? (
-              <span class="library" title={`${analysis.done}/${analysis.total} tracks measured`}>
-                <span class="library-running">analysing {allPct}%</span>
-                <span class="mini-progress" aria-hidden="true">
-                  <span style={{ width: `${allPct}%` }} />
-                </span>
-              </span>
-            ) : null}
+            )}
           </div>
-          <CrateTree crates={crates} selected={opening ?? crate} progress={inProgress} order={order} onSelect={open} />
-        </nav>
+        )}
+      </nav>
 
         <main
           class={dropOver ? 'main main-drop' : 'main'}
           onDragOver={(e) => {
-            if (!crate || locked || !e.dataTransfer?.types.includes('Files')) return;
+            if (!crate || busy || !e.dataTransfer?.types.includes('Files')) return;
             e.preventDefault();
             setDropOver(true);
           }}
           onDragLeave={(e) => e.currentTarget === e.target && setDropOver(false)}
           onDrop={(e) => {
-            if (!crate || locked) return;
+            if (!crate || busy) return;
             e.preventDefault();
             setDropOver(false);
             const files = [...(e.dataTransfer?.files ?? [])];
@@ -298,7 +344,7 @@ export function App() {
           }}
         >
           <div class="main-inner">
-          {locked && job ? (
+          {veiled && job ? (
             <JobVeil
               title={JOB_VERBS[job.kind]}
               pct={percent(job)}
@@ -407,19 +453,18 @@ export function App() {
           )}
           </div>
         </main>
-      </div>
 
-      {panel === 'guide' && state && <Guide settings={state.settings} onClose={() => setPanel(null)} />}
-      {panel === 'settings' && state && (
-        <SettingsPanel
-          state={state}
-          onClose={() => setPanel(null)}
-          onSaved={(s) => {
-            setState(s);
-            refreshTracks();
-          }}
-        />
-      )}
+      <SidePanel
+        open={panelOpen}
+        tab={panelTab}
+        onTab={setPanelTab}
+        onClose={() => setPanelOpen(false)}
+        state={state}
+        onSaved={(s) => {
+          setState(s);
+          refreshTracks();
+        }}
+      />
       {/* Analysis shows in the veil and the crate tree, never here; once done, here only if some tracks failed */}
       {job && !job.running ? (
         <JobBar job={job} onClose={() => setJob(null)} />
@@ -514,61 +559,5 @@ function JobBar(props: { job: Job; onClose: () => void }) {
         </ul>
       )}
     </footer>
-  );
-}
-
-function SettingsPanel(props: { state: State; onSaved: (s: State) => void; onClose: () => void }) {
-  const s = props.state.settings;
-  const [target, setTarget] = useState(s.target_lufs);
-  const [turnDown, setTurnDown] = useState(s.turn_down);
-  const [budget, setBudget] = useState(s.limit_budget_db);
-  const [floor, setFloor] = useState(s.punch_floor_db);
-  const [error, setError] = useState<string | null>(null);
-  const save = async () => {
-    try {
-      const settings = await api.saveSettings({ target_lufs: target, turn_down: turnDown, limit_budget_db: budget, punch_floor_db: floor });
-      props.onSaved({ ...props.state, settings });
-      setError(null);
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  };
-  return (
-    <aside class="guide settings" aria-label="Target and settings">
-      <div class="guide-head">
-        <h2>target</h2>
-        <button class="btn-link" onClick={props.onClose}>
-          Close
-        </button>
-      </div>
-      <label>
-        Target loudness
-        <span class="field">
-          <input class="text-input" type="number" step="0.5" value={target} onInput={(e) => setTarget(+e.currentTarget.value)} /> LUFS
-        </span>
-      </label>
-      <label>
-        Most limiting when bringing a track up
-        <span class="field">
-          <input class="text-input" type="number" step="0.5" min="0" max="8" value={budget} onInput={(e) => setBudget(+e.currentTarget.value)} /> dB
-        </span>
-      </label>
-      <label>
-        Punch to keep when bringing up
-        <span class="field">
-          <input class="text-input" type="number" step="0.5" min="6" max="16" value={floor} onInput={(e) => setFloor(+e.currentTarget.value)} /> dB
-          <span class="muted">(up to {(s.ceiling_dbtp - floor).toFixed(1)} LUFS)</span>
-        </span>
-      </label>
-      <label class="check">
-        <input type="checkbox" checked={turnDown} onChange={(e) => setTurnDown(e.currentTarget.checked)} />
-        Turn louder tracks down to the target (lossless for MP3)
-      </label>
-      <button class="btn" onClick={save}>
-        Save
-      </button>
-      {error && <p class="error">{error}</p>}
-      <p class="caption">Backups: {props.state.backup_dir}</p>
-    </aside>
   );
 }

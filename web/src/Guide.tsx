@@ -1,29 +1,15 @@
-// "How to read": the terms, the loudness line, the statuses and tags, in plain words.
+// "How to read", a tab of the side panel: the terms, the loudness line, the statuses and tags, in plain words.
 import { Fragment } from 'preact';
 import type { Settings } from './api.ts';
 import { FLAG_LABELS, LoudnessLine } from './Tracks.tsx';
 
-export function Guide(props: { settings: Settings; onClose: () => void }) {
+export function Guide(props: { settings: Settings }) {
   const { target_lufs: target, tolerance_lu: tol, limit_budget_db: budget, punch_floor_db: floor, ceiling_dbtp: ceiling } = props.settings;
   const line = (from: number, to: number | null, done: boolean) => (
     <LoudnessLine from={from} to={to} done={done} target={target} tolerance={tol} />
   );
   return (
-    <aside class="guide" aria-label="How to read Masterz">
-      <div class="guide-head">
-        <h2>how to read</h2>
-        <button class="btn-link" onClick={props.onClose}>
-          Close
-        </button>
-      </div>
-
-      <h3>What Masterz does</h3>
-      <p>
-        It makes your tracks play at the same loudness, so you don't ride the gain between them, without flattening
-        them. Quiet tracks are brought up gently, loud ones are turned down. The file keeps its name and place, so
-        Serato keeps its cues, beatgrid, play count and crates. The original is kept in the backup folder (Undo).
-      </p>
-
+    <div class="mz-guide">
       <h3>The words</h3>
       <dl>
         <dt>Loudness (LUFS)</dt>
@@ -120,6 +106,6 @@ export function Guide(props: { settings: Settings; onClose: () => void }) {
           mastering of the new copy, then puts the old file back.
         </dd>
       </dl>
-    </aside>
+    </div>
   );
 }

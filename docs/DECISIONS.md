@@ -350,6 +350,22 @@ Decided on it:
   comparable). **No Masterz theme file**: plain `tool` and its colours; the file comes with the first Masterz-only
   value. **Light mode locked** (`data-mode="light"` on `<html>`) while `styles.css` is light only: without it, a Mac in
   dark mode turns the browser's own controls dark on a light page.
+- **Migration step 2, the shell (owner, 2026-12-02)**:
+  - The **thin analysis line under a crate stays**. BeastUI's `<Tree>` has no room for it, so the tree uses the
+    `b-tree` CSS classes in our own `CrateTree.tsx` (a row slot in `<Tree>` could become a BeastUI issue).
+  - Settings **keep a Save button** (saving on every keystroke would rewrite the settings and reload the list).
+  - Appearance (system / light / dark) is remembered in the browser (`masterz.appearance`) and applied in
+    `index.html` before the first paint. `styles.css`'s colours point at BeastUI's tokens until it's removed.
+  - Serato open: the dot takes the signal colour (amber), no longer red. "What Masterz does" moved from how to read
+    to about.
+  - The about tab reads the versions at build time (`pyproject.toml`, `@beastui/css`).
+  - **Crates stay usable during a job** (owner): only the crate the job started from is veiled; the others can be
+    browsed (their buttons wait for the job, and the server pauses analysis meanwhile). The job's crate shows its
+    progress as the thin line in the tree. The job's crate is kept in `sessionStorage` for a reload.
+  - Panel tabs: **mastering, appearance, how to read, about**. Appearance is its own tab, for later options (text
+    size…). The panel is 460 px, each value has a full explanation, Save sits on the right. More room between a
+    field and its hint than BeastUI's 4 px: local for now, maybe a BeastUI issue.
+  - A–Z ⇄ recent scrolls the tree to the open crate.
 - **Still open** (decide during the migration): job steps (analyse → master → check → write) or one line; Replace's
   drop zone and check summary side by side or one after the other; the Add banner at the top or a line at the
   bottom; a second histogram "after mastering" on the home page; Space to play in the player.

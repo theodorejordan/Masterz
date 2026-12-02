@@ -1,5 +1,6 @@
 // Serato's crates as a tree: a parent crate opens to its subcrates; choosing any crate shows all the tracks under it.
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { Progress } from '@beastui/preact';
 import type { Crate } from './api.ts';
 
 type Node = { name: string; label: string; own: number; total: number; latest: number; children: Node[] };
@@ -49,8 +50,16 @@ export function CrateTree(props: {
   order: CrateOrder;
   onSelect: (name: string) => void;
   progress: Record<string, [number, number]> | null; // crates being analysed (subcrates included): [done, total]
+  job: { crate: string; pct: number } | null; // the crate being mastered, restored, replaced into or added to
 }) {
   const [open, setOpen] = useState(loadOpen);
+  // A–Z ⇄ recent moves every crate: bring the open one back into view, in the middle of the sidebar
+  const list = useRef<HTMLUListElement>(null);
+  const firstOrder = useRef(true);
+  useEffect(() => {
+    if (firstOrder.current) return void (firstOrder.current = false);
+    list.current?.querySelector('.b-tree-name[aria-current="true"]')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, [props.order]);
   const toggle = (name: string) => {
     const next = new Set(open);
     next.has(name) ? next.delete(name) : next.add(name);
@@ -62,46 +71,46 @@ export function CrateTree(props: {
     }
   };
 
-  // A thin line under every crate with tracks being analysed, filling up as they're done
+  // A thin line under every crate with work going on, filling up as it's done: the job's crate, or tracks being analysed
   const analysed = (n: Node) => {
+    if (props.job?.crate === n.name) return props.job.pct;
     const e = props.progress?.[n.name];
     return e && e[0] < e[1] ? Math.round((e[0] / e[1]) * 100) : null;
   };
 
-  const render = (n: Node, depth: number) => (
-    <li key={n.name}>
-      {/* The whole row opens the crate; the arrow only folds it */}
-      <div
-        class="crate"
-        aria-current={props.selected === n.name}
-        style={{ paddingLeft: `${16 + depth * 14}px` }}
-        onClick={() => props.onSelect(n.name)}
-      >
-        {n.children.length > 0 ? (
-          <button class="crate-toggle" aria-expanded={open.has(n.name)} aria-label={`Open ${n.label}`} onClick={(e) => {
-              e.stopPropagation();
-              toggle(n.name);
-            }}>
-            <svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true">
-              <path d="M3 1.5 L7 5 L3 8.5" fill="none" stroke="currentColor" stroke-width="1.3" />
-            </svg>
+  // BeastUI's tree classes (b-tree), not its <Tree>: each row needs its analysis line under the name.
+  const render = (n: Node, depth: number) => {
+    const pct = analysed(n);
+    return (
+      <li key={n.name}>
+        <div class="b-tree-row" style={{ '--b-tree-level': depth }}>
+          {n.children.length > 0 && (
+            <button type="button" class="b-tree-toggle" aria-expanded={open.has(n.name)} aria-label={`Open ${n.label}`} onClick={() => toggle(n.name)}>
+              <svg class="b-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M9 6l6 6-6 6" />
+              </svg>
+            </button>
+          )}
+          <button
+            type="button"
+            class="b-tree-name"
+            aria-current={props.selected === n.name ? 'true' : undefined}
+            title={`Changed ${ago(n.latest)}`}
+            onClick={() => props.onSelect(n.name)}
+          >
+            {n.label}
           </button>
-        ) : (
-          <span class="crate-toggle" />
-        )}
-        <button class="crate-name" title={`Changed ${ago(n.latest)}`}>
-          {n.label}
-        </button>
-        <span class="crate-count">{n.total}</span>
-      </div>
-      {analysed(n) !== null && (
-        <div class="mini-progress crate-progress" style={{ marginLeft: `${16 + depth * 14}px` }} aria-hidden="true">
-          <span style={{ width: `${analysed(n)}%` }} />
+          <span class="b-tree-count">{n.total}</span>
+          {pct !== null && <Progress class="mz-tree-progress" size="thin" value={pct} aria-label={props.job?.crate === n.name ? `Working on ${n.label}` : `Analysing ${n.label}`} />}
         </div>
-      )}
-      {n.children.length > 0 && open.has(n.name) && <ul>{n.children.map((c) => render(c, depth + 1))}</ul>}
-    </li>
-  );
+        {n.children.length > 0 && open.has(n.name) && <ul>{n.children.map((c) => render(c, depth + 1))}</ul>}
+      </li>
+    );
+  };
 
-  return <ul class="tree">{sortTree(buildTree(props.crates), props.order).map((n) => render(n, 0))}</ul>;
+  return (
+    <ul class="b-tree" aria-label="Crates" ref={list}>
+      {sortTree(buildTree(props.crates), props.order).map((n) => render(n, 0))}
+    </ul>
+  );
 }

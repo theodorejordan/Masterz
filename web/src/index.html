@@ -1,10 +1,16 @@
 <!doctype html>
-<!-- data-mode="light": styles.css is light only; removed when the appearance switch lands (migration step 2). -->
-<html lang="en" data-theme="tool" data-mode="light">
+<html lang="en" data-theme="tool">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Masterz</title>
+    <!-- Appearance chosen in the settings (Panel.tsx), applied before the first paint: no flash of the other mode -->
+    <script>
+      try {
+        const m = localStorage.getItem('masterz.appearance');
+        if (m === 'light' || m === 'dark') document.documentElement.dataset.mode = m;
+      } catch {}
+    </script>
   </head>
   <body>
     <div id="app"></div>

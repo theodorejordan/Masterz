@@ -7,5 +7,7 @@ import '@fontsource/inter-tight/latin-300.css';
 import '@fontsource/ibm-plex-mono/latin-400.css';
 // The old look, removed screen by screen during the migration. Unlayered, so it beats BeastUI's layers.
 import './styles.css';
+// The new layout and Masterz's own pieces on BeastUI. After styles.css: where both style an element, this wins.
+import './app.css';
 
 render(<App />, document.getElementById('app')!);

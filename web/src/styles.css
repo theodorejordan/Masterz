@@ -1,4 +1,5 @@
-/* Masterz: AttaqueDéfense's palette and fonts, outlined and sober. Light theme only, like AttaqueDéfense. */
+/* Masterz's old look, removed screen by screen as the app moves to BeastUI (docs/STATUS.md, item 00).
+   Its colours are BeastUI's tokens, so the screens not migrated yet follow light and dark too. */
 @import '@fontsource/inter-tight/latin-400.css';
 @import '@fontsource/inter-tight/latin-500.css';
 @import '@fontsource/inter-tight/latin-600.css';
@@ -6,13 +7,13 @@
 
 :root {
   --row: 36px; /* every row: crates and tracks */
-  --ground: #dcd7cc;
-  --felt: #eeeae2;
-  --ink: #1b1b1f;
-  --muted: #56555c;
-  --line: rgb(27 27 31 / 0.3);
-  --hair: rgb(27 27 31 / 0.12);
-  --danger: #a3302a;
+  --ground: var(--b-color-surface);
+  --felt: var(--b-color-surface-raised);
+  --ink: var(--b-color-text);
+  --muted: var(--b-color-text-muted);
+  --line: color-mix(in srgb, var(--b-color-text) 30%, transparent);
+  --hair: color-mix(in srgb, var(--b-color-text) 12%, transparent);
+  --danger: var(--b-color-danger);
   --font-ui: 'Inter Tight', system-ui, sans-serif;
   --font-mark: 'Outfit', system-ui, sans-serif;
 }
@@ -28,113 +29,9 @@ body {
   font: 14px var(--font-ui);
 }
 
-.app {
-  display: flex;
-  flex-direction: column;
-  height: 100dvh;
-}
-
-/* Top bar */
-.topbar {
-  display: flex;
-  align-items: center;
-  gap: 20px;
-  padding: 12px 20px;
-  border-bottom: 1px solid var(--line);
-}
-
-.wordmark {
-  margin-right: auto;
-  padding: 0;
-  border: none;
-  background: none;
-  color: var(--ink);
-  font: 300 22px var(--font-mark);
-  letter-spacing: 0.14em;
-  cursor: pointer;
-}
-
-.wordmark:disabled {
-  cursor: not-allowed;
-}
-
-.serato {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.serato .dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  border: 1.5px solid var(--muted);
-}
-
-.serato-open {
-  color: var(--danger);
-}
-
-.serato-open .dot {
-  border-color: var(--danger);
-  background: var(--danger);
-}
-
-/* Settings: in the side panel, like the guide */
-.settings label {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-top: 18px;
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.settings label.check {
-  flex-direction: row;
-  align-items: center;
-  gap: 8px;
-}
-
-.settings .field {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--ink);
-}
-
-.settings .text-input {
-  width: 90px;
-}
-
-.settings .btn {
-  margin-top: 20px;
-}
-
-.settings .caption {
-  margin-top: 16px;
-}
-
-/* Layout */
-.body {
-  display: flex;
-  flex: 1;
-  min-height: 0;
-}
-
-.sidebar {
-  width: 240px;
-  flex-shrink: 0;
-  overflow-y: auto;
-  padding: 12px 0;
-  border-right: 1px solid var(--line);
-}
-
+/* The crate's side (the grid is app.css's) */
 .main {
   --gutter: 24px;
-  flex: 1;
   min-width: 0;
   overflow-y: auto;
   padding: 0 var(--gutter);
@@ -143,72 +40,6 @@ body {
 /* The top and bottom room is main-inner's, not main's: the veil covers it and its card centres right */
 .main-inner {
   padding: 20px 0 80px;
-}
-
-/* Crate tree */
-.tree,
-.tree ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-/* Like the track rows: full width, felt on hover and on the open crate */
-.crate {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  height: var(--row);
-  cursor: pointer;
-  padding-right: 16px;
-}
-
-.crate:hover,
-.crate[aria-current='true'] {
-  background: var(--felt);
-}
-
-.crate-toggle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  flex-shrink: 0;
-  padding: 0;
-  border: none;
-  background: none;
-  color: var(--muted);
-  cursor: pointer;
-}
-
-.crate-toggle svg {
-  transition: transform 0.15s;
-}
-
-.crate-toggle[aria-expanded='true'] svg {
-  transform: rotate(90deg);
-}
-
-.crate-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  padding: 0;
-  border: none;
-  background: none;
-  color: var(--ink);
-  font: 14px var(--font-ui);
-  text-align: left;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.crate-count {
-  color: var(--muted);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
 }
 
 /* Crate header and toolbar */
@@ -313,9 +144,7 @@ body {
 
 .btn:focus-visible,
 .btn-link:focus-visible,
-.seg button:focus-visible,
-.crate-name:focus-visible,
-.crate-toggle:focus-visible {
+.seg button:focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
@@ -567,17 +396,6 @@ body {
 }
 
 @media (max-width: 760px) {
-  .body {
-    flex-direction: column;
-  }
-
-  .sidebar {
-    width: auto;
-    max-height: 35vh;
-    border-right: none;
-    border-bottom: 1px solid var(--line);
-  }
-
   .main {
     --gutter: 16px;
     padding: 0 16px;
@@ -610,74 +428,6 @@ th[aria-sort='descending'] .th-sort {
 .sort-mark {
   display: inline-block;
   width: 10px;
-}
-
-/* How to read: a panel on the right */
-.guide {
-  position: fixed;
-  top: 57px;
-  right: 0;
-  bottom: 0;
-  z-index: 2;
-  width: min(440px, 100vw);
-  overflow-y: auto;
-  padding: 20px 24px 90px; /* room for the job bar */
-  border-left: 1px solid var(--line);
-  background: var(--felt);
-  line-height: 1.5;
-}
-
-.guide-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.guide h2 {
-  margin: 0;
-  font: 300 24px var(--font-mark);
-  letter-spacing: 0.04em;
-}
-
-.guide h3 {
-  margin: 24px 0 8px;
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.guide p,
-.guide dd {
-  margin: 0 0 10px;
-  color: var(--muted);
-}
-
-.guide dt {
-  margin-top: 8px;
-  font-weight: 500;
-}
-
-.guide dd {
-  margin-left: 0;
-}
-
-.legend {
-  margin: 8px 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.legend li {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 6px 0;
-  color: var(--muted);
-}
-
-.legend .meter {
-  flex-shrink: 0;
 }
 
 /* Listening */
@@ -776,7 +526,7 @@ th[aria-sort='descending'] .th-sort {
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  background: rgb(220 215 204 / 0.6);
+  background: color-mix(in srgb, var(--ground) 60%, transparent);
   backdrop-filter: blur(3px);
 }
 
@@ -875,16 +625,6 @@ th[aria-sort='descending'] .th-sort {
   display: block;
 }
 
-/* While mastering or restoring, the crate tree can't be used */
-.sidebar[aria-disabled='true'] {
-  cursor: not-allowed;
-}
-
-.sidebar[aria-disabled='true'] .tree {
-  opacity: 0.45;
-  pointer-events: none;
-}
-
 /* Replace by a better copy: a button at the end of the row (always shown on re-download tracks, on hover
    elsewhere), a drop zone under the row */
 /* Status, then the Replace button at the end of the row */
@@ -959,20 +699,6 @@ th[aria-sort='descending'] .th-sort {
   margin-top: 12px;
 }
 
-/* Crate tree order: A–Z or recent */
-.tree-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 8px 10px;
-}
-
-.seg-small button {
-  height: 24px;
-  padding: 0 10px;
-  font-size: 12px;
-}
-
 /* The crates a track is in: "3 crates", the list on hover; a click opens one */
 .col-crates {
   width: 72px;
@@ -1042,10 +768,6 @@ th[aria-sort='descending'] .th-sort {
 
 /* Narrow windows (a laptop with the sidebar open): everything still fits, the name shrinks first */
 @media (max-width: 1200px) {
-  .sidebar {
-    width: 200px;
-  }
-
   .main {
     --gutter: 16px;
     padding: 0 16px;
@@ -1087,46 +809,6 @@ th[aria-sort='descending'] .th-sort {
   .seg button {
     padding: 0 8px;
   }
-}
-
-/* Analysis progress outside the veil: a thin line under the crate being analysed, and under "analyse library" */
-.mini-progress {
-  display: block;
-  height: 2px;
-  overflow: hidden;
-  background: var(--hair);
-}
-
-.mini-progress span {
-  display: block;
-  height: 100%;
-  background: var(--ink);
-  transition: width 0.4s;
-}
-
-.crate-progress {
-  margin: -6px 16px 6px; /* close under its crate's name, room before the next crate */
-}
-
-.library {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  height: 32px;
-  cursor: default;
-}
-
-.library-running {
-  padding: 0 6px;
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.library .mini-progress {
-  position: absolute;
-  right: 6px;
-  bottom: 2px;
-  left: 6px;
 }
 
 /* Add tracks: the checks of the picked files, the ones waiting for a decision */

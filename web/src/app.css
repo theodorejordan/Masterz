@@ -1,0 +1,374 @@
+/*
+ * Masterz on BeastUI (tool theme): the layout and the pieces BeastUI doesn't have yet.
+ * Every value is a BeastUI token. A local piece that belongs in BeastUI names its issue.
+ * Mockup: docs/DECISIONS.md > Redesign on BeastUI.
+ */
+
+/* ---------- layout: top bar, crates on the left, the crate on the right ---------- */
+.app {
+  /* BeastUI docs' top bar (apps/docs/src/styles/docs.css, .docs-bar): a control with 12px above and below, and its
+     line. To become --b-size-bar: BeastUI issue #11. */
+  --mz-bar-h: calc(2 * var(--b-space-3) + var(--b-size-control) + var(--b-line-hair));
+  --mz-side-w: 248px;
+  position: relative; /* the side panel's box */
+  display: grid;
+  grid-template: 'bar bar' var(--mz-bar-h) 'side main' minmax(0, 1fr) / var(--mz-side-w) minmax(0, 1fr);
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--b-color-surface);
+  color: var(--b-color-text);
+}
+
+.main {
+  grid-area: main;
+}
+
+.grow {
+  flex: 1;
+}
+
+/* ---------- top bar ---------- */
+.mz-top {
+  grid-area: bar;
+  display: flex;
+  align-items: center;
+  gap: var(--b-gap-group);
+  padding: var(--b-space-3) var(--b-space-6);
+  border-bottom: var(--b-line-hair) solid var(--b-color-border-subtle);
+}
+
+/* As BeastUI docs' .docs-mark: Outfit 300, 24/32 */
+.mz-word {
+  margin-inline-end: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: var(--b-font-weight-display) 24px / 32px var(--b-font-family-display);
+  cursor: pointer;
+
+  &:disabled {
+    cursor: not-allowed;
+  }
+}
+
+/* Serato's state: an outlined dot when closed, the signal colour when open (mastering waits for it to close) */
+.mz-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--b-space-1-5);
+  color: var(--b-color-text-muted);
+  font-size: var(--b-font-size-1);
+  text-transform: var(--b-case);
+
+  &::before {
+    content: '';
+    width: 7px;
+    height: 7px;
+    border: var(--b-line-hair) solid currentColor;
+    border-radius: 50%;
+  }
+
+  &[data-on] {
+    color: var(--b-color-text);
+  }
+
+  &[data-on]::before {
+    border-color: var(--b-color-signal);
+    background: var(--b-color-signal);
+  }
+}
+
+/* ---------- crates ---------- */
+.mz-side {
+  grid-area: side;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: var(--b-line-hair) solid var(--b-color-border-subtle);
+
+  /* While a job runs, the crates can't be used (the nav is inert) */
+  &[inert] .mz-tree {
+    opacity: var(--b-opacity-disabled);
+  }
+}
+
+.mz-section {
+  display: flex;
+  align-items: center;
+  gap: var(--b-space-2);
+  padding: var(--b-space-3) var(--b-space-3) var(--b-space-1-5);
+  color: var(--b-color-text-muted);
+  font-size: var(--b-font-size-1);
+  text-transform: var(--b-case);
+}
+
+/* A small segmented control: BeastUI issue #9, built here until it ships */
+.mz-seg-small {
+  --b-size-control: 22px;
+
+  & > label {
+    font-size: var(--b-font-size-0);
+  }
+}
+
+.mz-tree {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding-bottom: var(--b-space-2);
+}
+
+/* A crate being analysed: a thin line under its name, filling up */
+.mz-tree-progress {
+  position: absolute;
+  inset-inline: calc(var(--b-line-bold) + var(--b-tree-level) * var(--b-tree-toggle) / 2 + var(--b-tree-toggle)) var(--b-inset-control);
+  bottom: var(--b-space-1);
+}
+
+.mz-side-foot {
+  display: grid;
+  gap: var(--b-space-1-5);
+  padding: 10px var(--b-space-3) var(--b-space-3);
+  border-top: var(--b-line-hair) solid var(--b-color-border-subtle);
+  color: var(--b-color-text-muted);
+  font-size: var(--b-font-size-1);
+  text-transform: var(--b-case);
+
+  & .row {
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--b-font-family-num);
+  }
+}
+
+/* A button that reads as a link: BeastUI issue #8, built here until it ships */
+.mz-link {
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--b-color-text-muted);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-transform: var(--b-case);
+  cursor: pointer;
+
+  &:hover {
+    color: var(--b-color-text);
+  }
+}
+
+/* ---------- side panel: a non-modal drawer (BeastUI issue #6), full height over the top bar ---------- */
+.mz-panel {
+  position: absolute;
+  inset: 0 0 0 auto;
+  z-index: 10; /* over the veil and the job bar */
+  display: flex;
+  flex-direction: column;
+  width: min(460px, 100%);
+  border-left: var(--b-line-hair) solid var(--b-color-border-strong);
+  background: var(--b-color-surface-raised);
+  translate: 100% 0;
+  visibility: hidden;
+  transition:
+    translate var(--b-duration-3) var(--b-easing-move),
+    visibility 0s linear var(--b-duration-3);
+
+  &[data-open] {
+    translate: 0 0;
+    visibility: visible;
+    transition:
+      translate var(--b-duration-3) var(--b-easing-enter),
+      visibility 0s;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mz-panel,
+  .mz-panel[data-open] {
+    transition: none;
+  }
+}
+
+/* As high as the top bar, so their lines meet. Insets as .b-modal-head. */
+.mz-panel-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--b-gap-inline);
+  height: var(--mz-bar-h);
+  padding-inline: var(--b-inset-dialog) calc(var(--b-inset-dialog) - (var(--b-size-control) - var(--b-size-glyph)) / 2);
+  border-bottom: var(--b-line-hair) solid var(--b-color-border-subtle);
+}
+
+.mz-panel-body {
+  display: grid;
+  align-content: start;
+  gap: 18px;
+  overflow: auto;
+  padding: var(--b-inset-panel) var(--b-inset-dialog) var(--b-space-12);
+  font-size: var(--b-font-size-2);
+  line-height: 1.55;
+
+  & h4 {
+    margin: 0 0 var(--b-space-1);
+    font: var(--b-font-weight-display) 18px / 1.2 var(--b-font-family-display);
+  }
+
+  & h5 {
+    margin: 0 0 var(--b-space-1-5);
+    color: var(--b-color-text-muted);
+    font-size: var(--b-font-size-1);
+    font-weight: var(--b-font-weight-medium);
+    text-transform: var(--b-case);
+  }
+
+  & p {
+    margin: 0;
+  }
+
+  & ol {
+    display: grid;
+    gap: var(--b-space-1-5);
+    margin: 0;
+    padding-left: 18px;
+  }
+
+  & a {
+    color: inherit;
+    text-underline-offset: 3px;
+  }
+}
+
+.mz-fields {
+  display: grid;
+  gap: var(--b-space-6);
+
+  & h5 {
+    margin: 0;
+  }
+
+  & .b-seg {
+    justify-self: start;
+  }
+}
+
+.mz-save {
+  display: flex;
+  align-items: center;
+  gap: var(--b-space-3);
+
+  justify-content: flex-end;
+
+  & .b-field__error {
+    margin: 0 auto 0 0;
+  }
+}
+
+/* More room between a control and its explanation than BeastUI's 4px (--b-gap-hint): these hints are long.
+   A system change if other apps want it too (BeastUI issue to open). */
+.mz-panel .b-field__hint {
+  margin-top: var(--b-space-2);
+  max-width: 60ch;
+}
+
+.mz-panel .b-field {
+  align-self: stretch;
+}
+
+.mz-lead {
+  color: var(--b-color-text-muted);
+}
+
+.mz-built {
+  display: grid;
+  gap: var(--b-space-1-5);
+  padding: var(--b-space-3);
+  border: var(--b-line-hair) solid var(--b-color-border-subtle);
+  border-radius: var(--b-radius-2);
+
+  & h5 {
+    margin: 0;
+  }
+}
+
+.mz-version {
+  color: var(--b-color-text-muted);
+  font-family: var(--b-font-family-mono);
+  font-size: var(--b-font-size-1);
+}
+
+/* How to read */
+.mz-guide {
+  & h3 {
+    margin: var(--b-space-6) 0 var(--b-space-2);
+    color: var(--b-color-text-muted);
+    font-size: var(--b-font-size-1);
+    font-weight: var(--b-font-weight-medium);
+    text-transform: var(--b-case);
+
+    &:first-child {
+      margin-top: 0;
+    }
+  }
+
+  & dl {
+    margin: 0;
+  }
+
+  & dt {
+    margin-top: var(--b-space-2);
+    font-weight: var(--b-font-weight-medium);
+  }
+
+  & dd {
+    margin: 0 0 var(--b-space-2);
+    color: var(--b-color-text-muted);
+  }
+
+  & .caption {
+    margin: 0 0 var(--b-space-2);
+  }
+}
+
+.legend {
+  margin: var(--b-space-2) 0 0;
+  padding: 0;
+  list-style: none;
+
+  & li {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: var(--b-space-1-5) 0;
+    color: var(--b-color-text-muted);
+  }
+
+  & .meter {
+    flex-shrink: 0;
+  }
+}
+
+/* ---------- narrow windows ---------- */
+@media (max-width: 1200px) {
+  .app {
+    --mz-side-w: 200px;
+  }
+}
+
+@media (max-width: 760px) {
+  .app {
+    grid-template: 'bar' var(--mz-bar-h) 'side' minmax(0, 35vh) 'main' minmax(0, 1fr) / minmax(0, 1fr);
+  }
+
+  .mz-side {
+    border-right: 0;
+    border-bottom: var(--b-line-hair) solid var(--b-color-border-subtle);
+  }
+
+  .mz-top {
+    padding-inline: var(--b-space-4);
+  }
+}

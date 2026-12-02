@@ -13,7 +13,7 @@ Last updated: 2026-12-02. Update this file whenever a step starts or ends, or a 
 | 5 | Polish, `v0.1.0` | Done (2026-11-11): `v0.1.0` released |
 | 6 | Next features: replace a track by a better copy (MP3 done, Serato test passed) | Done (2026-11-14) |
 | 7 | Add a downloaded track to a crate (check, name, caps, format, master, into the crate) | Done (2026-11-19): Serato test passed |
-| 8 | Redesign on BeastUI `tool` (mockups, then migration screen by screen) | In progress: mockups done (2026-11-27), migration step 1 done (2026-12-02) |
+| 8 | Redesign on BeastUI `tool` (mockups, then migration screen by screen) | In progress: mockups done (2026-11-27), migration steps 1–2 done (2026-12-02) |
 | 9 | Installable by others: paths as settings, first-launch setup, README, licence, history check, repo public | Planned (2026-12-02), after step 8 |
 | 10 | Public demo on Fly.io: demo crate + drop a track, same code in a demo mode | Planned (2026-12-02), after step 9 |
 | 11 | Optional: short video and case study for the resume | Planned (2026-12-02) |
@@ -25,9 +25,10 @@ Last updated: 2026-12-02. Update this file whenever a step starts or ends, or a 
    1. **Done (2026-12-02)**: `@beastui/css` and `@beastui/preact` **0.1.3** (exact), `@fontsource/ibm-plex-mono`,
       `beastui.css` imported before `styles.css`, `data-theme="tool" data-mode="light"` on `<html>`. No theme file
       (plain `tool`). Nothing changes on screen but the focus rings.
-   2. Shell: top bar (docs' bar), crate tree (`b-tree`), side panel (local non-modal drawer, BeastUI #6) with
-      settings / how to read / about and the appearance switch. The switch removes `data-mode="light"`, but
-      screens still on `styles.css` stay light: give its variables dark values (or `--b-*` tokens) then.
+   2. **Done (2026-12-02)**: shell. Top bar (wordmark, Serato state, panel button), crate tree on BeastUI's `b-tree`
+      classes with the analysis line kept, analysis and "analyse all" at the foot of the sidebar, side panel
+      (`Panel.tsx`: mastering with Save, appearance, how to read, about); crates browsable during a job. `styles.css`'s colours are
+      BeastUI's tokens, so the whole app follows light / dark.
    3. Crate: toolbar (filters, select all, add tracks, undo, master), table (`b-table`), tags, status glyphs,
       other-crates tag + hover list (local until BeastUI #10 and #12).
    4. Player in the open row (10,000 points, BeastUI #7 worked around).

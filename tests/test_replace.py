@@ -91,7 +91,7 @@ def test_offset_copy_is_shifted_into_place(tmp_path, how):
 def test_refuses_another_song(tmp_path):
     old = old_track(tmp_path)
     c = replace.check(old, new_copy(tmp_path, other_song()), measure(old))
-    assert not c.ok and "doesn't match" in c.problem
+    assert not c.ok and "same recording" in c.problem
     with pytest.raises(replace.ReplaceError):
         replace.replace_track(old, new_copy(tmp_path, other_song(), name="b.mp3"), measure(old))
     assert not replace.replaced_path(old).exists()
@@ -104,7 +104,7 @@ def test_refuses_a_different_speed(tmp_path):
     t = np.arange(int(n / 1.002)) * 1.002  # 0.2% faster: 40 ms off by the end of 40 s
     faster = np.stack([np.interp(t, np.arange(n), x[:, ch]) for ch in (0, 1)], axis=1).astype(np.float32)
     c = replace.check(old, new_copy(tmp_path, faster), measure(old))
-    assert not c.ok and ("drifts" in c.problem or "another speed" in c.problem)
+    assert not c.ok and ("drifts" in c.problem or "same recording" in c.problem)
 
 
 def test_a_slightly_other_speed_is_matched(tmp_path):
@@ -119,16 +119,48 @@ def test_a_slightly_other_speed_is_matched(tmp_path):
     old_m = measure(old)
     c = replace.check(old, new, old_m)
     assert c.ok, c.problem
+    assert c.timing == "speed" and c.needs_ok
     assert c.speed_ratio == pytest.approx(1.00005, abs=5e-6) and not c.lossless
-    r = replace.replace_track(old, new, old_m)  # checks the timing in both decoding modes after writing
+    with pytest.raises(replace.ReplaceError):  # never without the owner's OK
+        replace.replace_track(old, new, old_m)
+    r = replace.replace_track(old, new, old_m, repair=True)  # checks the timing in both decoding modes after writing
     assert not r.lossless and tags.frames_snapshot(old)["GEOB:Serato Markers2"][1].endswith(MARKERS)
 
 
-def test_refuses_a_big_offset(tmp_path):
+def test_a_long_extra_start_is_proposed(tmp_path):
     x = music()
     old = old_track(tmp_path, x)
     c = replace.check(old, new_copy(tmp_path, replace.shift(x, 3 * SR)), measure(old))
-    assert not c.ok and "another edit" in c.problem
+    assert c.ok and c.needs_ok and c.start_s == pytest.approx(-3.0, abs=0.01)  # 3 s more at the start: cut
+
+
+def test_holes_are_found_and_filled(tmp_path):
+    """Basement Jaxx – Fly Life: the new copy lost whole MP3 blocks (52, 52, 26 ms) in three places."""
+    x = music(seconds=60, noise=0.01)
+    old = old_track(tmp_path, x)
+    frame = 1152
+    damaged = np.concatenate([x[: 25 * SR], x[25 * SR + 2 * frame : 45 * SR], x[45 * SR + frame :]])
+    new = new_copy(tmp_path, replace.shift(damaged, SR // 10))
+    old_m = measure(old)
+    c = replace.check(old, new, old_m)
+    assert c.ok and c.timing == "holes" and c.needs_ok, c.problem
+    assert [round(h["ms"]) for h in c.holes] == [52, 26]
+    assert [h["at_s"] for h in c.holes] == [pytest.approx(25.0, abs=0.05), pytest.approx(45.0, abs=0.05)]
+    r = replace.replace_track(old, new, old_m, repair=True)  # timing checked every few seconds after writing
+    assert not r.lossless
+
+
+def test_too_many_jumps_are_refused(tmp_path):
+    x = music(seconds=120, noise=0.01)
+    old = old_track(tmp_path, x)
+    cuts = [15, 30, 45, 60, 75, 90]  # 6 holes: a badly damaged copy, or another edit
+    parts, last = [], 0
+    for t in cuts:
+        parts.append(x[last : t * SR])
+        last = t * SR + 1152
+    damaged = np.concatenate(parts + [x[last:]])
+    c = replace.check(old, new_copy(tmp_path, damaged), measure(old))
+    assert not c.ok and ("jumps" in c.problem or "drifts" in c.problem) and c.quality  # refused, quality still shown
 
 
 def test_only_mp3_for_now(tmp_path):

@@ -37,6 +37,9 @@ Last updated: 2026-11-27. Update this file whenever a step starts or ends, or a 
    to the Trash, crates reloaded when Serato changes them. **To try**: a WAV/FLAC add, and a Replace from Soulseek.
    Replace (2026-11-19): check reads quality first (old → new, verdict), then replace, then mastering; a copy at a
    slightly other speed is matched (**Serato test passed** on Drifters Inc. – Rubberfunk: 0.003%, cues in place).
+   **Built 2026-11-20, committed 2026-12-02, still to test**: full timing diagnosis with repairs proposed in the
+   panel (timing.py): try Replace on Basement Jaxx – Fly Life with powerboy's copy (3 holes, "Repair and
+   replace"), then check the cues in Serato.
    Not done: Replace still encodes twice when the new copy needs both lining up and mastering.
 1. **`v0.1.0` released** (2026-11-11). Since then: Ready filter, target settings in a side panel, wordmark → start page.
 2. **In progress: replace a track by a better copy, keeping its Serato data** (docs/DECISIONS.md > Replace).

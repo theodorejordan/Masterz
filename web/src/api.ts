@@ -69,6 +69,10 @@ export type ReplaceCheck = {
   lag_ms: number;
   lossless: boolean; // the new MP3 kept as it is, no re-encode
   speed_ratio: number; // the new copy stretched by this much to run exactly like the old one (1: as it is)
+  timing: 'shift' | 'speed' | 'holes' | '';
+  holes: { at_s: number; ms: number }[]; // ms > 0: missing in the new copy; < 0: extra in it
+  start_s: number; // how much later the new copy starts (< 0: earlier)
+  needs_ok: boolean; // a repair the owner accepts first
   similarity: number;
   old_duration_s: number;
   new_duration_s: number;
@@ -146,7 +150,8 @@ export const api = {
     call<AddCheck>('POST', `/api/add/check_path?crate=${encodeURIComponent(crate)}&path=${encodeURIComponent(path)}&format=${format}`),
   add: (crate: string, items: { id: string; filename: string }[], format: AddFormat) =>
     call<Job>('POST', '/api/add', { crate, items, format }),
-  replace: (path: string, id: string, filename?: string) => call<Job>('POST', '/api/replace', { path, id, filename }),
+  replace: (path: string, id: string, filename?: string, repair = false) =>
+    call<Job>('POST', '/api/replace', { path, id, filename, repair }),
   saveSettings: (s: Pick<Settings, 'target_lufs' | 'turn_down' | 'limit_budget_db' | 'punch_floor_db'>) =>
     call<Settings>('PUT', '/api/settings', s),
 };

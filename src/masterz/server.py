@@ -356,6 +356,7 @@ class ReplaceIn(BaseModel):
     path: str
     id: str
     filename: str | None = None  # the dropped file's name: its copy in ~/Downloads goes to the Trash once replaced
+    repair: bool = False  # the owner accepted the repair proposed by the check
 
 
 @app.post("/api/replace")
@@ -375,7 +376,7 @@ def replace_apply(body: ReplaceIn) -> dict:
         if not measured:
             raise mastering.MasterzError(f"the old track can't be measured: {errors}")
         try:
-            r = replacing.replace_track(path, new, measured[0], rules)
+            r = replacing.replace_track(path, new, measured[0], rules, body.repair)
         except Exception as e:  # nothing was written
             j.results.append({"path": str(path), "ok": False, "message": f"not replaced: {e}"})
             j.done = 1

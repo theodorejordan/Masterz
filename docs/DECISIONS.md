@@ -201,6 +201,15 @@ Log of technical and design decisions. Newest entries at the bottom of each sect
   speed differs by under 0.1%, the new copy is resampled to the old one's speed (scipy `resample_poly`, exact
   ratio, ~1 s per track; 0.003% ≈ 0.05 cent of pitch, inaudible), then lined up and encoded once. Anything else
   still refused. In practice 20 s windows stop matching past ~0.01% on noisy material; real music holds better.
+- **Full timing diagnosis, repairs proposed** (owner, 2026-11-20; `src/masterz/timing.py`): the offset is measured
+  every 3 s (6 s windows) after a rough first match, and the check says which case it is, in words:
+  same timing / shift (applied) · speed difference (stretch proposed) · **holes**: the offset jumps a few times by
+  whole MP3 blocks (Basement Jaxx – Fly Life: the new copy lost 52, 52 and 26 ms at 3:46, 4:11, 5:51: skips you'd
+  hear, cues late after them) → fill each hole from the old file (level matched, 3 ms blends), or cut the bit the
+  old file skipped · a start over 2 s longer or shorter (cut, or filled from the old file). Up to 5 holes of 0.2 s.
+  Repairs are proposed in the panel ("Repair and replace") and never applied without that OK. Anything else is
+  refused with why (another recording, another edit, uneven drift). After writing, the timing is checked every
+  few seconds again, in both MP3 decoding modes.
 - **The check reads in order of importance** (owner, 2026-11-19): **Quality**, old → new (format, problems, how
   high the treble goes, the real measure) with a verdict: ✓ Better copy / = Same quality (both good, treble within
   0.5 kHz) / ✗ Not better, and why ("made from a lower-quality file"); **Replace**: same track, how it lines up;

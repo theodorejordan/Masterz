@@ -6,7 +6,7 @@ import { QualityText, whyBad } from './Quality.tsx';
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 
-export function ReplacePanel(props: { track: Track; canWrite: boolean; why: string; onReplace: (id: string, filename: string) => void; onClose: () => void }) {
+export function ReplacePanel(props: { track: Track; canWrite: boolean; why: string; onReplace: (id: string, filename: string, repair: boolean) => void; onClose: () => void }) {
   const { track } = props;
   const [over, setOver] = useState(false);
   const [file, setFile] = useState<File | null>(null);
@@ -72,7 +72,7 @@ export function ReplacePanel(props: { track: Track; canWrite: boolean; why: stri
         </div>
       )}
       {result?.ok && <Verdict track={track} result={result} canWrite={props.canWrite} why={props.why}
-        onReplace={() => props.onReplace(result.id!, file!.name)} onClose={props.onClose} />}
+        onReplace={() => props.onReplace(result.id!, file!.name, result.needs_ok)} onClose={props.onClose} />}
     </div>
   );
 }
@@ -83,7 +83,6 @@ function Verdict(props: { track: Track; result: ReplaceCheck; canWrite: boolean;
   const oldBad = !!t.redownload;
   const sameQuality = !r.redownload && !oldBad && t.cutoff_khz !== undefined && Math.abs(r.new.cutoff_khz - t.cutoff_khz) < 0.5;
   const better = !r.redownload && !sameQuality;
-  const durations = Math.abs(r.new_duration_s - r.old_duration_s) >= 1;
   const after = r.new.lufs + r.gain_db;
   const then = r.redownload
     ? 'Not mastered (bad copy)'
@@ -105,20 +104,8 @@ function Verdict(props: { track: Track; result: ReplaceCheck; canWrite: boolean;
           {better ? '✓ Better copy' : sameQuality ? '= Same quality as the old file' : `✗ Not better: ${whyBad(r.flags)}. Look for another one.`}
         </p>
       </div>
-      <p class="verdict-label">Replace</p>
-      <p>
-        ✓ Same track, same edit ·{' '}
-        {r.lossless
-          ? 'kept as is, no re-encode'
-          : `lined up (${Math.abs(r.lag_ms).toFixed(1)} ms shift${
-              r.speed_ratio !== 1 ? `, speed matched by ${Math.abs((r.speed_ratio - 1) * 100).toFixed(3)}%` : ''
-            }) · written as MP3 320k`}
-        {durations && (
-          <span class="muted">
-            {' '}· {clock(r.new_duration_s)} (old {clock(r.old_duration_s)})
-          </span>
-        )}
-      </p>
+      <p class="verdict-label">Timing</p>
+      <TimingText r={r} />
       <p class="verdict-label">Then</p>
       <p>{then}</p>
       <div class="replace-actions verdict-actions">
@@ -128,13 +115,74 @@ function Verdict(props: { track: Track; result: ReplaceCheck; canWrite: boolean;
           title={props.canWrite ? undefined : props.why}
           onClick={props.onReplace}
         >
-          {better ? (r.redownload || r.verdict === 'in-range' || r.verdict === 'loud' ? 'Replace' : 'Replace and master') : 'Replace anyway'}
+          {(r.needs_ok ? 'Repair and replace' : better ? 'Replace' : 'Replace anyway') +
+            (better && !r.redownload && (r.verdict === 'bring-up' || r.verdict === 'turn-down') ? ' and master' : '')}
         </button>
         <button class="btn-link" onClick={props.onClose}>
           Cancel
         </button>
         <span class="caption">The old file stays in the backup folder; Undo puts it back.</span>
       </div>
+    </div>
+  );
+}
+
+const at = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+/** How the new copy lines up with the old one: what's wrong with it, and the repair proposed (accepted with the button). */
+function TimingText(props: { r: ReplaceCheck }) {
+  const { r } = props;
+  const how = r.lossless ? 'kept as is, no re-encode' : 'written as MP3 320k';
+  const issues: string[] = [];
+  const fixes: string[] = [];
+  if (r.timing === 'speed') {
+    const pct = Math.abs((r.speed_ratio - 1) * 100);
+    const slide = Math.abs(r.speed_ratio - 1) * r.old_duration_s * 1000;
+    const cents = Math.abs(1200 * Math.log2(r.speed_ratio));
+    issues.push(`It runs ${pct.toFixed(3)}% ${r.speed_ratio < 1 ? 'faster' : 'slower'} than the old file (ripped through another clock): your cues and beatgrid would slowly slide, by up to ${slide.toFixed(0)} ms at the end.`);
+    fixes.push(`Stretch it by ${pct.toFixed(3)}% so it lines up everywhere (about ${cents.toFixed(2)} cents of pitch: inaudible).`);
+  }
+  const missing = r.holes.filter((h) => h.ms > 0);
+  const extra = r.holes.filter((h) => h.ms < 0);
+  if (missing.length) {
+    const list = missing.map((h) => `${at(h.at_s)} (${h.ms.toFixed(0)} ms)`).join(', ');
+    const total = missing.reduce((s, h) => s + h.ms, 0);
+    issues.push(`The new copy is damaged: ${missing.length} small hole${missing.length > 1 ? 's' : ''} where audio is missing, at ${list}. You'd hear tiny skips, and the cues after them would be late.`);
+    fixes.push(`Fill ${missing.length > 1 ? 'each hole' : 'the hole'} with the same moment from the old file (${total.toFixed(0)} ms in total, blended in), so it plays straight and the cues stay in place.`);
+  }
+  if (extra.length) {
+    const list = extra.map((h) => `${at(h.at_s)} (${Math.abs(h.ms).toFixed(0)} ms)`).join(', ');
+    issues.push(`The old file skips at ${list}: the new copy has that bit, the old one doesn't, so the cues after it are set on the skipped timing.`);
+    fixes.push('Cut the same bit from the new copy so the cues stay in place (the skip stays, as in the old file).');
+  }
+  if (r.start_s > 2) {
+    issues.push(`The new copy is missing the first ${r.start_s.toFixed(1)} s of the old one.`);
+    fixes.push('Take that start from the old file.');
+  } else if (r.start_s < -2) {
+    issues.push(`The new copy has ${Math.abs(r.start_s).toFixed(1)} s more at the start than the old one.`);
+    fixes.push('Cut it so it starts like the old one.');
+  }
+  const shiftText = Math.abs(r.lag_ms) >= 1 ? `lined up (${Math.abs(r.lag_ms).toFixed(0)} ms shift) · ` : '';
+  if (!issues.length) {
+    return (
+      <p>
+        ✓ Same track, same edit · {shiftText}
+        {how}
+      </p>
+    );
+  }
+  return (
+    <div class="diagnosis">
+      {issues.map((i) => (
+        <p key={i} class="danger">
+          {i}
+        </p>
+      ))}
+      <p class="verdict-main">Repair proposed: {fixes.join(' ')}</p>
+      <p class="caption">
+        Same track otherwise · {shiftText}
+        {how}. Nothing is written until you accept.
+      </p>
     </div>
   );
 }

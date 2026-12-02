@@ -22,7 +22,7 @@ from pathlib import Path
 
 import numpy as np
 
-from masterz import audio_io, tags
+from masterz import audio_io, tags, timing
 from masterz import master as mastering
 from masterz.classify import Rules, classify
 from masterz.measure import Measurement, measure
@@ -100,6 +100,10 @@ class Check:
     similarity: float = 0.0
     lossless: bool = False  # the new MP3's frames are kept as they are
     speed_ratio: float = 1.0  # the new copy stretched by this much to run exactly like the old one (1: as it is)
+    timing: str = ""  # "shift", "speed" or "holes" (timing.py)
+    holes: list[dict] = field(default_factory=list)  # [{at_s, ms}]: > 0 missing in the new copy, < 0 extra in it
+    start_s: float = 0.0  # how much later the new copy starts (< 0: earlier)
+    needs_ok: bool = False  # a repair the owner accepts first (speed, holes, a long start)
     old_duration_s: float = 0.0
     new_duration_s: float = 0.0
     new: dict = field(default_factory=dict)  # the new copy's measurement
@@ -154,14 +158,14 @@ def line_up(old: np.ndarray, new: np.ndarray, sample_rate: int) -> tuple[int, fl
     return lag, similarity
 
 
-def check(old: Path, new: Path, old_m: Measurement, rules: Rules = Rules()) -> Check:
-    """Is `new` the same track as `old`, and how does it line up? Reads only."""
+def analyse(old: Path, new: Path, old_m: Measurement, rules: Rules = Rules()):
+    """(Check, the timing found, old audio, new audio on the old file's clock or None). Reads only."""
     if old.suffix.lower() not in REPLACEABLE:
-        return Check(False, f"{old.suffix} tracks can't be replaced yet (MP3 only for now)")
+        return Check(False, f"{old.suffix} tracks can't be replaced yet (MP3 only for now)"), None, None, None
     try:  # its quality first: shown even when it can't replace the old file
         m = measure(new)
     except Exception:
-        return Check(False, "the file can't be decoded")
+        return Check(False, "the file can't be decoded"), None, None, None
     v = classify(m, rules)
     known = dict(old_duration_s=old_m.duration_s, new_duration_s=m.duration_s, new=m.to_dict(), quality=m.quality,
                  flags=v.flags, redownload=v.redownload, verdict=v.verdict, gain_db=v.gain_db)
@@ -169,14 +173,20 @@ def check(old: Path, new: Path, old_m: Measurement, rules: Rules = Rules()) -> C
         codec, new_rate = _codec(new)
         old_audio, sample_rate = audio_io.decode(old)
         new_audio, _ = audio_io.decode(new, sample_rate)
-        ratio = 1.0
-        try:
-            lag, similarity = line_up(old_audio, new_audio, sample_rate)
-        except SpeedDiffers as e:
-            ratio = e.ratio
-            lag, similarity = line_up(old_audio, match_speed(new_audio, ratio), sample_rate)
+        t = timing.diagnose(old_audio, new_audio, sample_rate)
+        if t.kind == "speed":  # stretched, then the offset left is measured again
+            stretched = match_speed(new_audio, t.ratio)
+            after = timing.diagnose(old_audio, stretched, sample_rate)
+            if after.kind != "shift":
+                raise ReplaceError("its speed differs and can't be matched exactly")
+            ratio, t = t.ratio, timing.Timing("speed", after.lag, after.similarity, ratio=t.ratio, start_s=after.start_s)
+            out = timing.render(old_audio, stretched, timing.Timing("shift", t.lag, t.similarity, start_s=t.start_s),
+                                sample_rate)
+        else:
+            ratio = 1.0
+            out = None if (t.kind == "shift" and abs(t.lag) <= 1) else timing.render(old_audio, new_audio, t, sample_rate)
         tolerance = round(sample_rate * TOLERANCE_MS / 1000)
-        lossless = ratio == 1.0 and codec == "mp3" and new_rate == sample_rate and abs(lag) <= tolerance
+        lossless = t.kind == "shift" and codec == "mp3" and new_rate == sample_rate and abs(t.lag) <= tolerance
         if lossless:  # players that ignore the gapless info must hear the same timing too
             old_raw, new_raw = audio_io.decode_raw(old), audio_io.decode_raw(new)
             raw_lag, _ = align(old_raw, new_raw, min(len(old_raw), len(new_raw)) // 2,
@@ -184,12 +194,20 @@ def check(old: Path, new: Path, old_m: Measurement, rules: Rules = Rules()) -> C
             lossless = abs(raw_lag) <= tolerance
         if not lossless:
             audio_io.prepare_mp3(old_audio[:1], audio_io.mp3_layout(old))  # an MP3 timing we can't rebuild
-    except (ReplaceError, audio_io.UnsupportedFile) as e:
-        return Check(False, str(e), **known)
+            if out is None:
+                out = timing.render(old_audio, new_audio, t, sample_rate)
+    except (ReplaceError, timing.TimingError, audio_io.UnsupportedFile) as e:
+        return Check(False, str(e), **known), None, None, None
     except subprocess.CalledProcessError:
-        return Check(False, "the file can't be decoded", **known)
-    return Check(True, None, 0 if lossless else lag, round(lag / sample_rate * 1000, 1), round(similarity, 3),
-                 lossless, ratio, **known)
+        return Check(False, "the file can't be decoded", **known), None, None, None
+    c = Check(True, None, 0 if lossless else t.lag, round(t.lag / sample_rate * 1000, 1), round(t.similarity, 3),
+              lossless, ratio, t.kind, [asdict(h) for h in t.holes], round(t.start_s, 3), t.needs_ok, **known)
+    return c, t, old_audio, out
+
+
+def check(old: Path, new: Path, old_m: Measurement, rules: Rules = Rules()) -> Check:
+    """Is `new` the same track as `old`, how does it line up, what's wrong with it and can it be repaired? Reads only."""
+    return analyse(old, new, old_m, rules)[0]
 
 
 def _mp3_frames(data: bytes) -> bytes:
@@ -199,12 +217,16 @@ def _mp3_frames(data: bytes) -> bytes:
 
 
 def _verify_timing(old: Path, new: Path, sample_rate: int) -> None:
+    """Every few seconds along the track, in both MP3 decoding modes: the same timing as the old file."""
     tolerance = round(sample_rate * TOLERANCE_MS / 1000)
     pairs = [(audio_io.decode(old)[0], audio_io.decode(new)[0]), (audio_io.decode_raw(old), audio_io.decode_raw(new))]
     for a, b in pairs:
-        lag, _ = line_up(a, b, sample_rate)
-        if abs(lag) > tolerance:
-            raise ReplaceError(f"after writing, the timing is off by {lag} samples: not written")
+        try:
+            t = timing.diagnose(a, b, sample_rate)
+        except timing.TimingError as e:
+            raise ReplaceError(f"after writing, {e}: not written") from None
+        if t.kind != "shift" or abs(t.lag) > tolerance:
+            raise ReplaceError(f"after writing, the timing is off ({t.kind}, {t.lag} samples): not written")
 
 
 @dataclass
@@ -219,22 +241,23 @@ class Replaced:
     after: dict  # the new file's measurement, for the cache
 
 
-def replace_track(path: Path, new: Path, old_m: Measurement, rules: Rules = Rules()) -> Replaced:
+def replace_track(path: Path, new: Path, old_m: Measurement, rules: Rules = Rules(), repair: bool = False) -> Replaced:
+    """`repair`: the owner accepted the repair the check proposed (speed matched, holes filled, start filled)."""
     if mastering.serato_running():
         raise ReplaceError("Serato is open: close it first")
-    c = check(path, new, old_m, rules)
+    c, _, _, lined_up = analyse(path, new, old_m, rules)
     if not c.ok:
         raise ReplaceError(c.problem)
+    if c.needs_ok and not repair:
+        raise ReplaceError("this copy needs a repair: accept it first")
 
     layout = audio_io.mp3_layout(path)
     tmp = path.with_name(f".{path.name}.masterz-tmp")
     try:
         if c.lossless:
             frames = _mp3_frames(new.read_bytes())
-        else:
-            audio, _ = audio_io.decode(new, old_m.sample_rate)
-            audio = match_speed(audio, c.speed_ratio) if c.speed_ratio != 1.0 else audio
-            to_encode, header = audio_io.prepare_mp3(shift(audio, c.lag_samples), layout)
+        else:  # on the old file's clock already: shifted, stretched or repaired
+            to_encode, header = audio_io.prepare_mp3(lined_up, layout)
             frames = audio_io.encode_mp3(to_encode, old_m.sample_rate, header, tmp)
         tmp.write_bytes(audio_io.build_mp3(frames, layout))  # the old tag, byte for byte
         after = measure(tmp)

@@ -400,7 +400,7 @@ export function App() {
                   onToggleAll={(all) => setSelected(new Set(all ? shown.map((t) => t.path) : []))}
                   canWrite={!busy && !seratoOpen}
                   why={seratoOpen ? 'Serato is open: close it first' : 'Wait for the job to finish'}
-                  onReplace={(path, id, filename) => run(api.replace(path, id, filename))}
+                  onReplace={(path, id, filename, repair) => run(api.replace(path, id, filename, repair))}
                   onOpenCrate={open}
                 />}
             </>

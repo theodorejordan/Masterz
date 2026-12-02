@@ -122,7 +122,7 @@ export function Tracks(props: {
   onToggleAll: (all: boolean) => void;
   canWrite: boolean; // Serato closed and no job running
   why: string; // why not, when it can't
-  onReplace: (path: string, id: string, filename: string) => void;
+  onReplace: (path: string, id: string, filename: string, repair: boolean) => void;
   onOpenCrate: (name: string) => void;
 }) {
   const { settings, selected } = props;
@@ -310,9 +310,9 @@ export function Tracks(props: {
                     track={t}
                     canWrite={props.canWrite}
                     why={props.why}
-                    onReplace={(id, filename) => {
+                    onReplace={(id, filename, repair) => {
                       setPanel(null);
-                      props.onReplace(t.path, id, filename);
+                      props.onReplace(t.path, id, filename, repair);
                     }}
                     onClose={() => setPanel(null)}
                   />

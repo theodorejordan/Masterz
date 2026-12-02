@@ -1223,3 +1223,7 @@ th[aria-sort='descending'] .th-sort {
   color: var(--muted);
   padding: 0 4px;
 }
+
+.diagnosis p + p {
+  margin-top: 4px;
+}

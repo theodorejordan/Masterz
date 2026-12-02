@@ -354,3 +354,32 @@ Decided on it:
   drop zone and check summary side by side or one after the other; the Add banner at the top or a line at the
   bottom; a second histogram "after mastering" on the home page; Space to play in the player.
 
+## Showcase: public demo and public repo (owner, 2026-12-02)
+
+- **Goal**: show Masterz on a resume, not run a service. Visitors (recruiters, mostly) don't have Serato, so the site
+  must work with nothing to grant or install. DJs who like it download it from GitHub and run it locally.
+- **Hosted demo** (step 10), two modes, any browser:
+  1. **Demo library**: fake crates with about 10 tracks under a licence that allows sharing them (CC0 / CC-BY, e.g.
+     Free Music Archive, or the owner's productions), never tracks from the owner's library. Analyse, master,
+     listen before/after.
+  2. **Drop a track**: any MP3/WAV in, analysis + mastered version + before/after, download; limits on size and
+     length (about 15 min), files deleted right after.
+- **Same code, demo mode**: the server runs Masterz with a setting that points it at the demo library, not a separate
+  version. Each visitor gets their own copy of the demo crate (temporary folder, deleted after about an hour), so
+  visitors never change each other's files. One track processed at a time on the server, the rest queued.
+- **Hosting: Fly.io**, `shared-cpu-1x` with 1–2 GB, stopped when idle and started on the next visit (a few seconds'
+  wait then). For about 10 users a day: around an hour of running a day, a few dollars a month
+  ([pricing](https://fly.io/docs/about/pricing/), to check). Memory: the limiter is already float32 and chunked; a
+  track's real peak (estimated 400–700 MB for 6 min) is measured before choosing the machine size.
+- **Not done**, and why:
+  - working on a visitor's own Serato library from the hosted site (browser folder access, File System Access API):
+    Chrome/Edge only, every track uploaded and sent back, no check that Serato is closed; few visitors have Serato;
+  - mastering in the browser (WebAssembly): a big rewrite, slow on long tracks;
+  - accounts and login: nothing needs them.
+- **Public repo** (step 9): before it goes public, the owner's paths become settings with a first-launch setup
+  (add folder, Downloads/Soulseek, Serato folder, backup folder), a README (why, screenshots, how dynamics and
+  Serato data are kept, link to the demo), a licence (MIT unless the owner prefers otherwise), and a check of the git
+  history for anything personal (if needed, a clean copy without history, decided with the owner). Installing stays
+  a developer job (brew, uv, npm) for now; a release with the app prebuilt can come later.
+- **Order**: the BeastUI redesign (step 8) first, so the demo shows the new look.
+

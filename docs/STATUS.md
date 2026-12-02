@@ -14,6 +14,9 @@ Last updated: 2026-12-02. Update this file whenever a step starts or ends, or a 
 | 6 | Next features: replace a track by a better copy (MP3 done, Serato test passed) | Done (2026-11-14) |
 | 7 | Add a downloaded track to a crate (check, name, caps, format, master, into the crate) | Done (2026-11-19): Serato test passed |
 | 8 | Redesign on BeastUI `tool` (mockups, then migration screen by screen) | In progress: mockups done (2026-11-27), migration step 1 done (2026-12-02) |
+| 9 | Installable by others: paths as settings, first-launch setup, README, licence, history check, repo public | Planned (2026-12-02), after step 8 |
+| 10 | Public demo on Fly.io: demo crate + drop a track, same code in a demo mode | Planned (2026-12-02), after step 9 |
+| 11 | Optional: short video and case study for the resume | Planned (2026-12-02) |
 
 ## Next conversation: start here
 00. **Redesign on BeastUI: mockups done (2026-11-27), migration next.** Decisions and mockup link in
@@ -34,6 +37,11 @@ Last updated: 2026-12-02. Update this file whenever a step starts or ends, or a 
       `SERATO_PLAYCOUNT`, progress by crate).
    8. Remove what's left of `styles.css`; before/after screenshots for BeastUI's case study; release `v0.2.0`.
    Rekordbox stays hidden. BeastUI issues #6–#12 track what's built locally meanwhile.
+000. **After the redesign: showcase (steps 9–11, planned 2026-12-02)**, see docs/DECISIONS.md > Showcase. Step 9
+   first: personal paths (`add.py:34` add folder, `add.py:343` Downloads/Soulseek, `serato.py:12`, backup folder)
+   become settings with a first-launch setup; README with screenshots; licence; check the git history for anything
+   personal (clean copy without history if needed, decided with the owner); then the repo goes public. Step 10:
+   measure a track's real peak memory first, to size the Fly machine.
 0. **Add tracks (2026-11-19)**, done, Serato test passed (docs/DECISIONS.md > Add a downloaded track): named
    "Artist - Title" from the tags, caps, MP3 320 / AIFF / WAV switch, one encode, download (and its Soulseek folder)
    to the Trash, crates reloaded when Serato changes them. **To try**: a WAV/FLAC add, and a Replace from Soulseek.

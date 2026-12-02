@@ -54,20 +54,6 @@ body {
   letter-spacing: 0.06em;
 }
 
-.crate-head h1 {
-  margin: 0 0 4px;
-  font: 300 26px var(--font-mark);
-  letter-spacing: 0.04em;
-}
-
-.toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  margin: 18px 0 12px;
-}
-
 .spacer {
   flex: 1;
 }
@@ -163,39 +149,9 @@ body {
   white-space: nowrap;
 }
 
-.tags {
-  display: inline-flex;
-  align-items: center;
-  white-space: nowrap;
-}
-
-.tag-more {
-  position: relative;
-  cursor: default;
-}
-
-.tag-more:hover .tags-tip,
-.tag-more:focus-within .tags-tip {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-  min-width: 0;
-}
-
 .tag-warn {
   border-color: var(--danger);
   color: var(--danger);
-}
-
-.text-input {
-  height: 38px;
-  padding: 0 10px;
-  border-radius: 8px;
-  border: 1px solid var(--line);
-  background: var(--ground);
-  color: var(--ink);
-  font: 14px var(--font-ui);
 }
 
 .caption {
@@ -219,148 +175,6 @@ body {
   height: 1px;
   overflow: hidden;
   clip: rect(0 0 0 0);
-}
-
-/* Track table: full bleed, its lines run from the sidebar to the window's edge; the first and last cells
-   take the page's gutter back, so the content stays aligned with the title and toolbar */
-.tracks {
-  width: calc(100% + 2 * var(--gutter));
-  margin: 0 calc(-1 * var(--gutter));
-  border-collapse: collapse;
-}
-
-.tracks th:first-child,
-.tracks td:first-child {
-  padding-left: var(--gutter);
-}
-
-.tracks th:last-child,
-.tracks td:last-child {
-  padding-right: var(--gutter);
-}
-
-.tracks th {
-  padding: 8px 8px;
-  border-bottom: 1px solid var(--line);
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 500;
-  text-align: left;
-}
-
-.tracks td {
-  height: var(--row);
-  padding: 0 8px;
-  border-bottom: 1px solid var(--hair);
-  vertical-align: middle;
-}
-
-.tracks tbody tr {
-  cursor: pointer;
-}
-
-.tracks tbody tr:hover,
-.tracks tbody tr[aria-selected='true'] {
-  background: var(--felt);
-}
-
-.col-check {
-  width: 32px;
-}
-
-.col-check input {
-  accent-color: var(--ink);
-}
-
-/* The name takes the room left and shrinks first (with …), so the table always fits the window */
-.col-name {
-  width: 100%;
-  max-width: 0;
-  min-width: 140px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.col-num {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.tracks th.col-num {
-  text-align: right;
-}
-
-.col-status {
-  white-space: nowrap;
-  color: var(--muted);
-}
-
-.status-todo,
-.status-mastered {
-  color: var(--ink);
-}
-
-.status-mastered .status-text::before {
-  content: '✓ ';
-}
-
-.status-redownload,
-.status-missing {
-  color: var(--danger);
-}
-
-.row-missing td:not(.col-status) {
-  opacity: 0.45;
-}
-
-.empty {
-  margin-top: 24px;
-}
-
-/* Loudness line */
-.meter {
-  display: block;
-}
-
-.meter-axis {
-  stroke: var(--hair);
-  stroke-width: 1;
-}
-
-.meter-target {
-  fill: none;
-  stroke: var(--line);
-  stroke-width: 1;
-}
-
-.meter-move {
-  stroke: var(--ink);
-  stroke-width: 1;
-  stroke-dasharray: 2 2;
-}
-
-.meter-move.done {
-  stroke-dasharray: none;
-}
-
-.meter-from {
-  fill: var(--ground);
-  stroke: var(--ink);
-  stroke-width: 1.2;
-}
-
-.meter-to {
-  fill: var(--ground);
-  stroke: var(--ink);
-  stroke-width: 1.2;
-  stroke-dasharray: 2 1.5;
-}
-
-.meter-to.done {
-  fill: var(--ink);
-  stroke-dasharray: none;
 }
 
 /* Job bar */
@@ -404,70 +218,6 @@ body {
   .main-inner {
     padding: 16px 0;
   }
-}
-
-/* Sortable headers */
-.th-sort {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 0;
-  border: none;
-  background: none;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-
-.th-sort:hover,
-th[aria-sort='ascending'] .th-sort,
-th[aria-sort='descending'] .th-sort {
-  color: var(--ink);
-}
-
-.sort-mark {
-  display: inline-block;
-  width: 10px;
-}
-
-/* Listening */
-.col-listen {
-  width: 28px;
-  padding-left: 0 !important;
-  padding-right: 0 !important;
-}
-
-.listen {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: none;
-  color: var(--muted);
-  cursor: pointer;
-}
-
-.listen svg {
-  transition: transform 0.15s;
-}
-
-.listen[aria-expanded='true'] {
-  border-color: var(--ink);
-  color: var(--ink);
-}
-
-.listen[aria-expanded='true'] svg {
-  transform: rotate(180deg);
-}
-
-.tracks tbody tr.row-player,
-.tracks tbody tr.row-player:hover {
-  background: var(--felt);
-  cursor: default;
 }
 
 .player {
@@ -586,87 +336,6 @@ th[aria-sort='descending'] .th-sort {
   }
 }
 
-/* ⓘ with its reason on hover or focus */
-.info {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 15px;
-  height: 15px;
-  margin-left: 6px;
-  border: 1px solid var(--muted);
-  border-radius: 50%;
-  color: var(--muted);
-  font: italic 600 10px Georgia, serif;
-  vertical-align: 1px;
-  cursor: help;
-}
-
-.info-tip {
-  position: absolute;
-  right: 0;
-  bottom: calc(100% + 8px);
-  z-index: 3;
-  display: none;
-  width: 260px;
-  padding: 8px 10px;
-  border: 1px solid var(--ink);
-  border-radius: 8px;
-  background: var(--felt);
-  color: var(--ink);
-  font: 13px/1.4 var(--font-ui);
-  white-space: normal;
-  text-align: left;
-}
-
-.info:hover .info-tip,
-.info:focus .info-tip {
-  display: block;
-}
-
-/* Replace by a better copy: a button at the end of the row (always shown on re-download tracks, on hover
-   elsewhere), a drop zone under the row */
-/* Status, then the Replace button at the end of the row */
-.status-cell {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.status-cell .replace-btn {
-  margin-left: auto;
-}
-
-.replace-btn {
-  height: 26px;
-  padding: 0 10px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: none;
-  color: var(--muted);
-  font: 500 12px var(--font-ui);
-  cursor: pointer;
-  opacity: 0;
-}
-
-.replace-btn.shown,
-.replace-btn[aria-expanded='true'],
-.replace-btn:focus-visible,
-.tracks tbody tr:hover .replace-btn {
-  opacity: 1;
-}
-
-.replace-btn.shown {
-  border-color: var(--danger);
-  color: var(--danger);
-}
-
-.replace-btn[aria-expanded='true'] {
-  border-color: var(--ink);
-  color: var(--ink);
-}
-
 .replace {
   padding: 8px 4px 12px;
 }
@@ -688,10 +357,6 @@ th[aria-sort='descending'] .th-sort {
   background: var(--ground);
 }
 
-.replace-result p {
-  margin: 12px 0 0;
-}
-
 .replace-actions {
   display: flex;
   align-items: center;
@@ -699,71 +364,11 @@ th[aria-sort='descending'] .th-sort {
   margin-top: 12px;
 }
 
-/* The crates a track is in: "3 crates", the list on hover; a click opens one */
-.col-crates {
-  width: 72px;
-  white-space: nowrap;
-}
-
 .crates {
   position: relative;
   color: var(--muted);
   font-size: 12px;
   cursor: default;
-}
-
-.crates-tip {
-  position: absolute;
-  top: 100%;
-  left: -10px;
-  z-index: 3;
-  display: none;
-  min-width: 220px;
-  max-width: 360px;
-  padding: 6px;
-  border: 1px solid var(--ink);
-  border-radius: 8px;
-  background: var(--felt);
-}
-
-/* Top padding bridges the gap, so the pointer can move into the list without it closing */
-.crates-tip::before {
-  content: '';
-  position: absolute;
-  top: -8px;
-  right: 0;
-  left: 0;
-  height: 8px;
-}
-
-.crates:hover .crates-tip,
-.crates:focus-within .crates-tip {
-  display: flex;
-  flex-direction: column;
-}
-
-.crates-link {
-  padding: 5px 8px;
-  border: none;
-  border-radius: 5px;
-  background: none;
-  color: var(--ink);
-  font: 13px var(--font-ui);
-  text-align: left;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  cursor: pointer;
-}
-
-.crates-link:hover,
-.crates-link:focus-visible {
-  background: var(--ground);
-}
-
-.replace-icon,
-.narrow-show {
-  display: none;
 }
 
 /* Narrow windows (a laptop with the sidebar open): everything still fits, the name shrinks first */
@@ -775,35 +380,6 @@ th[aria-sort='descending'] .th-sort {
 
   .main-inner {
     padding: 16px 0 80px;
-  }
-
-  .col-meter .meter {
-    width: 84px;
-  }
-
-  .crates-word {
-    display: none;
-  }
-
-  .replace-label,
-  .narrow-hide {
-    display: none;
-  }
-
-  .narrow-show {
-    display: inline;
-  }
-
-  .replace-icon {
-    display: block;
-  }
-
-  .replace-btn {
-    width: 28px;
-    padding: 0;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
   }
 
   .seg button {

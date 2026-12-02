@@ -43,7 +43,7 @@ export function Guide(props: { settings: Settings }) {
       </dl>
 
       <h3>The loudness line</h3>
-      <p class="caption">From −18 (left) to −6 LUFS (right). The box is the target range.</p>
+      <p class="caption">From −20 (left) to −4 LUFS (right). The box is the target range.</p>
       <ul class="legend">
         <li>
           {line(-10.9, null, false)}
@@ -51,11 +51,11 @@ export function Guide(props: { settings: Settings }) {
         </li>
         <li>
           {line(-14, -12.5, false)}
-          <span>To do: hollow dot = now, dashed dot = where it would go.</span>
+          <span>To do: hollow dot = now, small dot = where it would go.</span>
         </li>
         <li>
           {line(-9.7, -11.2, true)}
-          <span>Mastered: hollow dot = before, filled dot = after.</span>
+          <span>Mastered: small hollow dot = before, filled dot = after.</span>
         </li>
       </ul>
 
@@ -75,7 +75,7 @@ export function Guide(props: { settings: Settings }) {
         <dd>Done by Masterz: loudness before → after. Undo puts the original back.</dd>
         <dt>Re-download</dt>
         <dd>
-          The file itself is the problem (see the red tags): Masterz skips it. Find a better copy and drop it on the
+          The file itself is the problem (see the yellow tags): Masterz skips it. Find a better copy and drop it on the
           track's Replace button: Masterz checks it's the same track and lines up in time with the old one (so the
           cues don't move), keeps every Serato tag, then masters it.
         </dd>
@@ -84,7 +84,7 @@ export function Guide(props: { settings: Settings }) {
       <h3>Tags</h3>
       <dl>
         <dt>
-          <span class="tag">MP3 320K</span>
+          <span class="b-tag b-keep">MP3 320K</span>
         </dt>
         <dd>
           The file's format and quality (data per second). 320K or WAV/FLAC: full quality. "VBR": variable bitrate,
@@ -93,13 +93,15 @@ export function Guide(props: { settings: Settings }) {
         {Object.entries(FLAG_LABELS).map(([key, f]) => (
           <Fragment key={key}>
             <dt>
-              <span class={f.warn ? 'tag tag-warn' : 'tag'}>{f.label}</span>
+              <span class="b-tag" data-variant={f.warn ? 'warn' : undefined}>
+                {f.label}
+              </span>
             </dt>
             <dd>{f.title}.</dd>
           </Fragment>
         ))}
         <dt>
-          <span class="tag">Replaced</span>
+          <span class="b-tag">Replaced</span>
         </dt>
         <dd>
           The audio was replaced by a better copy. The old file is in the backup folder: Undo first removes the

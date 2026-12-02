@@ -379,29 +379,25 @@ export function App() {
             </div>
           ) : (
             <>
-              <div class="crate-head">
+              <div class="mz-head">
                 <h1>{crate.split('%%').join(' / ')}</h1>
-                <p class="caption">
-                  {tracks.length} tracks · {counts.todo} to do · {counts.mastered} mastered · {counts.redownload} to re-download
-                </p>
               </div>
-              <div class="toolbar">
-                <div class="seg" role="group" aria-label="Show">
-                  {FILTERS.map((f) => (
-                    <button key={f.key} aria-pressed={filter === f.key} onClick={() => setFilter(f.key)}>
-                      {f.label} ({f.key === 'all' ? tracks.length : counts[f.key]})
-                    </button>
-                  ))}
-                </div>
-                <button class="btn-link" onClick={() => setSelected(new Set(shown.map((t) => t.path)))}>
-                  Select all
-                </button>
-                <button class="btn-link" disabled={selected.size === 0} onClick={() => setSelected(new Set())}>
-                  Clear
-                </button>
-                <span class="spacer" />
-                <button
-                  class="btn"
+              <div class="mz-tools">
+                <SegmentedControl
+                  label="Show"
+                  value={filter}
+                  onChange={setFilter}
+                  options={FILTERS.map((f) => ({
+                    value: f.key,
+                    label: (
+                      <>
+                        {f.label} <span class="mz-count">{f.key === 'all' ? tracks.length : counts[f.key]}</span>
+                      </>
+                    ),
+                  }))}
+                />
+                <span class="grow" />
+                <Button
                   disabled={busy || !!adding || picking}
                   title="Pick downloaded tracks (or drop them on the list): title and artist in caps, mastered, put in this crate"
                   onClick={() => {
@@ -413,21 +409,30 @@ export function App() {
                       .finally(() => setPicking(false));
                   }}
                 >
+                  <svg class="b-icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M12 5v14M5 12h14" />
+                  </svg>
                   {picking ? 'Choosing…' : 'Add tracks'}
-                </button>
-                <button class="btn" disabled={busy || seratoOpen || toUndo.length === 0} onClick={() => run(api.undo(toUndo.map((t) => t.path)))}>
-                  Undo {toUndo.length || ''}
-                </button>
-                <button
-                  class="btn btn-ink"
+                </Button>
+                <Button
+                  disabled={busy || seratoOpen || toUndo.length === 0}
+                  title={seratoOpen ? 'Serato is open: close it first' : undefined}
+                  onClick={() => run(api.undo(toUndo.map((t) => t.path)))}
+                >
+                  Undo{toUndo.length ? ` ${toUndo.length}` : ''}
+                </Button>
+                <Button
+                  variant="primary"
                   disabled={busy || seratoOpen || toMaster.length === 0}
+                  title={seratoOpen ? 'Serato is open: close it first' : undefined}
                   onClick={() => run(api.master(toMaster.map((t) => t.path)))}
                 >
-                  Master {toMaster.length || ''}
-                </button>
+                  Master{toMaster.length ? ` ${toMaster.length}` : ''}
+                </Button>
               </div>
-              {error && <p class="error">{error}</p>}
+              {error && <p class="b-field__error mz-pad">{error}</p>}
               {adding && (
+                <div class="mz-pad">
                 <AddPanel
                   crate={crate}
                   files={adding}
@@ -437,8 +442,10 @@ export function App() {
                   onAdd={(items) => run(api.add(crate, items, format))}
                   onClose={() => setAdding(null)}
                 />
+                </div>
               )}
               {state && <Tracks
+                  crate={crate}
                   tracks={shown}
                   settings={state.settings}
                   selected={selected}

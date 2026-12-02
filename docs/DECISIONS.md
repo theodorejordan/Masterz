@@ -366,6 +366,15 @@ Decided on it:
     size…). The panel is 460 px, each value has a full explanation, Save sits on the right. More room between a
     field and its hint than BeastUI's 4 px: local for now, maybe a BeastUI issue.
   - A–Z ⇄ recent scrolls the tree to the open crate.
+- **Migration step 3, the crate (2026-12-02)**: as the mockup, plus what the app already did:
+  - **Replace stays on every MP3**: filled red on a track to re-download, quiet and shown on the row's hover on the
+    others (any MP3 can get a better copy).
+  - No listen chevron: the track's name (or the row) opens the player, as in the mockup.
+  - No "select all" link (owner): the checkbox at the top of the table selects and clears.
+  - No counts line under the title (owner): the filters already show them.
+  - Tags to look at are yellow (`b-tag` warn), no longer red outlined; the guide says so.
+  - **Other crates in their own column** (owner), as before the redesign, not after the name: the tag (count of
+    the other crates + box), sortable by that count; its list opens and closes at once on hover, no "also in" heading.
 - **Still open** (decide during the migration): job steps (analyse → master → check → write) or one line; Replace's
   drop zone and check summary side by side or one after the other; the Add banner at the top or a line at the
   bottom; a second histogram "after mastering" on the home page; Space to play in the player.

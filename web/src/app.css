@@ -268,7 +268,7 @@
 }
 
 /* More room between a control and its explanation than BeastUI's 4px (--b-gap-hint): these hints are long.
-   A system change if other apps want it too (BeastUI issue to open). */
+   BeastUI issue #16. */
 .mz-panel .b-field__hint {
   margin-top: var(--b-space-2);
   max-width: 60ch;
@@ -346,7 +346,7 @@
     color: var(--b-color-text-muted);
   }
 
-  & .meter {
+  & .mz-ll {
     flex-shrink: 0;
   }
 }
@@ -371,4 +371,261 @@
   .mz-top {
     padding-inline: var(--b-space-4);
   }
+}
+
+/* ---------- a crate: title, toolbar, tracks. One 24px edge for the title, the filters, the checkboxes ---------- */
+.main {
+  --gutter: 0px; /* the old veil's (.mask) inset: the table runs edge to edge now */
+  padding: 0;
+}
+
+.main-inner {
+  padding: 0 0 80px;
+}
+
+.mz-head {
+  display: grid;
+  gap: var(--b-space-1);
+  padding: 22px var(--b-space-6) 14px;
+
+  & h1 {
+    margin: 0;
+    font: var(--b-font-weight-regular) 24px / 1.15 var(--b-font-family-display);
+    letter-spacing: 0.01em;
+  }
+
+  & p {
+    margin: 0;
+    color: var(--b-color-text-muted);
+    font-family: var(--b-font-family-mono);
+    font-size: var(--b-font-size-1);
+  }
+}
+
+.mz-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--b-space-3);
+  padding: 0 var(--b-space-6) var(--b-space-3);
+}
+
+.mz-count {
+  margin-inline-start: var(--b-space-1);
+  font-family: var(--b-font-family-num);
+}
+
+.mz-pad {
+  padding-inline: var(--b-space-6);
+}
+
+.mz-tracks {
+  & :is(th, td):first-child {
+    padding-inline-start: var(--b-space-6);
+  }
+
+  & :is(th, td):last-child {
+    padding-inline-end: var(--b-space-6);
+  }
+
+  /* The detail row (player, replace) lines up with the track names */
+  & tbody tr[data-detail] > td {
+    padding-inline: calc(var(--b-space-6) + var(--b-size-glyph) + var(--b-table-gap)) var(--b-space-6);
+  }
+
+  /* BeastUI 0.1.x shrinks every .b-btn in a td, the detail row's too: put back the control height there
+     (BeastUI issue #7) */
+  & tr[data-detail] td .b-btn {
+    --b-btn-size: var(--b-font-size-2);
+    height: var(--b-size-control);
+    padding-inline: calc(var(--b-inset-control) - var(--b-line-stroke));
+    border-radius: var(--b-radius-control);
+  }
+
+  & tr[data-missing] td {
+    color: var(--b-color-text-muted);
+  }
+
+  /* Replace on a track that doesn't need it: there, but only on the row's hover or focus */
+  & .mz-on-hover {
+    opacity: 0;
+  }
+
+  & tr:is(:hover, :focus-within, [data-open]) .mz-on-hover {
+    opacity: 1;
+  }
+}
+
+.mz-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.mz-name {
+  display: flex;
+  align-items: baseline;
+  gap: var(--b-space-2);
+  min-width: 0;
+
+  & .b-table-open {
+    width: auto;
+    min-width: 0;
+  }
+}
+
+.mz-waiting {
+  flex: none;
+  color: var(--b-color-text-muted);
+  font-size: var(--b-font-size-1);
+  text-transform: var(--b-case);
+}
+
+/* Other crates: a clickable tag (BeastUI issue #10), the tag's size and radius, outlined because it acts */
+.mz-also-wrap {
+  display: inline-flex;
+  vertical-align: middle;
+  /* The hover reaches 6px above and below the tag, over the popover's 4px gap: the list closes as soon as the
+     pointer leaves, but never on the way into it */
+  padding-block: 6px;
+  margin-block: -6px;
+}
+
+.mz-cratetag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--b-space-1);
+  height: var(--b-size-badge);
+  padding: 0 5px 0 7px;
+  border: var(--b-line-hair) solid var(--b-color-border-subtle);
+  border-radius: var(--b-radius-tag);
+  background: none;
+  color: var(--b-color-text-muted);
+  font: var(--b-font-weight-medium) var(--b-font-size-0) / 1 var(--b-font-family-mono);
+  cursor: pointer;
+
+  & svg {
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+  }
+
+  &:hover,
+  &[aria-expanded='true'] {
+    border-color: var(--b-color-border-strong);
+    color: var(--b-color-text);
+  }
+}
+
+/* The list of other crates: a hover card (BeastUI issue #12) on the popover's box, rows as menu items */
+.mz-also {
+  display: grid;
+  gap: var(--b-gap-row);
+  margin: calc(var(--b-inset-nested) - var(--b-inset-control));
+
+  & .b-menu-item {
+    text-transform: none; /* crate names are the owner's: never lowercased */
+  }
+}
+
+.mz-tags {
+  display: inline-flex;
+  gap: var(--b-space-1);
+}
+
+.mz-num {
+  font-family: var(--b-font-family-num);
+  font-size: var(--b-font-size-1);
+}
+
+.mz-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+  text-transform: var(--b-case);
+
+  & svg {
+    width: 12px;
+    height: 12px;
+    flex: none;
+  }
+
+  &[data-tone='danger'] {
+    color: var(--b-color-danger);
+  }
+
+  &[data-tone='muted'] {
+    color: var(--b-color-text-muted);
+  }
+
+  & .after {
+    color: var(--b-color-text-muted);
+    font-family: var(--b-font-family-num);
+    font-size: var(--b-font-size-1);
+  }
+}
+
+/* Why a track was left as is: a small "i" with its reason in a tooltip */
+.mz-info {
+  display: inline-grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border: var(--b-line-hair) solid var(--b-color-border-strong);
+  border-radius: 50%;
+  background: none;
+  color: var(--b-color-text-muted);
+  font: italic var(--b-font-weight-medium) 9px / 1 var(--b-font-family-ui);
+  cursor: help;
+}
+
+/* The loudness line: −20 … −4 LUFS on 88px, the target range in the signal colour */
+.mz-ll {
+  display: block;
+  overflow: visible;
+
+  & .axis {
+    stroke: var(--b-color-border-subtle);
+    stroke-width: 1;
+  }
+
+  & .band {
+    fill: none;
+    stroke: var(--b-color-text-muted);
+    stroke-width: 1;
+  }
+
+  & .band-fill {
+    fill: var(--b-color-signal);
+    opacity: 0.16;
+  }
+
+  & .path {
+    fill: none;
+    stroke: var(--b-color-text-muted);
+    stroke-width: 1;
+    stroke-dasharray: 2 2;
+  }
+
+  & .now {
+    fill: var(--b-color-surface);
+    stroke: var(--b-color-text);
+    stroke-width: 1.2;
+  }
+
+  & .to {
+    fill: var(--b-color-text);
+  }
+}
+
+/* The veils (opening a crate, a job, an analysis) cover the table's sticky header too (it sits at z-index 1) */
+.mask {
+  z-index: 2;
 }

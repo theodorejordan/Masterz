@@ -289,7 +289,7 @@ Log of technical and design decisions. Newest entries at the bottom of each sect
 
 ## Redesign on BeastUI (owner, 2026-11-27)
 
-- The whole app moves to [BeastUI](https://theodorejordan.github.io/BeastUI/) 0.1.0 (`@beastui/css`,
+- The whole app moves to [BeastUI](https://theodorejordan.github.io/BeastUI/) 0.1.x (`@beastui/css`,
   `@beastui/preact`) with its **`tool` theme** (square corners, 28 px controls, 32 px rows, mono numbers, one amber
   signal, lowercase chrome). Masterz-only values (colours, radius, motion) go in a small theme file of token values,
   never in a copied component.
@@ -346,6 +346,10 @@ Decided on it:
   [#10](https://github.com/theodorejordan/BeastUI/issues/10) clickable tag,
   [#11](https://github.com/theodorejordan/BeastUI/issues/11) `--b-size-bar`,
   [#12](https://github.com/theodorejordan/BeastUI/issues/12) hover card.
+- **Migration step 1 (owner, 2026-12-02)**: BeastUI **0.1.3**, exact versions (updates on purpose, screenshots
+  comparable). **No Masterz theme file**: plain `tool` and its colours; the file comes with the first Masterz-only
+  value. **Light mode locked** (`data-mode="light"` on `<html>`) while `styles.css` is light only: without it, a Mac in
+  dark mode turns the browser's own controls dark on a light page.
 - **Still open** (decide during the migration): job steps (analyse → master → check → write) or one line; Replace's
   drop zone and check summary side by side or one after the other; the Add banner at the top or a line at the
   bottom; a second histogram "after mastering" on the home page; Space to play in the player.

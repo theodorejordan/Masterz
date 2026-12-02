@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-11-27. Update this file whenever a step starts or ends, or a discussion is settled.
+Last updated: 2026-12-02. Update this file whenever a step starts or ends, or a discussion is settled.
 
 ## Roadmap
 
@@ -13,16 +13,18 @@ Last updated: 2026-11-27. Update this file whenever a step starts or ends, or a 
 | 5 | Polish, `v0.1.0` | Done (2026-11-11): `v0.1.0` released |
 | 6 | Next features: replace a track by a better copy (MP3 done, Serato test passed) | Done (2026-11-14) |
 | 7 | Add a downloaded track to a crate (check, name, caps, format, master, into the crate) | Done (2026-11-19): Serato test passed |
-| 8 | Redesign on BeastUI `tool` (mockups, then migration screen by screen) | In progress: mockups done (2026-11-27), migration next |
+| 8 | Redesign on BeastUI `tool` (mockups, then migration screen by screen) | In progress: mockups done (2026-11-27), migration step 1 done (2026-12-02) |
 
 ## Next conversation: start here
 00. **Redesign on BeastUI: mockups done (2026-11-27), migration next.** Decisions and mockup link in
    docs/DECISIONS.md > Redesign on BeastUI. Waveform already at 10,000 points. Migration plan, one screen and one
    commit at a time (plan it with the owner before coding):
-   1. Install `@beastui/css` and `@beastui/preact` 0.1.0 and `@fontsource/ibm-plex-mono` in `web/`, import
-      `beastui.css`, `data-theme="tool"` on `<html>`, a small Masterz theme file (token values only).
+   1. **Done (2026-12-02)**: `@beastui/css` and `@beastui/preact` **0.1.3** (exact), `@fontsource/ibm-plex-mono`,
+      `beastui.css` imported before `styles.css`, `data-theme="tool" data-mode="light"` on `<html>`. No theme file
+      (plain `tool`). Nothing changes on screen but the focus rings.
    2. Shell: top bar (docs' bar), crate tree (`b-tree`), side panel (local non-modal drawer, BeastUI #6) with
-      settings / how to read / about and the appearance switch.
+      settings / how to read / about and the appearance switch. The switch removes `data-mode="light"`, but
+      screens still on `styles.css` stay light: give its variables dark values (or `--b-*` tokens) then.
    3. Crate: toolbar (filters, select all, add tracks, undo, master), table (`b-table`), tags, status glyphs,
       other-crates tag + hover list (local until BeastUI #10 and #12).
    4. Player in the open row (10,000 points, BeastUI #7 worked around).

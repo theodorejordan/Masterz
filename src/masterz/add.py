@@ -2,7 +2,7 @@
 
 1. `check`: what the file is (quality, re-download flags, already in the library?). Reads only, so the owner hears
    right away that a copy is bad and downloads another one.
-2. `add_track`: the file goes to `ADD_FOLDER` as "Artist - Title" (from its tags), title and artist in capitals
+2. `add_track`: the file goes to the add folder (settings) as "Artist - Title" (from its tags), title and artist in capitals
    (the owner's Serato convention), in the format chosen in the app (MP3 320k by default; lossy downloads always MP3),
    then mastered. A non-MP3 download becomes MP3 in one encode, its mastering applied before. The download left in
    ~/Downloads goes to the Trash.
@@ -25,13 +25,12 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-from masterz import audio_io, serato, tags
+from masterz import audio_io, folders, serato, tags
 from masterz import master as mastering
 from masterz.classify import TURN_DOWN, Rules, classify
 from masterz.measure import Measurement, measure
 from masterz.report import REPORTS_DIR, remember
 
-ADD_FOLDER = Path.home() / "Music" / "BANK" / "ALL" / "new folder 2027"  # owner, 2026-11-19
 KEPT = (".mp3", ".wav", ".aif", ".aiff")  # added as they are
 CONVERTED = (".flac", ".m4a", ".mp4", ".aac", ".alac", ".ogg", ".opus")  # to MP3 320k: what Serato, Rekordbox and CDJs read best
 PENDING_FILE = REPORTS_DIR / "pending_crates.json"
@@ -210,7 +209,10 @@ def plan(incoming: Path, filename: str, fmt: str, folder: Path | None = None) ->
     name = file_name(artist, title)
     if not name:
         raise AddError("no title in the tag or the file name")
-    return (folder or ADD_FOLDER) / (name + target_suffix(p.suffix.lower(), m.codec, fmt)), m
+    folder = folder or folders.add_folder()
+    if folder is None:
+        raise AddError("Choose the folder added tracks go to, in the settings (folders)")
+    return folder / (name + target_suffix(p.suffix.lower(), m.codec, fmt)), m
 
 
 def check(incoming: Path, filename: str, rules: Rules = Rules(), folder: Path | None = None, fmt: str = "mp3") -> AddCheck:
@@ -340,8 +342,6 @@ def add_track(incoming: Path, filename: str, rules: Rules = Rules(), folder: Pat
 
 # The download, once it's in the library: to the Trash (owner, 2026-11-19)
 
-DOWNLOADS = Path.home() / "Downloads"  # files straight in it
-SOULSEEK = Path.home() / "Music" / "Soulseek Downloads" / "complete"  # SoulseekQt: complete/<user>/<folder>/<file>
 IGNORED = {".DS_Store"}
 
 
@@ -358,7 +358,8 @@ def find_download(filename: str, content: Path) -> Path | None:
     """The picked file on disk: same name, same bytes, in ~/Downloads or in Soulseek's downloads."""
     name = Path(filename).name
     size = content.stat().st_size
-    candidates = [DOWNLOADS / name] + (sorted(SOULSEEK.rglob(name)) if SOULSEEK.is_dir() else [])
+    soulseek = folders.soulseek()
+    candidates = [folders.downloads() / name] + (sorted(soulseek.rglob(name)) if soulseek.is_dir() else [])
     for c in candidates:
         try:
             if c.is_file() and c.stat().st_size == size and mastering.sha256(c) == mastering.sha256(content):
@@ -375,12 +376,13 @@ def trash_download(filename: str, content: Path) -> list[str]:
     if not found:
         return []
     gone = []
+    soulseek = folders.soulseek()
     try:
         _to_trash(found)
         gone.append(str(found))
-        if found.is_relative_to(SOULSEEK):
+        if found.is_relative_to(soulseek):
             folder = found.parent
-            while folder != SOULSEEK and folder.is_relative_to(SOULSEEK):
+            while folder != soulseek and folder.is_relative_to(soulseek):
                 if any(f.name not in IGNORED for f in folder.iterdir()):
                     break
                 _to_trash(folder)
@@ -396,7 +398,7 @@ def trash_download(filename: str, content: Path) -> list[str]:
 
 def pick_files(prompt: str) -> list[Path]:
     """The files chosen in a macOS "choose file" dialog; [] if cancelled."""
-    start = SOULSEEK if SOULSEEK.is_dir() else DOWNLOADS
+    start = folders.soulseek() if folders.soulseek().is_dir() else folders.downloads()
     script = [
         "activate",
         f'set picked to choose file with prompt "{prompt.replace(chr(34), "")}" default location '
@@ -421,7 +423,9 @@ def _tag(name: str, payload: bytes) -> bytes:
 
 def append_to_crate(crate_name: str, path: Path, serato_dir: Path | None = None) -> bool:
     """Add `path` at the end of the crate. False if it was there already. Serato must be closed."""
-    serato_dir = serato_dir or serato.SERATO_DIR
+    serato_dir = serato.current_dir(serato_dir)
+    if serato_dir is None:
+        raise AddError("No Serato library is connected")
     if mastering.serato_running():
         raise AddError("Serato is open: close it first")
     crate = next((c for c in serato.list_crates(serato_dir) if c.name == crate_name), None)
@@ -479,8 +483,8 @@ def apply_pending(serato_dir: Path | None = None) -> list[dict]:
     """Add the waiting tracks to their crates, if Serato is closed. The ones done (or failed, with why)."""
     with PENDING_LOCK:
         items = load_pending()
-        if not items or mastering.serato_running():
-            return []
+        if not items or mastering.serato_running() or serato.current_dir(serato_dir) is None:
+            return []  # nothing waiting, Serato open, or no library connected (they wait)
         done, left = [], []
         for item in items:
             path = Path(item["path"])

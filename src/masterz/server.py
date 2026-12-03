@@ -24,7 +24,7 @@ from starlette.concurrency import run_in_threadpool
 from masterz import add as adding
 from masterz import master as mastering
 from masterz import replace as replacing
-from masterz import serato, tags
+from masterz import folders, serato, tags
 from masterz.analysis import Analysis
 from masterz.classify import Rules, classify
 from masterz.measure import Measurement
@@ -83,6 +83,102 @@ def put_settings(s: SettingsIn) -> dict:
     return asdict(load_rules())
 
 
+# Folders: the Serato library and the folders the app uses (folders.py). The start page scans and connects; the
+# settings change any of them later.
+
+def library_dict(lib: serato.Library) -> dict:
+    return {"path": str(lib.path), "display": folders.tilde(lib.path), "where": lib.where,
+            "crates": lib.crates, "tracks": lib.tracks, "empty": lib.empty}
+
+
+def folder_dict(p: Path | None, default: bool = False) -> dict | None:
+    return None if p is None else {"path": str(p), "display": folders.tilde(p), "default": default, "exists": p.is_dir()}
+
+
+@app.get("/api/folders")
+def get_folders() -> dict:
+    root = serato.current_dir()
+    lib = None
+    if root is not None:
+        try:
+            lib = library_dict(serato.inspect(root))
+        except OSError:
+            lib = {"path": str(root), "display": folders.tilde(root), "where": "", "crates": 0, "tracks": 0, "empty": True}
+    return {
+        "serato": lib,
+        "add": folder_dict(folders.add_folder()),
+        "downloads": folder_dict(folders.downloads(), folders.is_default("downloads")),
+        "soulseek": folder_dict(folders.soulseek(), folders.is_default("soulseek")),
+        "backup": folder_dict(mastering.BACKUP_DIR),
+    }
+
+
+@app.post("/api/folders/scan")
+async def scan_folders() -> dict:
+    """Look for `_Serato_` in the usual places (the Music folder, external drives). Read-only."""
+    libraries, looked = await run_in_threadpool(serato.scan)
+    return {"libraries": [library_dict(lib) for lib in libraries], "looked": [folders.tilde(p) for p in looked]}
+
+
+@app.post("/api/folders/pick")
+async def pick_folder(kind: str) -> dict:
+    """Open the Mac's folder dialog; for the Serato library, also say what the folder holds (or why it won't do)."""
+    if kind not in folders.KEYS:
+        raise HTTPException(400, "unknown folder")
+    start = {"serato": Path.home() / "Music", "add": folders.add_folder(), "downloads": folders.downloads(),
+             "soulseek": folders.soulseek()}[kind]
+    prompts = {"serato": "Choose the _Serato_ folder, or the folder that holds it (Music, an external drive)",
+               "add": "Choose the folder added tracks go to", "downloads": "Choose your downloads folder",
+               "soulseek": "Choose Soulseek's downloads folder"}
+    chosen = await run_in_threadpool(folders.pick_folder, prompts[kind], start)
+    if chosen is None:
+        return {"cancelled": True}
+    out: dict = {"cancelled": False, "path": str(chosen), "display": folders.tilde(chosen)}
+    if kind == "serato":
+        try:
+            out["library"] = library_dict(await run_in_threadpool(lambda: serato.inspect(serato.resolve_folder(chosen))))
+        except (ValueError, OSError) as e:
+            out["error"] = str(e)
+    return out
+
+
+@app.put("/api/folders")
+def put_folders(body: dict) -> dict:
+    """Change some folders (only the keys sent); null forgets one. Each is checked before anything is saved."""
+    unknown = set(body) - set(folders.KEYS)
+    if unknown:
+        raise HTTPException(400, f"unknown folder: {', '.join(sorted(unknown))}")
+    changes: dict[str, str | None] = {}
+    for key, value in body.items():
+        if value is None:
+            changes[key] = None
+        elif not isinstance(value, str):
+            raise HTTPException(400, f"{key}: a folder path or null")
+        elif key == "serato":
+            if job and job.running:
+                raise HTTPException(409, "A job is running: wait for it to end before changing the library")
+            try:
+                lib = serato.inspect(serato.resolve_folder(Path(value)))
+            except (ValueError, OSError) as e:
+                raise HTTPException(400, str(e))
+            if lib.empty:
+                raise HTTPException(400, "That library has no crates: it is empty")
+            changes[key] = str(lib.path)
+        else:
+            if not Path(value).is_dir():
+                raise HTTPException(400, f"{key}: {value} isn't a folder")
+            changes[key] = value
+    if changes.get("serato", "") is None and job and job.running:
+        raise HTTPException(409, "A job is running: wait for it to end before changing the library")
+    # Added tracks go into crates by path relative to their drive: the add folder must be on the library's drive
+    library = Path(changes["serato"]) if changes.get("serato") else (serato.current_dir() if "serato" not in changes else None)
+    add = changes["add"] if "add" in changes else (str(folders.add_folder() or "") or None)
+    if library and add and not Path(add).resolve().is_relative_to(serato.drive_root(library)):
+        raise HTTPException(400, "The add folder must be on the same drive as the Serato library")
+    folders.save(**changes)
+    return get_folders()
+
+
 # Jobs
 
 class Job:
@@ -134,14 +230,16 @@ def get_job() -> dict | None:
 
 @app.get("/api/state")
 def get_state() -> dict:
-    return {"serato_running": mastering.serato_running(), "settings": asdict(load_rules()),
-            "backup_dir": str(mastering.BACKUP_DIR), "crates_version": crates_version()}
+    return {"serato_running": mastering.serato_running(), "serato_dir": str(serato.current_dir() or "") or None,
+            "settings": asdict(load_rules()), "backup_dir": str(mastering.BACKUP_DIR),
+            "crates_version": crates_version()}
 
 
 def crates_version() -> str:
     """Changes whenever Serato (or Masterz) writes, adds or removes a crate, or a track waits for one: the app then
     reloads the crates and the open list. 195 file dates: about 1 ms."""
-    files = list((serato.SERATO_DIR / "Subcrates").glob("*.crate")) + [adding.PENDING_FILE]
+    root = serato.current_dir()
+    files = (list((root / "Subcrates").glob("*.crate")) if root else []) + [adding.PENDING_FILE]
     return str(hash(tuple((f.name, f.stat().st_mtime_ns) for f in files if f.exists())))
 
 
@@ -217,8 +315,12 @@ def unmeasured() -> list[Path]:
 def get_analysis() -> dict:
     """The queue, and each crate's share of it: [done, total] for the crates opened (a parent counts its subcrates'
     tracks too), or every crate once "analyse all" was asked; the tracks being measured, the failures, and how many
-    tracks of the crates are neither measured nor asked for ("analyse all" shows while there are some)."""
+    tracks of the crates are neither measured nor asked for ("analyse all" shows while there are some), and the
+    library's size and how much of it is measured (the start page and the sidebar read their state from these)."""
     snap = analysis.snapshot()
+    cache = load_cache()
+    library = [p for p in crate_track_set() if p.exists()]
+    left = [p for p in library if cache_key(p) not in cache]
     crates: dict[str, list[int]] = {}
     if snap["wanted"]:
         by_track = crates_by_track()
@@ -239,7 +341,9 @@ def get_analysis() -> dict:
         "crates": crates,
         "current": sorted(str(p) for p in snap["current"]),
         "errors": snap["errors"],
-        "unqueued": len([p for p in unmeasured() if p not in snap["wanted"]]),
+        "unqueued": len([p for p in left if p not in snap["wanted"]]),
+        "library": len(library),
+        "measured": len(library) - len(left),
     }
 
 

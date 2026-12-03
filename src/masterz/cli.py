@@ -1,4 +1,4 @@
-"""Command line: list crates, analyse, master, undo, and `serve` the app. Only `master` and `undo` change music files."""
+"""Command line: connect a library, list crates, analyse, master, undo, and `serve` the app. Only `master` and `undo` change music files."""
 
 from pathlib import Path
 
@@ -6,6 +6,7 @@ import typer
 from rich.console import Console
 from rich.progress import Progress
 
+from masterz import folders
 from masterz import master as mastering
 from masterz import serato, tags
 from masterz.classify import Rules, classify
@@ -15,15 +16,51 @@ app = typer.Typer(no_args_is_help=True, add_completion=False)
 console = Console()
 
 
+def need_library() -> None:
+    if serato.current_dir() is None:
+        console.print("[red]No Serato library is connected.[/red] Run `masterz connect`, or connect it in the app.")
+        raise typer.Exit(1)
+
+
+@app.command()
+def connect(path: Path | None = typer.Argument(None, help="The _Serato_ folder, or the folder holding it; default: look in the usual places")) -> None:
+    """Connect the Serato library the app and the commands read (the same choice as the app's start page)."""
+    if path is not None:
+        try:
+            candidates = [serato.inspect(serato.resolve_folder(path.expanduser()))]
+        except ValueError as e:
+            console.print(f"[red]{e}[/red]")
+            raise typer.Exit(1)
+    else:
+        candidates, looked = serato.scan()
+        if not candidates:
+            console.print("[red]No _Serato_ folder found[/red] in: " + ", ".join(folders.tilde(p) for p in looked))
+            console.print("Give its folder: `masterz connect /path/to/_Serato_`")
+            raise typer.Exit(1)
+    usable = [c for c in candidates if not c.empty]
+    if not usable:
+        console.print("[red]That library has no crates.[/red]")
+        raise typer.Exit(1)
+    if len(usable) > 1:
+        for c in usable:
+            console.print(f"{folders.tilde(c.path)}  [dim]{c.crates} crates, {c.tracks} tracks[/dim]")
+        console.print("Several libraries found: pick one with `masterz connect <folder>`.")
+        raise typer.Exit(1)
+    folders.save(serato=usable[0].path)
+    console.print(f"Connected {folders.tilde(usable[0].path)}: {usable[0].crates} crates, {usable[0].tracks} tracks.")
+
+
 @app.command()
 def crates() -> None:
     """List Serato crates and their track counts."""
+    need_library()
     for crate in serato.list_crates():
         depth = len(crate.parts) - 1
         console.print(f"{'  ' * depth}{crate.parts[-1]}  [dim]{len(serato.crate_tracks(crate))}[/dim]")
 
 
 def crate_paths(names: list[str]) -> list[Path]:
+    need_library()
     paths: dict[Path, None] = {}
     for name in names:
         found = serato.tracks_under(name)

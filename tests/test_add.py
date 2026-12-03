@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 from mutagen.id3 import ID3, TALB, TIT2, TPE1
 
-from masterz import add, master, report, serato, tags
+from masterz import add, folders, master, report, serato, tags
 from masterz.classify import Rules
 from masterz.measure import measure
 from tests.test_master import make, music
@@ -165,8 +165,8 @@ def test_flac_becomes_the_format_chosen(sandbox, monkeypatch, fmt, suffix):
 
 
 def test_trash_download(sandbox, monkeypatch):
-    monkeypatch.setattr(add, "DOWNLOADS", sandbox / "Downloads")
-    monkeypatch.setattr(add, "SOULSEEK", sandbox / "Soulseek Downloads" / "complete")
+    monkeypatch.setattr(folders, "DEFAULT_DOWNLOADS", sandbox / "Downloads")
+    monkeypatch.setattr(folders, "DEFAULT_SOULSEEK", sandbox / "Soulseek Downloads" / "complete")
     monkeypatch.setattr(Path, "home", lambda: sandbox)
     (sandbox / "Downloads").mkdir()
     (sandbox / ".Trash").mkdir()
@@ -199,12 +199,10 @@ def test_api_check_then_add_into_crate(sandbox, monkeypatch):
     from masterz import replace, server
 
     lib = make_library(sandbox, {"2027%%new house": []})
-    for fn in (serato.list_crates, serato.crate_tracks, serato.tracks_under):
-        monkeypatch.setattr(fn, "__defaults__", (lib,))
-    monkeypatch.setattr(serato, "SERATO_DIR", lib)
+    folders.save(serato=lib)
     monkeypatch.setattr(server, "SETTINGS_FILE", sandbox / "settings.json")
     folder = sandbox / "Users" / "new folder 2027"
-    monkeypatch.setattr(add, "ADD_FOLDER", folder)
+    folders.save(add=folder)
     monkeypatch.setattr(serato, "drive_root", lambda d: sandbox)  # the test library's "drive"
     src = make(sandbox, "mp3-gapless")
     client = TestClient(server.app)

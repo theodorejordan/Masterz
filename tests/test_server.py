@@ -1,15 +1,12 @@
 from fastapi.testclient import TestClient
 
-from masterz import master, report, server, serato
+from masterz import folders, master, report, server, serato
 from tests.test_serato import make_library
 
 
 def test_crates_and_tracks(tmp_path, monkeypatch):
     lib = make_library(tmp_path, {"2027": ["a.mp3"], "2027%%main": ["b.mp3"]})
-    monkeypatch.setattr(serato, "SERATO_DIR", lib)
-    monkeypatch.setattr(serato.list_crates, "__defaults__", (lib,))
-    monkeypatch.setattr(serato.crate_tracks, "__defaults__", (lib,))
-    monkeypatch.setattr(serato.tracks_under, "__defaults__", (lib,))
+    folders.save(serato=lib)
     monkeypatch.setattr(report, "CACHE_FILE", tmp_path / "cache.json")
     monkeypatch.setattr(server, "SETTINGS_FILE", tmp_path / "settings.json")
     monkeypatch.setattr(master, "serato_running", lambda: False)
@@ -23,6 +20,11 @@ def test_crates_and_tracks(tmp_path, monkeypatch):
     assert all(c["modified"] > 0 for c in client.get("/api/crates").json())
 
     assert client.get("/api/state").json()["settings"]["target_lufs"] == -11
+    assert client.get("/api/state").json()["serato_dir"] == str(lib)
+    folders.save(serato=None)
+    assert client.get("/api/state").json()["serato_dir"] is None
+    assert client.get("/api/crates").json() == []  # nothing connected: nothing to show
+    folders.save(serato=lib)
     client.put("/api/settings", json={"target_lufs": -12, "turn_down": False, "limit_budget_db": 2, "punch_floor_db": 11})
     assert client.get("/api/state").json()["settings"]["target_lufs"] == -12
     assert client.put("/api/settings", json={"target_lufs": -30, "turn_down": True, "limit_budget_db": 2, "punch_floor_db": 11}).status_code == 400
@@ -30,8 +32,7 @@ def test_crates_and_tracks(tmp_path, monkeypatch):
 
 def test_audio_only_for_crate_tracks(tmp_path, monkeypatch):
     lib = make_library(tmp_path, {"House": [str(tmp_path / "a.mp3").lstrip("/")]})
-    for fn in (serato.list_crates, serato.crate_tracks):
-        monkeypatch.setattr(fn, "__defaults__", (lib,))
+    folders.save(serato=lib)
     (tmp_path / "a.mp3").write_bytes(b"ID3")
     client = TestClient(server.app)
     assert client.get("/api/audio", params={"path": str(tmp_path / "a.mp3")}).status_code == 200
@@ -55,8 +56,7 @@ def test_replace_check_then_apply(tmp_path, monkeypatch):
     (tmp_path / "new").mkdir()
     old = old_track(tmp_path)
     lib = make_library(tmp_path, {"House": [str(old).lstrip("/")]})
-    for fn in (serato.list_crates, serato.crate_tracks, serato.tracks_under):
-        monkeypatch.setattr(fn, "__defaults__", (lib,))
+    folders.save(serato=lib)
     client = TestClient(server.app)
 
     def check(f):
@@ -77,3 +77,68 @@ def test_replace_check_then_apply(tmp_path, monkeypatch):
     assert replace.replaced_path(old).exists()
     assert client.get("/api/tracks", params={"crate": "House"}).json()[0]["replaced"]
     assert not list(replace.incoming_dir().iterdir())
+
+
+def test_analysis_reports_the_library_size_and_how_much_is_measured(tmp_path, monkeypatch):
+    a, b = tmp_path / "a.mp3", tmp_path / "b.mp3"
+    a.write_bytes(b"x")
+    b.write_bytes(b"y")
+    lib = make_library(tmp_path, {"House": [str(a).lstrip("/"), str(b).lstrip("/"), "gone/missing.mp3"]})
+    folders.save(serato=lib)
+    monkeypatch.setattr(report, "CACHE_FILE", tmp_path / "cache.json")
+    client = TestClient(server.app)
+
+    first = client.get("/api/analysis").json()
+    assert (first["library"], first["measured"]) == (2, 0)  # the missing file isn't counted
+
+    report.save_measurements({report.cache_key(a): {"lufs": -12.0}})
+    second = client.get("/api/analysis").json()
+    assert (second["library"], second["measured"]) == (2, 1)
+
+
+def test_folders_scan_connect_and_change(tmp_path, monkeypatch):
+    lib = make_library(tmp_path, {"House": ["a.mp3"], "House%%deep": ["b.mp3"]})
+    empty = make_library(tmp_path / "usb", {})
+    monkeypatch.setattr(serato, "scan", lambda: ([serato.inspect(lib, "Music folder"), serato.inspect(empty, "USB")], [lib]))
+    client = TestClient(server.app)
+
+    assert client.get("/api/state").json()["serato_dir"] is None
+    found = client.post("/api/folders/scan").json()["libraries"]
+    assert [(f["where"], f["crates"], f["tracks"], f["empty"]) for f in found] == [("Music folder", 2, 2, False), ("USB", 0, 0, True)]
+
+    # an empty library can't be connected, nor a folder with no _Serato_ in it
+    assert client.put("/api/folders", json={"serato": str(empty)}).status_code == 400
+    assert client.put("/api/folders", json={"serato": str(tmp_path / "elsewhere")}).status_code == 400
+    assert client.get("/api/state").json()["serato_dir"] is None
+
+    # connecting by the folder that holds it works as well
+    got = client.put("/api/folders", json={"serato": str(tmp_path)}).json()
+    assert got["serato"]["crates"] == 2 and client.get("/api/state").json()["serato_dir"] == str(lib)
+    assert [c["name"] for c in client.get("/api/crates").json()] == ["House", "House%%deep"]
+
+    # the other folders: checked, reset by null; unknown keys refused; downloads has a default
+    assert got["add"] is None and got["downloads"]["default"] and got["backup"]["path"]
+    new_add = tmp_path / "add here"
+    assert client.put("/api/folders", json={"add": str(new_add)}).status_code == 400  # not a folder
+    new_add.mkdir()
+    assert client.put("/api/folders", json={"add": str(new_add), "downloads": str(new_add)}).json()["add"]["path"] == str(new_add)
+    after = client.put("/api/folders", json={"downloads": None}).json()
+    assert after["downloads"]["default"] and after["add"]["path"] == str(new_add)
+    assert client.put("/api/folders", json={"nope": "x"}).status_code == 400
+    assert client.put("/api/folders", json={"add": 3}).status_code == 400
+
+    # disconnecting brings back the start page's state
+    assert client.put("/api/folders", json={"serato": None}).json()["serato"] is None
+    assert client.get("/api/state").json()["serato_dir"] is None
+
+
+def test_the_add_folder_must_be_on_the_librarys_drive(tmp_path, monkeypatch):
+    lib = make_library(tmp_path, {"House": ["a.mp3"]})
+    other_drive = tmp_path / "Volumes" / "USB" / "adds"
+    other_drive.mkdir(parents=True)
+    monkeypatch.setattr(serato, "drive_root", lambda d: tmp_path / "Volumes" / "OTHER")
+    client = TestClient(server.app)
+    assert client.put("/api/folders", json={"serato": str(lib)}).status_code == 200
+    r = client.put("/api/folders", json={"add": str(other_drive)})
+    assert r.status_code == 400 and "same drive" in r.json()["detail"]
+    assert folders.add_folder() is None

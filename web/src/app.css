@@ -837,7 +837,12 @@ body {
 
 /* ---------- start page ---------- */
 .mz-welcome {
-  margin-block-start: 18vh;
+  /* Centred in the window under the bar. No margin-top (it would pull the whole crate area down and make it
+     scroll); the negative margin cancels main-inner's 80px foot so the page doesn't overflow */
+  display: grid;
+  place-content: center;
+  min-height: calc(100dvh - var(--mz-bar-h));
+  margin-block-end: -80px;
   text-align: center;
 
   & p {

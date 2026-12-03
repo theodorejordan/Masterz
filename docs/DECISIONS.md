@@ -383,6 +383,45 @@ Decided on it:
   drop zone and check summary side by side or one after the other; the Add banner at the top or a line at the
   bottom; a second histogram "after mastering" on the home page; Space to play in the player.
 
+## Welcome screen, start page with states, folders as settings (owner, 2026-12-03)
+
+- **The welcome screen comes first** (owner): until a Serato library is connected, the page shows what Masterz is for (one
+  line, the three steps, "read-only") and one thing to do. "No Serato library found" is the *result* of a search, not
+  the starting point: it only shows after the user pressed **Find my Serato library**. No sidebar and no "Serato closed"
+  dot before a library is connected (they mean nothing yet); only the settings button stays.
+- **Finding the library** (`serato.scan`, `folders.py`): looks in the usual places, not a walk of the disk. Serato keeps
+  `_Serato_` in the Music folder of the main drive and at the root of every external drive it imported from
+  ([What is in the _Serato_ folder?](https://support.serato.com/hc/en-us/articles/204022904-What-is-in-the-Serato-folder),
+  [Backing up and moving your library](https://support.serato.com/hc/en-us/articles/202305054-Backing-up-and-moving-your-library-to-a-new-computer)):
+  `~/Music/_Serato_` and `/Volumes/*/_Serato_`. Read-only. Each one found shows its crates and tracks; **"Use this
+  library"** connects it. An empty one (no crate) shows greyed, "empty library", and can't be connected.
+- **Or point at the folder** (owner): "Choose the folder…" opens the Mac's folder dialog (osascript, as Add tracks does:
+  a browser can't give a real path); the `_Serato_` folder itself or the folder holding it (Music, a drive) both work.
+- **One library at a time.** Several found (internal + external): the user picks one. Merging crates of several
+  `_Serato_` folders (paths relative to each drive, names that repeat) is parked.
+- **The owner sees the welcome once** too: nothing is connected silently, even when `~/Music/_Serato_` exists.
+- **Settings > Folders** (owner: all the ways to find the folder, and the other folders): Serato library (scan, choose,
+  change, disconnect: back to the welcome screen, nothing deleted), **add folder** (no default any more: it was the owner's
+  `new folder 2027` in code; must be on the library's drive, since crates store paths from the drive root), **downloads**
+  and **Soulseek downloads** (defaults `~/Downloads`, SoulseekQt's usual folder; Reset), **backups** (shown, **not
+  settable**: moving it would cut Undo off from the backups already in it). Stored in `reports/folders.json` (git-ignored),
+  `src/masterz/folders.py`; API `/api/folders` (get, put), `/scan`, `/pick`. Nothing can change while a job runs.
+  Tracks waiting for a crate (`pending_crates.json`) wait while no library is connected.
+- **CLI**: `masterz connect [folder]` does the same (scans when no folder is given; refuses several or none). The other
+  commands say so when no library is connected.
+- **Start page states**, computed once (`libraryState`, `api.ts`) and read by the page and the sidebar, so they never
+  disagree: **unconnected** (the welcome screen) · **empty** (connected, no crate: "Make a crate in Serato", sidebar
+  "No crates yet") · **fresh** (nothing measured: **Analyse all** is the one primary button) · **partial** (counts,
+  progress while measuring) · **ready** (where the dashboard, step 7 / `v0.3.0`, will grow). `/api/state` carries
+  `serato_dir`; `/api/analysis` carries `library` and `measured`.
+- Every state of the welcome and the start page shows **"Try the demo · soon"**, disabled: its place is known; step 10
+  (Fly.io) turns it on.
+- Also on the start page: the three steps and the 3 crates changed most recently in Serato (a parent counts its subcrates'
+  tracks, like the sidebar). The sidebar's title carries the crate count; its A–Z / Recent switch hides with fewer than
+  2 crates.
+- BeastUI: built on the `b-empty` CSS classes (no Preact component yet); an `<Empty>` component is a possible BeastUI
+  issue (not opened). Theme stays plain `tool`.
+
 ## Showcase: public demo and public repo (owner, 2026-12-02)
 
 - **Goal**: show Masterz on a resume, not run a service. Visitors (recruiters, mostly) don't have Serato, so the site

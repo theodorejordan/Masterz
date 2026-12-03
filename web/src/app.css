@@ -36,6 +36,11 @@ body {
   color: var(--b-color-text);
 }
 
+/* The welcome screen: no sidebar, the page takes the whole width */
+.app[data-bare] {
+  grid-template: 'bar' var(--mz-bar-h) 'main' minmax(0, 1fr) / minmax(0, 1fr);
+}
+
 .main {
   grid-area: main;
   min-width: 0;
@@ -128,6 +133,16 @@ body {
 
   & > label {
     font-size: var(--b-font-size-0);
+  }
+}
+
+.mz-side-empty {
+  flex: 1;
+  padding: var(--b-space-3);
+
+  & p {
+    margin: 0 0 var(--b-space-1);
+    font-size: var(--b-font-size-1);
   }
 }
 
@@ -841,17 +856,208 @@ body {
      scroll); the negative margin cancels main-inner's 80px foot so the page doesn't overflow */
   display: grid;
   place-content: center;
+  justify-items: center;
+  gap: var(--b-space-8);
   min-height: calc(100dvh - var(--mz-bar-h));
   margin-block-end: -80px;
+  text-align: center;
+}
+
+/* The welcome screen grows when the scan answers: anchored at the top so nothing jumps */
+.mz-welcome-top {
+  place-content: start center;
+  padding-top: clamp(32px, 12dvh, 140px);
+  margin-block-end: 0;
+  min-height: 0;
+}
+
+.mz-home-empty {
+  padding-block: 0;
+}
+
+.mz-home-progress {
+  inline-size: 240px;
+  margin-block-start: var(--b-space-4);
+}
+
+.mz-home-more {
+  display: grid;
+  gap: var(--b-space-6);
+  inline-size: min(560px, 100%);
+  text-align: start;
+}
+
+.mz-steps {
+  display: grid;
+  gap: var(--b-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  & li {
+    display: grid;
+    grid-template-columns: 20px 72px 1fr;
+    align-items: baseline;
+    gap: var(--b-space-2);
+  }
+}
+
+.mz-steps-no {
+  color: var(--b-color-text-muted);
+  font-family: var(--b-font-family-num);
+  font-size: var(--b-font-size-1);
+}
+
+.mz-steps-name {
+  font-weight: var(--b-font-weight-medium);
+  text-transform: var(--b-case);
+}
+
+.mz-home-label {
+  margin: 0 0 var(--b-space-1);
+  color: var(--b-color-text-muted);
+  font-size: var(--b-font-size-1);
+  text-transform: var(--b-case);
+}
+
+.mz-home-recent ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-block-start: var(--b-line-hair) solid var(--b-color-border-subtle);
+
+  & button {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    inline-size: 100%;
+    block-size: 32px;
+    padding: 0 var(--b-space-2);
+    border: 0;
+    border-block-end: var(--b-line-hair) solid var(--b-color-border-subtle);
+    background: none;
+    color: var(--b-color-text);
+    font: inherit;
+    cursor: pointer;
+
+    &:hover {
+      background: color-mix(in srgb, currentColor 5%, transparent);
+    }
+  }
+}
+
+.mz-home-count {
+  color: var(--b-color-text-muted);
+  font-family: var(--b-font-family-num);
+}
+
+/* ---------- finding the Serato library (welcome screen and settings) ---------- */
+.mz-finder {
+  display: grid;
+  gap: var(--b-space-4);
+  justify-items: center;
+  text-align: start;
+
+  .mz-panel & {
+    justify-items: start;
+  }
+}
+
+.mz-panel .mz-finder {
+  margin-top: var(--b-space-3);
+}
+
+.mz-finder-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--b-space-2);
+
+  .mz-panel & {
+    justify-content: flex-start;
+  }
+}
+
+.mz-found {
+  display: grid;
+  gap: var(--b-space-1);
+  max-inline-size: 52ch;
   text-align: center;
 
   & p {
     margin: 0;
   }
+
+  .mz-panel & {
+    text-align: start;
+  }
 }
 
-.mz-welcome-title {
-  margin-block-end: var(--b-space-2) !important;
-  font: var(--b-font-weight-display) 26px / 1.2 var(--b-font-family-display);
-  letter-spacing: 0.06em;
+.mz-found-title {
+  font-weight: var(--b-font-weight-medium);
+}
+
+.mz-libs {
+  display: grid;
+  inline-size: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-block-start: var(--b-line-hair) solid var(--b-color-border-subtle);
+}
+
+.mz-lib {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: 'where act' 'path act' 'count act';
+  align-items: center;
+  column-gap: var(--b-space-4);
+  padding: var(--b-space-2) var(--b-space-2);
+  border-block-end: var(--b-line-hair) solid var(--b-color-border-subtle);
+
+  &[data-empty] > :not(.mz-lib-act) {
+    opacity: var(--b-opacity-disabled);
+  }
+
+  & > .mz-lib-where {
+    grid-area: where;
+    font-weight: var(--b-font-weight-medium);
+  }
+
+  & > .mz-lib-path {
+    grid-area: path;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: var(--b-font-family-mono);
+    font-size: var(--b-font-size-1);
+  }
+
+  & > .mz-muted:not(.mz-lib-act) {
+    grid-area: count;
+  }
+
+  & > .mz-lib-act {
+    grid-area: act;
+  }
+}
+
+.mz-welcome-note {
+  max-inline-size: 60ch;
+  text-align: center;
+  justify-self: center;
+}
+
+/* A folder setting: its path, a note, then the buttons */
+.mz-folder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--b-space-2) var(--b-space-3);
+}
+
+.mz-folder-path {
+  overflow-wrap: anywhere;
+  font-family: var(--b-font-family-mono);
+  font-size: var(--b-font-size-1);
 }

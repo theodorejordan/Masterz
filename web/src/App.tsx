@@ -1,15 +1,17 @@
 // The app: crate tree on the left, the chosen crate's tracks on the right, the running job at the bottom.
 import { Button, Progress, SegmentedControl, Veil } from '@beastui/preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import type { AddFormat, Analysis, Crate, Job, State, Track } from './api.ts';
-import { api, MASTERABLE, statusOf } from './api.ts';
+import type { AddFormat, Analysis, Crate, FolderKey, Job, State, Track } from './api.ts';
+import { api, libraryState, MASTERABLE, statusOf } from './api.ts';
 import type { Source } from './Add.tsx';
 import { AddPanel } from './Add.tsx';
 import type { CrateOrder } from './CrateTree.tsx';
 import { CrateTree } from './CrateTree.tsx';
+import { Home } from './Home.tsx';
 import type { PanelTab } from './Panel.tsx';
 import { PANEL_ID, SidePanel } from './Panel.tsx';
 import { Tracks } from './Tracks.tsx';
+import { Welcome } from './Welcome.tsx';
 
 type Filter = 'all' | 'ready' | 'todo' | 'mastered' | 'redownload';
 const FILTERS: { key: Filter; label: string }[] = [
@@ -25,7 +27,7 @@ const canUndo = (t: Track) => (statusOf(t) === 'mastered' && t.has_backup) || t.
 
 export function App() {
   const [state, setState] = useState<State | null>(null);
-  const [crates, setCrates] = useState<Crate[]>([]);
+  const [crates, setCrates] = useState<Crate[] | null>(null); // null until the first answer
   const [crate, setCrate] = useState<string | null>(null);
   const [tracks, setTracks] = useState<Track[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -234,6 +236,28 @@ export function App() {
 
   // A crate's list shows once all its tracks are measured; until then, the veil shows its share of the analysis.
   const pending = tracks.filter((t) => t.exists && !t.measured);
+  const crateList = crates ?? [];
+  const lib = libraryState(crates, analysis, state);
+  // Before a library is connected there is the welcome screen alone: no sidebar, no Serato state
+  const bare = lib === 'loading' || lib === 'unconnected';
+  // A library connected (or changed, or let go) on the welcome screen or in the settings: everything is read again
+  const reloadLibrary = async () => {
+    const [st, cr, an] = await Promise.all([api.state(), api.crates(), api.analysis()]);
+    setState(st);
+    setCrates(cr);
+    setAnalysis(an);
+  };
+  const connect = async (path: string) => {
+    await api.saveFolders({ serato: path });
+    home();
+    await reloadLibrary();
+  };
+  const foldersChanged = (kind: FolderKey) => {
+    if (kind !== 'serato') return;
+    home();
+    reloadLibrary().catch((e) => setError(e.message));
+  };
+  const analyseAll = () => api.analyseLibrary().then(setAnalysis).catch((e) => setError(e.message));
   const entry = (crate && analysis?.crates[crate]) || null;
   const crateDone = !!entry && entry[0] >= entry[1];
   const waiting = !!crate && pending.length > 0 && ((!!entry && !crateDone && !!analysis?.running) || reloading);
@@ -291,14 +315,16 @@ export function App() {
         : null;
 
   return (
-    <div class="app">
+    <div class="app" data-bare={bare || undefined}>
       <header class="mz-top">
         <button type="button" class="mz-word" onClick={home} title="Back to the start">
           masterz
         </button>
-        <span class="mz-dot" data-on={seratoOpen || undefined}>
-          {seratoOpen ? 'Serato is open: close it to master' : 'Serato closed'}
-        </span>
+        {!bare && (
+          <span class="mz-dot" data-on={seratoOpen || undefined}>
+            {seratoOpen ? 'Serato is open: close it to master' : 'Serato closed'}
+          </span>
+        )}
         <Button
           variant="quiet"
           iconOnly
@@ -315,25 +341,36 @@ export function App() {
         </Button>
       </header>
 
+      {!bare && (
       <nav class="mz-side" aria-label="Crates">
         <div class="mz-section">
           <span>Crates</span>
+          {crateList.length > 0 && <span class="mz-count">{crateList.length}</span>}
           <span class="grow" />
-          {/* Small segmented control: BeastUI issue #9, built here until it ships */}
-          <SegmentedControl
-            class="mz-seg-small"
-            label="Sort crates"
-            value={order}
-            onChange={changeOrder}
-            options={[
-              { value: 'name', label: 'A–Z' },
-              { value: 'recent', label: 'Recent' },
-            ]}
-          />
+          {/* Small segmented control: BeastUI issue #9, built here until it ships. Useless with a single crate. */}
+          {crateList.length > 1 && (
+            <SegmentedControl
+              class="mz-seg-small"
+              label="Sort crates"
+              value={order}
+              onChange={changeOrder}
+              options={[
+                { value: 'name', label: 'A–Z' },
+                { value: 'recent', label: 'Recent' },
+              ]}
+            />
+          )}
         </div>
-        <div class="mz-tree">
-          <CrateTree crates={crates} selected={opening ?? crate} progress={inProgress} job={jobPct} order={order} onSelect={open} />
-        </div>
+        {lib === 'empty' ? (
+          <div class="mz-side-empty">
+            <p>No crates yet</p>
+            <p class="mz-muted">Crates made in Serato show here as soon as it writes them.</p>
+          </div>
+        ) : (
+          <div class="mz-tree">
+            <CrateTree crates={crateList} selected={opening ?? crate} progress={inProgress} job={jobPct} order={order} onSelect={open} />
+          </div>
+        )}
         {analysis && (analysis.running || analysis.unqueued > 0) && (
           <div class="mz-side-foot">
             {analysis.running && (
@@ -353,7 +390,7 @@ export function App() {
                 type="button"
                 class="mz-link"
                 title="Measure every track never measured, so every crate opens without waiting"
-                onClick={() => api.analyseLibrary().then(setAnalysis).catch((e) => setError(e.message))}
+                onClick={analyseAll}
               >
                 Analyse all · {analysis.unqueued.toLocaleString('en')} left
               </button>
@@ -361,6 +398,7 @@ export function App() {
           </div>
         )}
       </nav>
+      )}
 
         <main
           class={dropOver ? 'main main-drop' : 'main'}
@@ -379,11 +417,16 @@ export function App() {
           }}
         >
           <Veil class="main-inner" busy={!!veil} title={veil?.title ?? ''} content={veil?.content} delay={veil?.delay}>
-          {!crate ? (
-            <div class="mz-welcome">
-              <p class="mz-welcome-title">Pick a crate</p>
-              <p class="mz-muted">A parent crate shows every track of its subcrates too.</p>
-            </div>
+          {lib === 'unconnected' ? (
+            <Welcome onUse={connect} />
+          ) : !crate ? (
+            <Home
+              lib={lib}
+              crates={crates ?? []}
+              analysis={analysis}
+              onOpen={open}
+              onAnalyseAll={analyseAll}
+            />
           ) : (
             <>
               <div class="mz-head">
@@ -478,6 +521,7 @@ export function App() {
           setState(s);
           refreshTracks();
         }}
+        onFoldersChanged={foldersChanged}
       />
       {/* Analysis shows in the veil and the crate tree, never here; once done, here only if some tracks failed */}
       {job && !job.running ? (

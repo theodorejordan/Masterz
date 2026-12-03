@@ -11,7 +11,22 @@ export type Settings = {
   ceiling_dbtp: number;
 };
 
-export type State = { serato_running: boolean; settings: Settings; backup_dir: string; crates_version: string };
+export type State = {
+  serato_running: boolean;
+  serato_dir: string | null; // the connected library; null until one is connected
+  settings: Settings;
+  backup_dir: string;
+  crates_version: string;
+};
+
+/** A `_Serato_` folder and what it holds. */
+export type Library = { path: string; display: string; where: string; crates: number; tracks: number; empty: boolean };
+export type Folder = { path: string; display: string; default: boolean; exists: boolean };
+export type Folders = { serato: Library | null; add: Folder | null; downloads: Folder; soulseek: Folder; backup: Folder };
+export type FolderKey = 'serato' | 'add' | 'downloads' | 'soulseek';
+export type Scan = { libraries: Library[]; looked: string[] };
+/** What the Mac's folder dialog gave back; for the Serato library, what the folder holds or why it won't do. */
+export type FolderPick = { cancelled: boolean; path?: string; display?: string; library?: Library; error?: string };
 
 export type MasterzInfo = { mode: string; gain: number; limit: number; lufs_before: number; lufs_after: number; date: string };
 
@@ -59,7 +74,25 @@ export type Analysis = {
   current: string[]; // paths being measured
   errors: string[]; // failures of the running run, or of the last one
   unqueued: number; // tracks of the crates neither measured nor asked for
+  library: number; // tracks of the crates that exist on disk
+  measured: number; // of those, already measured
 };
+
+/**
+ * What the start page and the sidebar show. One state, read by both, so they never disagree.
+ * loading: nothing known yet (no flash of another state) · unconnected: no Serato library connected yet (the welcome
+ * screen: purpose, then finding the library) · empty: connected, no crate · fresh: nothing measured ·
+ * partial: some measured · ready: every track measured.
+ */
+export type LibraryState = 'loading' | 'unconnected' | 'empty' | 'fresh' | 'partial' | 'ready';
+
+export function libraryState(crates: Crate[] | null, analysis: Analysis | null, state: State | null): LibraryState {
+  if (!crates || !analysis || !state) return 'loading';
+  if (!state.serato_dir) return 'unconnected';
+  if (crates.length === 0) return 'empty';
+  if (analysis.measured === 0) return 'fresh';
+  return analysis.measured < analysis.library ? 'partial' : 'ready';
+}
 
 /** A dropped file checked against the track it would replace. Nothing written yet. */
 export type ReplaceCheck = {
@@ -120,6 +153,10 @@ async function call<T>(method: string, url: string, body?: unknown): Promise<T> 
 export const api = {
   state: () => call<State>('GET', '/api/state'),
   crates: () => call<Crate[]>('GET', '/api/crates'),
+  folders: () => call<Folders>('GET', '/api/folders'),
+  scanFolders: () => call<Scan>('POST', '/api/folders/scan'),
+  pickFolder: (kind: FolderKey) => call<FolderPick>('POST', `/api/folders/pick?kind=${kind}`),
+  saveFolders: (changes: Partial<Record<FolderKey, string | null>>) => call<Folders>('PUT', '/api/folders', changes),
   tracks: (crate: string) => call<Track[]>('GET', `/api/tracks?crate=${encodeURIComponent(crate)}`),
   job: () => call<Job | null>('GET', '/api/job'),
   analysis: () => call<Analysis>('GET', '/api/analysis'),

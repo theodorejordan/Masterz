@@ -51,6 +51,7 @@ Once migrated:
 ```sh
 uv sync
 uv run pytest
+uv run masterz connect                     # connect the Serato library (or give its folder); the app's welcome screen does the same
 uv run masterz crates                      # Serato crates with track counts
 uv run masterz report 2027 "2027 reste"    # measure crates (subcrates included) → reports/<name>.md and .csv
 uv run masterz master "<crate>"            # master in place (asks first; Serato must be closed)
@@ -61,7 +62,9 @@ cd web && npm run dev                      # frontend dev server on :5173, API p
 Needs ffmpeg and mp3gain (`brew install ffmpeg mp3gain`).
 
 ## Code map
-- `src/masterz/serato.py`: reads Serato crates (tag format, paths). Read-only.
+- `src/masterz/folders.py`: where things are (settings in `reports/folders.json`): the connected Serato library, add folder,
+  downloads, Soulseek. Nothing personal in code; no library until the user connects one.
+- `src/masterz/serato.py`: reads Serato crates (tag format, paths), finds libraries (`scan`, `inspect`). Read-only.
 - `src/masterz/measure.py`: one ffmpeg pass per track: loudness, LRA, true/sample peak (ffmpeg `ebur128`), overs,
   treble cutoff (numpy FFT), quality label.
 - `src/masterz/classify.py`: pure rules: verdict (in range / bring up / turn down / loud), planned gain,
@@ -77,5 +80,6 @@ Needs ffmpeg and mp3gain (`brew install ffmpeg mp3gain`).
 - `src/masterz/report.py`: parallel measuring with a cache, Markdown + CSV report.
 - `src/masterz/cli.py`: the `masterz` command.
 - `src/masterz/server.py`: the app's API (crates, tracks, one background job at a time, settings) + serves `web/dist`.
-- `web/src/`: the app (Preact + TS). `api.ts` (types, calls, `statusOf`), `App.tsx` (layout, toolbar, job bar,
-  settings), `CrateTree.tsx`, `Tracks.tsx` (table, loudness line, tags), `Replace.tsx` (drop zone), `Add.tsx` (add tracks panel), `styles.css` (AttaqueDéfense's look).
+- `web/src/`: the app (Preact + TS). `api.ts` (types, calls, `statusOf`, `libraryState`), `App.tsx` (layout, toolbar, job bar,
+  settings), `Welcome.tsx` + `LibraryFinder.tsx` (first screen: find the library), `Home.tsx` (start page), `Folders.tsx`
+  (settings tab), `CrateTree.tsx`, `Tracks.tsx` (table, loudness line, tags), `Replace.tsx` (drop zone), `Add.tsx` (add tracks panel), `app.css` (on BeastUI's tokens).

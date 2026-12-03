@@ -14,7 +14,7 @@ Last updated: 2026-12-03. Update this file whenever a step starts or ends, or a 
 | 6 | Next features: replace a track by a better copy (MP3 done, Serato test passed) | Done (2026-11-14) |
 | 7 | Add a downloaded track to a crate (check, name, caps, format, master, into the crate) | Done (2026-11-19): Serato test passed |
 | 8 | Redesign on BeastUI `tool` (mockups, then migration screen by screen) | In progress: mockups done (2026-11-27), migration steps 1–6 done, `styles.css` removed (2026-12-03) |
-| 9 | Installable by others: paths as settings, first-launch setup, README, licence, history check, repo public | Planned (2026-12-02), after step 8 |
+| 9 | Installable by others: paths as settings, first-launch setup, README, licence, history check, repo public | Planned (2026-12-02), after step 8; paths as settings + first-launch screen built early (2026-12-03) |
 | 10 | Public demo on Fly.io: demo crate + drop a track, same code in a demo mode | Planned (2026-12-02), after step 9 |
 | 11 | Optional: short video and case study for the resume | Planned (2026-12-02) |
 
@@ -40,12 +40,22 @@ Last updated: 2026-12-03. Update this file whenever a step starts or ends, or a 
       `<Progress>`); the job bar at the foot uses `<Progress>` too.
    6. **Done (2026-12-03)**: Replace and Add. Secondary buttons (Master stays the only filled one), `b-tag` quality
       tags, the drop zone and the check (`mz-drop`, `mz-verdict*`, `mz-add*`) on BeastUI's tokens.
-   7. Home page: needs new API data (library-wide figures, loudness spread, quality, play counts from Serato's
+   7a. **Done (2026-12-03), not committed yet**: welcome screen and start page with states (docs/DECISIONS.md > Welcome
+      screen). Nothing is shown of the app until a Serato library is connected: purpose, then "Find my Serato library"
+      (scan the usual places) or "Choose the folder…"; the result (found / not found) comes after. Then the start page
+      (fresh / partial / ready / empty) and the sidebar read one state (`libraryState`). Settings gain a **Folders** tab:
+      Serato library (scan, choose, change, disconnect), add folder, downloads, Soulseek, backups (shown, fixed).
+      `masterz connect` does the same from the CLI. This pulls the folder part of step 9 forward (paths as settings).
+      "Try the demo · soon" shown greyed (step 10 wires it). Checked by eye (dark and light) on fake libraries; the
+      Mac's folder dialog (osascript `choose folder`) **not tried** in the browser: try it once.
+      **To do by the owner**: restart `masterz serve`, click through the welcome once (your library is not connected
+      by default), then set **Add folder** in Settings > Folders (it used to be fixed in code, no default any more).
+   7. Home dashboard (the "ready" state grows into it, `v0.3.0`): needs new API data (library-wide figures, loudness spread, quality, play counts from Serato's
       `SERATO_PLAYCOUNT`, progress by crate).
    8. **Half done (2026-12-03)**: `styles.css` is gone (fonts moved to `main.tsx`, the rest in `app.css`).
       **To do**: look at every screen in the browser, light and dark (not checked by eye: no `uv` in the
       assistant's shell), before/after screenshots for BeastUI's case study, release `v0.2.0` (version bump).
-      Then the home page (7), planned as `v0.3.0` (owner, 2026-12-03).
+      Then the home dashboard (7), planned as `v0.3.0` (owner, 2026-12-03).
    Rekordbox stays hidden. BeastUI issues #6–#12 track what's built locally meanwhile.
 000. **After the redesign: showcase (steps 9–11, planned 2026-12-02)**, see docs/DECISIONS.md > Showcase. Step 9
    first: personal paths (`add.py:34` add folder, `add.py:343` Downloads/Soulseek, `serato.py:12`, backup folder)

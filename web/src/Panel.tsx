@@ -1,17 +1,19 @@
-// The side panel, opened from the top right: mastering, appearance, how to read, about.
+// The side panel, opened from the top right: mastering, folders, appearance, how to read, about.
 // Non-modal (BeastUI issue #6, built here until it ships): the page stays usable; a click anywhere else or Escape
 // closes it, and the button that opens it toggles it.
 import { Button, Field, NumberInput, SegmentedControl, Switch } from '@beastui/preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { State } from './api.ts';
+import type { FolderKey, State } from './api.ts';
 import { api } from './api.ts';
+import { FoldersTab } from './Folders.tsx';
 import { Guide } from './Guide.tsx';
 
-export type PanelTab = 'mastering' | 'appearance' | 'guide' | 'about';
+export type PanelTab = 'mastering' | 'folders' | 'appearance' | 'guide' | 'about';
 export const PANEL_ID = 'side-panel';
 
 const TABS = [
   { value: 'mastering', label: 'Mastering' },
+  { value: 'folders', label: 'Folders' },
   { value: 'appearance', label: 'Appearance' },
   { value: 'guide', label: 'How to read' },
   { value: 'about', label: 'About' },
@@ -24,6 +26,7 @@ export function SidePanel(props: {
   onClose: () => void;
   state: State | null;
   onSaved: (s: State) => void;
+  onFoldersChanged: (kind: FolderKey) => void;
 }) {
   const ref = useRef<HTMLElement>(null);
 
@@ -44,7 +47,7 @@ export function SidePanel(props: {
   }, [props.open]);
 
   return (
-    <section class="mz-panel" id={PANEL_ID} ref={ref} data-open={props.open || undefined} aria-label="Settings, how to read, about" inert={!props.open}>
+    <section class="mz-panel" id={PANEL_ID} ref={ref} data-open={props.open || undefined} aria-label="Settings, folders, how to read, about" inert={!props.open}>
       <div class="mz-panel-head">
         <SegmentedControl label="Panel" options={TABS} value={props.tab} onChange={props.onTab} />
         <span class="grow" />
@@ -56,6 +59,7 @@ export function SidePanel(props: {
       </div>
       <div class="mz-panel-body">
         {props.tab === 'mastering' && props.state && <Mastering state={props.state} onSaved={props.onSaved} />}
+        {props.tab === 'folders' && <FoldersTab onChanged={props.onFoldersChanged} />}
         {props.tab === 'appearance' && <Appearance />}
         {props.tab === 'guide' && props.state && <Guide settings={props.state.settings} />}
         {props.tab === 'about' && <About />}
@@ -139,9 +143,6 @@ function Mastering(props: { state: State; onSaved: (s: State) => void }) {
           Save
         </Button>
       </div>
-      <p class="b-field__hint">
-        Backups: <span class="b-keep">{props.state.backup_dir}</span>
-      </p>
     </div>
   );
 }

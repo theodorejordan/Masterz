@@ -220,48 +220,6 @@ body {
   }
 }
 
-.player {
-  padding: 6px 4px 10px;
-}
-
-.player-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 10px;
-}
-
-.play {
-  min-width: 108px;
-}
-
-.wave {
-  display: block;
-  width: 100%;
-  height: 64px;
-  cursor: crosshair;
-}
-
-.wave-bar {
-  stroke: var(--ink);
-  stroke-width: 0.8;
-  vector-effect: non-scaling-stroke;
-}
-
-.wave-excerpt {
-  fill: var(--ground);
-  stroke: var(--ink);
-  stroke-width: 1;
-  vector-effect: non-scaling-stroke;
-}
-
-.wave-head {
-  stroke: var(--danger);
-  stroke-width: 1.5;
-  vector-effect: non-scaling-stroke;
-}
-
 /* While mastering or restoring: the list is veiled, the job is in front. The veil covers the whole list
    (main-inner grows with it), not just the visible part, so rows scrolled into view are veiled too. */
 .main-inner {

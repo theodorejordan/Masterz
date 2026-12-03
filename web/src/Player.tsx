@@ -1,6 +1,7 @@
 // Listen to a 45 s excerpt of a track, on its waveform. Mastered tracks: switch Before (the backup) / After.
 // Trackpad: pinch to zoom around the pointer, two-finger swipe to move along the track.
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { Button, SegmentedControl } from '@beastui/preact';
 import type { Track } from './api.ts';
 
 type Wave = { duration: number; min: number[]; max: number[]; suggested_start: number; excerpt: number };
@@ -142,7 +143,7 @@ export function Player(props: { track: Track }) {
   }
 
   return (
-    <div class="player">
+    <div class="mz-player">
       <audio
         ref={audio}
         src={url('audio', track.path, 'current')}
@@ -151,39 +152,41 @@ export function Player(props: { track: Track }) {
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
       />
-      <div class="player-controls">
-        <button class="btn btn-small play" onClick={() => (playing ? audio.current!.pause() : play())} disabled={!wave}>
+      <div class="mz-player-controls">
+        <Button onClick={() => (playing ? audio.current!.pause() : play())} disabled={!wave}>
           {playing ? 'Pause' : 'Play excerpt'}
-        </button>
+        </Button>
         {canCompare && (
-          <div class="seg" role="group" aria-label="Version">
-            <button aria-pressed={source === 'before'} onClick={() => source !== 'before' && switchTo('before')}>
-              Before
-            </button>
-            <button aria-pressed={source === 'current'} onClick={() => source !== 'current' && switchTo('current')}>
-              After
-            </button>
-          </div>
+          <SegmentedControl
+            label="Version"
+            value={source}
+            onChange={(v) => v !== source && switchTo(v)}
+            options={[
+              { value: 'before', label: 'Before' },
+              { value: 'current', label: 'After' },
+            ]}
+          />
         )}
-        <span class="caption">
+        <span class="mz-muted">
           {wave
             ? `${clock(from)} – ${clock(Math.min(from + excerpt, wave.duration))} · click to move it, pinch to zoom`
             : 'Loading…'}
         </span>
         {view && (
-          <button class="btn-link" onClick={() => setView(null)}>
+          // A link-looking button: BeastUI issue #8, built here until it ships
+          <button type="button" class="mz-link" onClick={() => setView(null)}>
             Whole track ({clock(a0)} – {clock(b0)} shown)
           </button>
         )}
-        {error && <span class="error">{error}</span>}
+        {error && <span class="b-field__error">{error}</span>}
       </div>
       {wave && (
-        <svg ref={svg} class="wave" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" onClick={pick} role="img" aria-label="Waveform">
-          <rect x={x(from)} y={0} width={x(from + excerpt) - x(from)} height={H} class="wave-excerpt" />
+        <svg ref={svg} class="mz-wave" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" onClick={pick} role="img" aria-label="Waveform">
+          <rect x={x(from)} y={0} width={x(from + excerpt) - x(from)} height={H} class="mz-wave-excerpt" />
           {bars.map((b, i) => (
-            <line key={i} x1={b.x} x2={b.x} y1={b.top} y2={b.bottom} class="wave-bar" />
+            <line key={i} x1={b.x} x2={b.x} y1={b.top} y2={b.bottom} class="mz-wave-bar" />
           ))}
-          <line x1={x(time)} x2={x(time)} y1={0} y2={H} class="wave-head" />
+          <line x1={x(time)} x2={x(time)} y1={0} y2={H} class="mz-wave-head" />
         </svg>
       )}
     </div>

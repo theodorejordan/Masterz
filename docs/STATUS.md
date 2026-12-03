@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-02. Update this file whenever a step starts or ends, or a discussion is settled.
+Last updated: 2026-12-03. Update this file whenever a step starts or ends, or a discussion is settled.
 
 ## Roadmap
 
@@ -13,7 +13,7 @@ Last updated: 2026-12-02. Update this file whenever a step starts or ends, or a 
 | 5 | Polish, `v0.1.0` | Done (2026-11-11): `v0.1.0` released |
 | 6 | Next features: replace a track by a better copy (MP3 done, Serato test passed) | Done (2026-11-14) |
 | 7 | Add a downloaded track to a crate (check, name, caps, format, master, into the crate) | Done (2026-11-19): Serato test passed |
-| 8 | Redesign on BeastUI `tool` (mockups, then migration screen by screen) | In progress: mockups done (2026-11-27), migration steps 1–3 done (2026-12-02) |
+| 8 | Redesign on BeastUI `tool` (mockups, then migration screen by screen) | In progress: mockups done (2026-11-27), migration steps 1–4 done (2026-12-03) |
 | 9 | Installable by others: paths as settings, first-launch setup, README, licence, history check, repo public | Planned (2026-12-02), after step 8 |
 | 10 | Public demo on Fly.io: demo crate + drop a track, same code in a demo mode | Planned (2026-12-02), after step 9 |
 | 11 | Optional: short video and case study for the resume | Planned (2026-12-02) |
@@ -33,7 +33,8 @@ Last updated: 2026-12-02. Update this file whenever a step starts or ends, or a 
       `b-table` with BeastUI's sort and checkboxes, `b-tag` tags (warn = yellow), status glyphs with the change in
       dB, the 88 px loudness line (−20 … −4), the other-crates tag with its "also in" list on hover or click
       (local until BeastUI #10 and #12). The old table's CSS is gone from `styles.css`.
-   4. Player in the open row (10,000 points, BeastUI #7 worked around).
+   4. **Done (2026-12-03)**: player. Play, Before / After (segmented) and the link on BeastUI's controls; the
+      waveform stays ours (`mz-wave*` in `app.css`, BeastUI's colours). The old `.player` CSS is gone.
    5. Mastering veil (`b-veil`) over the whole crate.
    6. Replace and Add.
    7. Home page: needs new API data (library-wide figures, loudness spread, quality, play counts from Serato's

@@ -4,6 +4,23 @@
  * Mockup: docs/DECISIONS.md > Redesign on BeastUI.
  */
 
+/* BeastUI sets no body style (an app's own choice): as its docs do */
+html {
+  background: var(--b-color-surface); /* also behind the body: no white canvas showing at the edges */
+}
+
+body {
+  margin: 0;
+  background: var(--b-color-surface);
+  color: var(--b-color-text);
+  font: var(--b-font-weight-regular) var(--b-font-size-2) / var(--b-font-line-height-2) var(--b-font-family-ui);
+  -webkit-font-smoothing: antialiased;
+}
+
+* {
+  box-sizing: border-box;
+}
+
 /* ---------- layout: top bar, crates on the left, the crate on the right ---------- */
 .app {
   /* BeastUI docs' top bar (apps/docs/src/styles/docs.css, .docs-bar): a control with 12px above and below, and its

@@ -43,7 +43,7 @@ export function Guide(props: { settings: Settings }) {
       </dl>
 
       <h3>The loudness line</h3>
-      <p class="caption">From −20 (left) to −4 LUFS (right). The box is the target range.</p>
+      <p class="mz-muted">From −20 (left) to −4 LUFS (right). The box is the target range.</p>
       <ul class="legend">
         <li>
           {line(-10.9, null, false)}

@@ -21,6 +21,8 @@
 
 .main {
   grid-area: main;
+  min-width: 0;
+  overflow-y: auto;
 }
 
 .grow {
@@ -374,12 +376,8 @@
 }
 
 /* ---------- a crate: title, toolbar, tracks. One 24px edge for the title, the filters, the checkboxes ---------- */
-.main {
-  --gutter: 0px; /* the old veil's (.mask) inset: the table runs edge to edge now */
-  padding: 0;
-}
-
 .main-inner {
+  min-height: 100%; /* the veil (b-veil-region) covers all of it */
   padding: 0 0 80px;
 }
 
@@ -625,9 +623,15 @@
   }
 }
 
-/* The veils (opening a crate, a job, an analysis) cover the table's sticky header too (it sits at z-index 1) */
-.mask {
+/* BeastUI's Veil covers the whole crate, the table's sticky header too (it sits at z-index 1) */
+.b-veil {
   z-index: 2;
+}
+
+.mz-veil-pct {
+  font-family: var(--b-font-family-num);
+  font-size: var(--b-font-size-3);
+  color: var(--b-color-text);
 }
 
 /* ---------- player: the waveform is Masterz's own piece; its controls are BeastUI's ---------- */
@@ -672,4 +676,160 @@
   stroke: var(--b-color-danger);
   stroke-width: 1.5;
   vector-effect: non-scaling-stroke;
+}
+
+/* ---------- job bar: the result of a job, at the foot of the window ---------- */
+.mz-jobbar {
+  position: fixed;
+  inset-inline: 0;
+  inset-block-end: 0;
+  z-index: 3; /* above the veil and the side panel, across the whole width */
+  border-block-start: var(--b-line-hair) solid var(--b-color-border-strong);
+  background: var(--b-color-surface-raised);
+}
+
+.mz-jobbar-row {
+  display: flex;
+  align-items: center;
+  gap: var(--b-space-3);
+  padding: var(--b-space-3) var(--b-space-6);
+}
+
+.mz-danger {
+  color: var(--b-color-danger);
+}
+
+.mz-failures {
+  max-height: 30vh;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0 var(--b-space-6) var(--b-space-3) var(--b-space-8);
+  font-size: var(--b-font-size-1);
+}
+
+/* ---------- replace and add: Masterz's own drop zone and checks, on BeastUI's controls and tokens ---------- */
+.mz-replace {
+  padding: var(--b-space-2) 0 var(--b-space-3);
+}
+
+.mz-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--b-space-2);
+  padding: var(--b-space-6) var(--b-space-4);
+  border: var(--b-line-hair) dashed var(--b-color-border-strong);
+  border-radius: var(--b-radius-3);
+  text-align: center;
+  cursor: pointer;
+
+  &:has(:focus-visible) {
+    outline: var(--b-line-bold) solid var(--b-color-text);
+    outline-offset: 2px;
+  }
+}
+
+.mz-drop-over {
+  border-color: var(--b-color-text);
+  background: var(--b-color-surface-raised);
+}
+
+/* Files dropped on the crate */
+.main-drop {
+  outline: var(--b-line-hair) dashed var(--b-color-text);
+  outline-offset: -6px;
+  background: var(--b-color-surface-raised);
+}
+
+/* The check, most important first: quality, timing, then mastering */
+.mz-verdict {
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  gap: var(--b-space-2) var(--b-space-4);
+  align-items: baseline;
+  margin-block-start: var(--b-space-4);
+
+  & p {
+    margin: 0;
+  }
+}
+
+.mz-verdict-label {
+  color: var(--b-color-text-muted);
+  font-size: var(--b-font-size-0);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.mz-verdict-main {
+  margin-block-start: var(--b-space-1) !important;
+  font-weight: var(--b-font-weight-medium);
+}
+
+.mz-verdict-actions {
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  gap: var(--b-space-3);
+}
+
+.mz-arrow {
+  color: var(--b-color-text-muted);
+  padding-inline: var(--b-space-1);
+}
+
+.mz-diagnosis p + p {
+  margin-block-start: var(--b-space-1);
+}
+
+.mz-quality .b-tag {
+  margin-inline-end: 2px;
+}
+
+/* Add tracks: the checks of the picked files, the ones waiting for a decision */
+.mz-add {
+  display: grid;
+  gap: var(--b-space-2);
+  padding: var(--b-space-3) var(--b-space-4);
+  border: var(--b-line-hair) solid var(--b-color-border-strong);
+  background: var(--b-color-surface-raised);
+
+  & > p {
+    display: flex;
+    align-items: center;
+    gap: var(--b-space-1);
+    margin: 0;
+  }
+}
+
+.mz-add-row {
+  display: flex;
+  align-items: center;
+  gap: var(--b-space-2);
+  min-height: var(--b-size-row, 32px);
+  border-block-start: var(--b-line-hair) solid var(--b-color-border-subtle);
+}
+
+.mz-add-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--b-font-weight-medium);
+}
+
+/* ---------- start page ---------- */
+.mz-welcome {
+  margin-block-start: 18vh;
+  text-align: center;
+
+  & p {
+    margin: 0;
+  }
+}
+
+.mz-welcome-title {
+  margin-block-end: var(--b-space-2) !important;
+  font: var(--b-font-weight-display) 26px / 1.2 var(--b-font-family-display);
+  letter-spacing: 0.06em;
 }

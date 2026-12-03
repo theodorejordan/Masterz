@@ -1,4 +1,5 @@
 // Replace a track by a better copy: drop the file, Masterz checks it lines up with the old one, then replace.
+import { Button } from '@beastui/preact';
 import { useState } from 'preact/hooks';
 import type { ReplaceCheck, Track } from './api.ts';
 import { api } from './api.ts';
@@ -28,9 +29,9 @@ export function ReplacePanel(props: { track: Track; canWrite: boolean; why: stri
   const checking = file && !result && !error;
 
   return (
-    <div class="replace" onClick={(e) => e.stopPropagation()}>
+    <div class="mz-replace" onClick={(e) => e.stopPropagation()}>
       <label
-        class={over ? 'drop drop-over' : 'drop'}
+        class={over ? 'mz-drop mz-drop-over' : 'mz-drop'}
         onDragOver={(e) => {
           e.preventDefault();
           setOver(true);
@@ -42,7 +43,7 @@ export function ReplacePanel(props: { track: Track; canWrite: boolean; why: stri
           take(e.dataTransfer?.files[0]);
         }}
       >
-        <input type="file" accept="audio/*,.mp3,.flac,.wav,.aif,.aiff" class="visually-hidden" onChange={(e) => take(e.currentTarget.files?.[0])} />
+        <input type="file" accept="audio/*,.mp3,.flac,.wav,.aif,.aiff" class="mz-hidden" onChange={(e) => take(e.currentTarget.files?.[0])} />
         {checking ? (
           <span>checking {file!.name}…</span>
         ) : (
@@ -50,25 +51,25 @@ export function ReplacePanel(props: { track: Track; canWrite: boolean; why: stri
             Drop the better copy of <strong>{track.name}</strong> here, or click to pick it
           </span>
         )}
-        <span class="caption">Same track, same edit. Its cues, beatgrid, play count and crates stay.</span>
+        <span class="mz-muted">Same track, same edit. Its cues, beatgrid, play count and crates stay.</span>
       </label>
 
-      {error && <p class="error">{error}</p>}
+      {error && <p class="b-field__error">{error}</p>}
       {result && !result.ok && !result.quality && (
-        <p class="error">
+        <p class="b-field__error">
           {file?.name}: {result.problem}. Nothing was changed.
         </p>
       )}
       {result && !result.ok && result.quality && (
-        <div class="verdict">
-          <p class="verdict-label">Quality</p>
+        <div class="mz-verdict">
+          <p class="mz-verdict-label">Quality</p>
           <p>
             <QualityText quality={track.quality ?? track.format.toUpperCase()} flags={track.flags ?? []} cutoff={track.cutoff_khz} />
-            <span class="arrow"> → </span>
+            <span class="mz-arrow"> → </span>
             <QualityText quality={result.quality} flags={result.flags} cutoff={result.new.cutoff_khz} />
           </p>
-          <p class="verdict-label">Replace</p>
-          <p class="verdict-main danger">✗ Can't replace: {result.problem}. Nothing was changed.</p>
+          <p class="mz-verdict-label">Replace</p>
+          <p class="mz-verdict-main mz-danger">✗ Can't replace: {result.problem}. Nothing was changed.</p>
         </div>
       )}
       {result?.ok && <Verdict track={track} result={result} canWrite={props.canWrite} why={props.why}
@@ -92,36 +93,32 @@ function Verdict(props: { track: Track; result: ReplaceCheck; canWrite: boolean;
         ? `Turned down: ${r.new.lufs.toFixed(1)} → about ${after.toFixed(1)} LUFS`
         : `${r.new.lufs.toFixed(1)} LUFS: nothing to do`;
   return (
-    <div class="verdict">
-      <p class="verdict-label">Quality</p>
+    <div class="mz-verdict">
+      <p class="mz-verdict-label">Quality</p>
       <div>
         <p>
           <QualityText quality={t.quality ?? t.format.toUpperCase()} flags={t.flags ?? []} cutoff={t.cutoff_khz} />
-          <span class="arrow"> → </span>
+          <span class="mz-arrow"> → </span>
           <QualityText quality={r.quality} flags={r.flags} cutoff={r.new.cutoff_khz} />
         </p>
-        <p class={better ? 'verdict-main status-good' : sameQuality ? 'verdict-main' : 'verdict-main danger'}>
+        <p class={better ? 'mz-verdict-main' : sameQuality ? 'mz-verdict-main' : 'mz-verdict-main mz-danger'}>
           {better ? '✓ Better copy' : sameQuality ? '= Same quality as the old file' : `✗ Not better: ${whyBad(r.flags)}. Look for another one.`}
         </p>
       </div>
-      <p class="verdict-label">Timing</p>
+      <p class="mz-verdict-label">Timing</p>
       <TimingText r={r} />
-      <p class="verdict-label">Then</p>
+      <p class="mz-verdict-label">Then</p>
       <p>{then}</p>
-      <div class="replace-actions verdict-actions">
-        <button
-          class={better ? 'btn btn-ink' : 'btn'}
-          disabled={!props.canWrite}
-          title={props.canWrite ? undefined : props.why}
-          onClick={props.onReplace}
-        >
+      <div class="mz-verdict-actions">
+        {/* Replace and master is a secondary button: the only filled button on screen is Master */}
+        <Button disabled={!props.canWrite} title={props.canWrite ? undefined : props.why} onClick={props.onReplace}>
           {(r.needs_ok ? 'Repair and replace' : better ? 'Replace' : 'Replace anyway') +
             (better && !r.redownload && (r.verdict === 'bring-up' || r.verdict === 'turn-down') ? ' and master' : '')}
-        </button>
-        <button class="btn-link" onClick={props.onClose}>
+        </Button>
+        <Button variant="quiet" onClick={props.onClose}>
           Cancel
-        </button>
-        <span class="caption">The old file stays in the backup folder; Undo puts it back.</span>
+        </Button>
+        <span class="mz-muted">The old file stays in the backup folder; Undo puts it back.</span>
       </div>
     </div>
   );
@@ -172,14 +169,14 @@ function TimingText(props: { r: ReplaceCheck }) {
     );
   }
   return (
-    <div class="diagnosis">
+    <div class="mz-diagnosis">
       {issues.map((i) => (
-        <p key={i} class="danger">
+        <p key={i} class="mz-danger">
           {i}
         </p>
       ))}
-      <p class="verdict-main">Repair proposed: {fixes.join(' ')}</p>
-      <p class="caption">
+      <p class="mz-verdict-main">Repair proposed: {fixes.join(' ')}</p>
+      <p class="mz-muted">
         Same track otherwise · {shiftText}
         {how}. Nothing is written until you accept.
       </p>

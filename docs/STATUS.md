@@ -13,7 +13,7 @@ Last updated: 2026-12-03. Update this file whenever a step starts or ends, or a 
 | 5 | Polish, `v0.1.0` | Done (2026-11-11): `v0.1.0` released |
 | 6 | Next features: replace a track by a better copy (MP3 done, Serato test passed) | Done (2026-11-14) |
 | 7 | Add a downloaded track to a crate (check, name, caps, format, master, into the crate) | Done (2026-11-19): Serato test passed |
-| 8 | Redesign on BeastUI `tool` (mockups, then migration screen by screen) | In progress: mockups done (2026-11-27), migration steps 1–4 done (2026-12-03) |
+| 8 | Redesign on BeastUI `tool` (mockups, then migration screen by screen) | In progress: mockups done (2026-11-27), migration steps 1–6 done, `styles.css` removed (2026-12-03) |
 | 9 | Installable by others: paths as settings, first-launch setup, README, licence, history check, repo public | Planned (2026-12-02), after step 8 |
 | 10 | Public demo on Fly.io: demo crate + drop a track, same code in a demo mode | Planned (2026-12-02), after step 9 |
 | 11 | Optional: short video and case study for the resume | Planned (2026-12-02) |
@@ -35,11 +35,16 @@ Last updated: 2026-12-03. Update this file whenever a step starts or ends, or a 
       (local until BeastUI #10 and #12). The old table's CSS is gone from `styles.css`.
    4. **Done (2026-12-03)**: player. Play, Before / After (segmented) and the link on BeastUI's controls; the
       waveform stays ours (`mz-wave*` in `app.css`, BeastUI's colours). The old `.player` CSS is gone.
-   5. Mastering veil (`b-veil`) over the whole crate.
-   6. Replace and Add.
+   5. **Done (2026-12-03)**: veil. BeastUI's `<Veil>` wraps the crate (job, opening, analysing share one card with
+      `<Progress>`); the job bar at the foot uses `<Progress>` too.
+   6. **Done (2026-12-03)**: Replace and Add. Secondary buttons (Master stays the only filled one), `b-tag` quality
+      tags, the drop zone and the check (`mz-drop`, `mz-verdict*`, `mz-add*`) on BeastUI's tokens.
    7. Home page: needs new API data (library-wide figures, loudness spread, quality, play counts from Serato's
       `SERATO_PLAYCOUNT`, progress by crate).
-   8. Remove what's left of `styles.css`; before/after screenshots for BeastUI's case study; release `v0.2.0`.
+   8. **Half done (2026-12-03)**: `styles.css` is gone (fonts moved to `main.tsx`, the rest in `app.css`).
+      **To do**: look at every screen in the browser, light and dark (not checked by eye: no `uv` in the
+      assistant's shell), before/after screenshots for BeastUI's case study, release `v0.2.0` (version bump).
+      Then the home page (7), planned as `v0.3.0` (owner, 2026-12-03).
    Rekordbox stays hidden. BeastUI issues #6–#12 track what's built locally meanwhile.
 000. **After the redesign: showcase (steps 9–11, planned 2026-12-02)**, see docs/DECISIONS.md > Showcase. Step 9
    first: personal paths (`add.py:34` add folder, `add.py:343` Downloads/Soulseek, `serato.py:12`, backup folder)

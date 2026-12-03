@@ -1,5 +1,6 @@
 // Add downloaded tracks to the open crate: each file is checked first (quality, already in the library);
 // the good ones are added straight away (caps, mastered, into the crate), the others wait for a decision here.
+import { Button } from '@beastui/preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { AddCheck, AddFormat } from './api.ts';
 import { api } from './api.ts';
@@ -77,7 +78,7 @@ export function AddPanel(props: {
   }, [checking, open.length, rows.length, props.busy]);
 
   return (
-    <div class="add-panel" role="status">
+    <div class="mz-add" role="status">
       <p>
         {current ? (
           <>
@@ -86,37 +87,35 @@ export function AddPanel(props: {
         ) : (
           <>{rows.length} checked</>
         )}
-        {done > 0 && <span class="muted"> · {done} good, added</span>}
-        <span class="spacer" />
-        <button class="btn-link" onClick={props.onClose}>
+        {done > 0 && <span class="mz-muted"> · {done} good, added</span>}
+        <span class="grow" />
+        <button type="button" class="mz-link" onClick={props.onClose}>
           Close
         </button>
       </p>
       {props.seratoOpen && done > 0 && (
-        <p class="caption">Serato is open: they go into the crate as soon as you close it.</p>
+        <p class="mz-muted">Serato is open: they go into the crate as soon as you close it.</p>
       )}
       {open.map((r) => {
         const c = r.check;
         return (
-          <div class="add-row" key={nameOf(r.file)}>
-            <span class="add-name">{c?.name || nameOf(r.file)}</span>
+          <div class="mz-add-row" key={nameOf(r.file)}>
+            <span class="mz-add-name">{c?.name || nameOf(r.file)}</span>
             {r.error || (c && !c.ok) ? (
-              <span class="error">{r.error ?? c!.problem}. Not added.</span>
+              <span class="b-field__error">{r.error ?? c!.problem}. Not added.</span>
             ) : (
               c && (
                 <>
                   <QualityText quality={c.quality} flags={c.flags} cutoff={c.cutoff_khz} />
-                  <span class="danger">
+                  <span class="mz-danger">
                     {c.redownload ? `· ${whyBad(c.flags)}: look for another copy` : `· already in the library: ${c.duplicate!.split('/').pop()}`}
                   </span>
-                  <span class="spacer" />
-                  <button class="btn btn-small" onClick={() => decide(r, true)}>
-                    Add anyway
-                  </button>
+                  <span class="grow" />
+                  <Button onClick={() => decide(r, true)}>Add anyway</Button>
                 </>
               )
             )}
-            <button class="btn-link" onClick={() => decide(r, false)}>
+            <button type="button" class="mz-link" onClick={() => decide(r, false)}>
               {c?.ok ? 'Skip' : 'OK'}
             </button>
           </div>

@@ -1,5 +1,5 @@
 // The app: crate tree on the left, the chosen crate's tracks on the right, the running job at the bottom.
-import { Button, Progress, SegmentedControl } from '@beastui/preact';
+import { Button, Progress, SegmentedControl, Veil } from '@beastui/preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { AddFormat, Analysis, Crate, Job, State, Track } from './api.ts';
 import { api, MASTERABLE, statusOf } from './api.ts';
@@ -255,6 +255,41 @@ export function App() {
     setSelected(next);
   };
 
+  // What veils the crate: a job (mastering…), a crate being opened, or its tracks being analysed
+  const veil = veiled && job
+    ? {
+        title: JOB_VERBS[job.kind],
+        content: (
+          <JobVeil
+            pct={percent(job)}
+            lines={[
+              `${job.done}/${job.total} done${job.current ? ` · ${job.current}` : ''}`,
+              "The list updates when it's finished. Keep Serato closed until then.",
+            ]}
+          />
+        ),
+        delay: false,
+      }
+    : opening
+      ? { title: 'Opening', content: <p>{opening.split('%%').join(' / ')}</p>, delay: true } // a small crate opens in a blink: no flash
+      : waiting
+        ? {
+            title: 'Analysing',
+            content: (
+              <JobVeil
+                pct={entry ? Math.round((entry[0] / Math.max(entry[1], 1)) * 100) : 100}
+                lines={[
+                  `${entry ? `${entry[0]}/${entry[1]}` : `${pending.length}`} done${measuringHere.length ? ` · ${measuringHere[0]}` : ''}`,
+                  analysis && entry && analysis.total > entry[1]
+                    ? 'Other crates are analysed at the same time. Once only per track, then it opens instantly.'
+                    : "Tracks measured for the first time: once only, then it's instant.",
+                ]}
+              />
+            ),
+            delay: false,
+          }
+        : null;
+
   return (
     <div class="app">
       <header class="mz-top">
@@ -343,39 +378,11 @@ export function App() {
             if (files.length) setAdding(files);
           }}
         >
-          <div class="main-inner">
-          {veiled && job ? (
-            <JobVeil
-              title={JOB_VERBS[job.kind]}
-              pct={percent(job)}
-              lines={[
-                `${job.done}/${job.total} done${job.current ? ` · ${job.current}` : ''}`,
-                "The list updates when it's finished. Keep Serato closed until then.",
-              ]}
-            />
-          ) : opening ? (
-            <div class="mask mask-opening" role="status">
-              <div class="mask-card">
-                <p class="mask-title">opening…</p>
-                <p class="caption">{opening.split('%%').join(' / ')}</p>
-              </div>
-            </div>
-          ) : waiting ? (
-            <JobVeil
-              title="Analysing"
-              pct={entry ? Math.round((entry[0] / Math.max(entry[1], 1)) * 100) : 100}
-              lines={[
-                `${entry ? `${entry[0]}/${entry[1]}` : `${pending.length}`} done${measuringHere.length ? ` · ${measuringHere[0]}` : ''}`,
-                analysis && entry && analysis.total > entry[1]
-                  ? 'Other crates are analysed at the same time. Once only per track, then it opens instantly.'
-                  : "Tracks measured for the first time: once only, then it's instant.",
-              ]}
-            />
-          ) : null}
+          <Veil class="main-inner" busy={!!veil} title={veil?.title ?? ''} content={veil?.content} delay={veil?.delay}>
           {!crate ? (
-            <div class="welcome">
-              <p class="welcome-title">Pick a crate</p>
-              <p class="caption">A parent crate shows every track of its subcrates too.</p>
+            <div class="mz-welcome">
+              <p class="mz-welcome-title">Pick a crate</p>
+              <p class="mz-muted">A parent crate shows every track of its subcrates too.</p>
             </div>
           ) : (
             <>
@@ -458,7 +465,7 @@ export function App() {
                 />}
             </>
           )}
-          </div>
+          </Veil>
         </main>
 
       <SidePanel
@@ -504,23 +511,16 @@ const percent = (job: Job) => (job.total ? Math.round((job.done / job.total) * 1
 const JOB_VERBS = { analyse: 'Analysing', master: 'Mastering', undo: 'Restoring', replace: 'Replacing', add: 'Adding' };
 const JOB_DONE = { analyse: 'Analysed', master: 'Mastered', undo: 'Restored', replace: 'Replaced', add: 'Added' };
 
-/** Work in front of the veiled list: what, how far, the details. */
-function JobVeil(props: { title: string; pct: number; lines: string[] }) {
+/** In the veil's card: how far, the details. */
+function JobVeil(props: { pct: number; lines: string[] }) {
   return (
-    <div class="mask" role="status">
-      <div class="mask-card">
-        <p class="mask-title">{props.title.toLowerCase()}…</p>
-        <div class="mask-progress" aria-hidden="true">
-          <div style={{ width: `${props.pct}%` }} />
-        </div>
-        <p class="mask-percent">{props.pct}%</p>
-        {props.lines.map((l) => (
-          <p class="caption" key={l}>
-            {l}
-          </p>
-        ))}
-      </div>
-    </div>
+    <>
+      <Progress value={props.pct} aria-label="Progress" />
+      <p class="mz-veil-pct">{props.pct}%</p>
+      {props.lines.map((l) => (
+        <p key={l}>{l}</p>
+      ))}
+    </>
   );
 }
 
@@ -529,35 +529,35 @@ function JobBar(props: { job: Job; onClose: () => void }) {
   const failed = job.results.filter((r) => !r.ok);
   const [open, setOpen] = useState(false);
   return (
-    <footer class="jobbar">
-      <div class="progress" style={{ width: `${job.total ? (job.done / job.total) * 100 : 100}%` }} />
-      <div class="jobbar-row">
+    <footer class="mz-jobbar">
+      <Progress size="thin" value={job.total ? Math.round((job.done / job.total) * 100) : 100} aria-label="Job progress" />
+      <div class="mz-jobbar-row">
         {job.running ? (
           <span>
             {JOB_VERBS[job.kind]} {Math.min(job.total, job.done + (job.kind === 'analyse' ? 0 : 1))}/{job.total}
-            {job.current && <span class="muted"> · {job.current}</span>}
+            {job.current && <span class="mz-muted"> · {job.current}</span>}
           </span>
         ) : (
           <span>
             {JOB_DONE[job.kind]}{' '}
             {job.total - failed.length}/{job.total}
-            {failed.length > 0 && <span class="danger"> · {failed.length} not done</span>}
+            {failed.length > 0 && <span class="mz-danger"> · {failed.length} not done</span>}
           </span>
         )}
-        <span class="spacer" />
+        <span class="grow" />
         {failed.length > 0 && (
-          <button class="btn-link" onClick={() => setOpen(!open)}>
+          <button type="button" class="mz-link" onClick={() => setOpen(!open)}>
             {open ? 'Hide' : 'Why'}
           </button>
         )}
         {!job.running && (
-          <button class="btn-link" onClick={props.onClose}>
+          <button type="button" class="mz-link" onClick={props.onClose}>
             Close
           </button>
         )}
       </div>
       {open && (
-        <ul class="failures">
+        <ul class="mz-failures">
           {failed.map((r, i) => (
             <li key={i}>
               <strong>{r.path ? r.path.split('/').pop() : 'Error'}</strong> {r.message}

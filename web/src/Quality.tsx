@@ -6,10 +6,10 @@ const REDOWNLOAD = ['fake-quality', 'low-bitrate', 'clipped'];
 export function QualityText(props: { quality: string; flags: string[]; cutoff?: number }) {
   const problems = props.flags.filter((f) => REDOWNLOAD.includes(f)).map((f) => FLAG_LABELS[f].label.toLowerCase());
   return (
-    <span class="quality">
-      <span class="tag">{props.quality}</span>
-      {problems.length > 0 && <span class="danger"> {problems.join(', ')}</span>}
-      {props.cutoff ? <span class="muted"> · treble to {props.cutoff.toFixed(1)} kHz</span> : null}
+    <span class="mz-quality">
+      <span class="b-tag b-keep">{props.quality}</span>
+      {problems.length > 0 && <span class="mz-danger"> {problems.join(', ')}</span>}
+      {props.cutoff ? <span class="mz-muted"> · treble to {props.cutoff.toFixed(1)} kHz</span> : null}
     </span>
   );
 }

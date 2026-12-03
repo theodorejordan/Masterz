@@ -375,6 +375,10 @@ Decided on it:
   - Tags to look at are yellow (`b-tag` warn), no longer red outlined; the guide says so.
   - **Other crates in their own column** (owner), as before the redesign, not after the name: the tag (count of
     the other crates + box), sortable by that count; its list opens and closes at once on hover, no "also in" heading.
+- **Migration steps 4–6 and 8 (2026-12-03)**: the **home page (step 7) moves out of `v0.2.0`** (owner): it needs new
+  API data, so `v0.2.0` ships with the current start page and the home comes as `v0.3.0`. The veil is BeastUI's
+  `<Veil>`; Replace's zone and check stay one after the other (zone, then summary); the Add banner stays at the top
+  of the crate. `styles.css` removed: the app's CSS is `app.css` on BeastUI's tokens.
 - **Still open** (decide during the migration): job steps (analyse → master → check → write) or one line; Replace's
   drop zone and check summary side by side or one after the other; the Add banner at the top or a line at the
   bottom; a second histogram "after mastering" on the home page; Space to play in the player.

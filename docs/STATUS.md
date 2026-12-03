@@ -22,7 +22,8 @@ Last updated: 2026-12-03. Update this file whenever a step starts or ends, or a 
 00. **Redesign on BeastUI: mockups done (2026-11-27), migration next.** Decisions and mockup link in
    docs/DECISIONS.md > Redesign on BeastUI. Waveform already at 10,000 points. Migration plan, one screen and one
    commit at a time (plan it with the owner before coding):
-   1. **Done (2026-12-02)**: `@beastui/css` and `@beastui/preact` **0.1.3** (exact), `@fontsource/ibm-plex-mono`,
+   1. **Done (2026-12-02)**: `@beastui/css` and `@beastui/preact` **0.1.3** (exact; **0.1.4 on 2026-12-03**: larger
+      type scale, tool body 13 → 14 px, smallest sizes 12/13 px; build passes, screens not yet checked by eye), `@fontsource/ibm-plex-mono`,
       `beastui.css` imported before `styles.css`, `data-theme="tool" data-mode="light"` on `<html>`. No theme file
       (plain `tool`). Nothing changes on screen but the focus rings.
    2. **Done (2026-12-02)**: shell. Top bar (wordmark, Serato state, panel button), crate tree on BeastUI's `b-tree`

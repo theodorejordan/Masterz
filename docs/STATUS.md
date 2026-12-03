@@ -40,7 +40,7 @@ Last updated: 2026-12-03. Update this file whenever a step starts or ends, or a 
       `<Progress>`); the job bar at the foot uses `<Progress>` too.
    6. **Done (2026-12-03)**: Replace and Add. Secondary buttons (Master stays the only filled one), `b-tag` quality
       tags, the drop zone and the check (`mz-drop`, `mz-verdict*`, `mz-add*`) on BeastUI's tokens.
-   7a. **Done (2026-12-03), not committed yet**: welcome screen and start page with states (docs/DECISIONS.md > Welcome
+   7a. **Done (2026-12-03), committed**: welcome screen and start page with states (docs/DECISIONS.md > Welcome
       screen). Nothing is shown of the app until a Serato library is connected: purpose, then "Find my Serato library"
       (scan the usual places) or "Choose the folder…"; the result (found / not found) comes after. Then the start page
       (fresh / partial / ready / empty) and the sidebar read one state (`libraryState`). Settings gain a **Folders** tab:

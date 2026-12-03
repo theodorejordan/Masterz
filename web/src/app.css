@@ -978,6 +978,104 @@ body {
   }
 }
 
+.mz-finder-live {
+  display: grid;
+  gap: var(--b-space-4);
+  inline-size: 100%;
+  justify-items: center;
+}
+
+/* The places the scan looked in, one line each, shown one after the other */
+.mz-places {
+  display: grid;
+  inline-size: min(100%, 560px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--b-font-size-1);
+}
+
+.mz-place {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--b-space-2);
+  padding-block: var(--b-space-1);
+  animation: mz-in var(--b-duration-3) var(--b-easing-enter) both;
+
+  &[data-state='none'] {
+    color: var(--b-color-text-muted);
+  }
+}
+
+.mz-place-mark {
+  display: grid;
+  place-items: center;
+  inline-size: 16px;
+  block-size: 16px;
+
+  & .b-icon {
+    inline-size: 14px;
+    block-size: 14px;
+  }
+
+  /* looking: a ring that breathes; nothing there: a dash; found: the tick inside */
+  .mz-place[data-state='looking'] &::before,
+  .mz-place[data-state='none'] &::before {
+    content: '';
+    inline-size: 7px;
+    block-size: 7px;
+    border: var(--b-line-hair) solid currentColor;
+    border-radius: 50%;
+  }
+
+  .mz-place[data-state='looking'] &::before {
+    animation: mz-look 0.9s ease-in-out infinite alternate;
+  }
+
+  .mz-place[data-state='none'] &::before {
+    inline-size: 7px;
+    block-size: 0;
+    border-radius: 0;
+    border-width: var(--b-line-hair) 0 0;
+  }
+}
+
+.mz-place-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--b-font-family-mono);
+}
+
+/* The answer fades in once the places have been shown */
+.mz-found,
+.mz-libs {
+  animation: mz-in var(--b-duration-3) var(--b-easing-enter) both;
+}
+
+@keyframes mz-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@keyframes mz-look {
+  from {
+    opacity: 0.25;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mz-place,
+  .mz-found,
+  .mz-libs,
+  .mz-place-mark::before {
+    animation: none !important;
+  }
+}
+
 .mz-found {
   display: grid;
   gap: var(--b-space-1);

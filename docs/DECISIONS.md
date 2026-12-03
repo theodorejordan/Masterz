@@ -395,6 +395,11 @@ Decided on it:
   [Backing up and moving your library](https://support.serato.com/hc/en-us/articles/202305054-Backing-up-and-moving-your-library-to-a-new-computer)):
   `~/Music/_Serato_` and `/Volumes/*/_Serato_`. Read-only. Each one found shows its crates and tracks; **"Use this
   library"** connects it. An empty one (no crate) shows greyed, "empty library", and can't be connected.
+- **The scan's answer is shown, not flashed** (owner, 2026-12-03): the places it looked in appear one line after the other
+  (looking… → found / found, empty / nothing there), then the answer fades in (cards, or "No Serato library found").
+  The scan is instant: the wait is **deliberate presentation** (about 250 ms a place, 0.7 s at least, 1.2 s at most; the
+  button stays pending), accepted by the owner. None of it with `prefers-reduced-motion`. The list is the real list of
+  places checked (`looked` from the API), matched client-side with the libraries found. `LibraryFinder.tsx`.
 - **Or point at the folder** (owner): "Choose the folder…" opens the Mac's folder dialog (osascript, as Add tracks does:
   a browser can't give a real path); the `_Serato_` folder itself or the folder holding it (Music, a drive) both work.
 - **One library at a time.** Several found (internal + external): the user picks one. Merging crates of several

@@ -64,12 +64,12 @@ def match_speed(audio: np.ndarray, ratio: float) -> np.ndarray:
 
 def replaced_path(path: Path) -> Path:
     """Where the old file is kept: `~/Masterz Backup/Replaced/<same path>`, never overwritten."""
-    return mastering.BACKUP_DIR / "Replaced" / path.resolve().relative_to("/")
+    return mastering.backup_dir() / "Replaced" / path.resolve().relative_to("/")
 
 
 def incoming_dir() -> Path:
     """Dropped files waiting to be checked and applied."""
-    return mastering.BACKUP_DIR / "incoming"
+    return mastering.backup_dir() / "incoming"
 
 
 def align(old: np.ndarray, new: np.ndarray, center: int, length: int) -> tuple[int, float]:

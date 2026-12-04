@@ -1,0 +1,24 @@
+# The hosted demo on Fly.io (docs/DECISIONS.md > Showcase). Deploy: `uv run masterz demo build`, then `fly deploy`.
+# One machine only: visitors' sessions live on it (`fly scale count 1`).
+app = "masterz-demo"
+primary_region = "cdg"
+# Mastering an 8-minute track (measured 2026-12-04): about 1.4 GB in this image (2.6 GB on the Mac). 2 GB of memory,
+# and 2 GB of swap as a margin, so a long track is slower rather than killed. https://fly.io/docs/reference/configuration/#swap_size_mb-option
+swap_size_mb = 2048
+
+[build]
+  dockerfile = "Dockerfile"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # Stopped when nobody visits, started on the next visit (a few seconds' wait):
+  # https://fly.io/docs/launch/autostop-autostart/
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "2gb"

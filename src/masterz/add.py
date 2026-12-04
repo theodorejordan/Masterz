@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-from masterz import audio_io, folders, serato, tags
+from masterz import audio_io, folders, serato, tags, workdir
 from masterz import master as mastering
 from masterz.classify import TURN_DOWN, Rules, classify
 from masterz.measure import Measurement, measure
@@ -37,12 +37,16 @@ PENDING_FILE = REPORTS_DIR / "pending_crates.json"
 PENDING_LOCK = threading.Lock()
 
 
+def pending_file() -> Path:
+    return workdir.in_session("reports/pending_crates.json", PENDING_FILE)
+
+
 class AddError(mastering.MasterzError):
     pass
 
 
 def crate_backup_dir() -> Path:
-    return mastering.BACKUP_DIR / "Crates"
+    return mastering.backup_dir() / "Crates"
 
 
 def nfc(s: str) -> str:
@@ -322,7 +326,7 @@ def add_track(incoming: Path, filename: str, rules: Rules = Rules(), folder: Pat
         os.replace(tmp, dest)
     finally:
         tmp.unlink(missing_ok=True)
-    with open(mastering.LOG_FILE, "a") as f:
+    with open(mastering.log_file(), "a") as f:
         f.write(json.dumps({"action": "add", "path": str(dest), "from": filename, "mastered": info,
                             "date": datetime.now().isoformat(timespec="seconds")}) + "\n")
 
@@ -451,7 +455,7 @@ def append_to_crate(crate_name: str, path: Path, serato_dir: Path | None = None)
         raise AddError("the crate didn't read back as expected: not written")
     shutil.copymode(crate.file, tmp)
     os.replace(tmp, crate.file)
-    with open(mastering.LOG_FILE, "a") as f:
+    with open(mastering.log_file(), "a") as f:
         f.write(json.dumps({"action": "crate-append", "crate": crate_name, "path": str(path), "backup": str(backup),
                             "date": datetime.now().isoformat(timespec="seconds")}) + "\n")
     return True
@@ -459,16 +463,17 @@ def append_to_crate(crate_name: str, path: Path, serato_dir: Path | None = None)
 
 def load_pending() -> list[dict]:
     try:
-        return json.loads(PENDING_FILE.read_text())
+        return json.loads(pending_file().read_text())
     except (OSError, ValueError):
         return []
 
 
 def _save_pending(items: list[dict]) -> None:
-    PENDING_FILE.parent.mkdir(exist_ok=True)
-    tmp = PENDING_FILE.with_suffix(".tmp")
+    f = pending_file()
+    f.parent.mkdir(parents=True, exist_ok=True)
+    tmp = f.with_suffix(".tmp")
     tmp.write_text(json.dumps(items, indent=1, ensure_ascii=False))
-    os.replace(tmp, PENDING_FILE)
+    os.replace(tmp, f)
 
 
 def queue(crate_name: str, path: Path) -> None:

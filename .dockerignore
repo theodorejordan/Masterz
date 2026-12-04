@@ -1,0 +1,13 @@
+# Only what the image needs: never the music library, reports or settings
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!src
+!web/package.json
+!web/package-lock.json
+!web/tsconfig.json
+!web/vite.config.ts
+!web/src
+!demo/library
+**/__pycache__

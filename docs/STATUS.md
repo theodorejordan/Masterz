@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-03. Update this file whenever a step starts or ends, or a discussion is settled.
+Last updated: 2026-12-04. Update this file whenever a step starts or ends, or a discussion is settled.
 
 ## Roadmap
 
@@ -15,10 +15,15 @@ Last updated: 2026-12-03. Update this file whenever a step starts or ends, or a 
 | 7 | Add a downloaded track to a crate (check, name, caps, format, master, into the crate) | Done (2026-11-19): Serato test passed |
 | 8 | Redesign on BeastUI `tool` (mockups, then migration screen by screen) | In progress: mockups done (2026-11-27), migration steps 1–6 done, `styles.css` removed (2026-12-03) |
 | 9 | Installable by others: paths as settings, first-launch setup, README, licence, history check, repo public | Planned (2026-12-02), after step 8; paths as settings + first-launch screen built early (2026-12-03) |
-| 10 | Public demo on Fly.io: demo crate + drop a track, same code in a demo mode | Planned (2026-12-02), after step 9 |
+| 10 | Public demo on Fly.io: demo crate + drop a track, same code in a demo mode | In progress: phase 1 (demo library) built 2026-12-04, not deployed |
 | 11 | Optional: short video and case study for the resume | Planned (2026-12-02) |
 
 ## Next conversation: start here
+000a. **Demo on Fly.io, phase 1 built (2026-12-04)**, docs/DECISIONS.md > Demo, phase 1. One folder per visitor
+   (`workdir.py`, `demo.py`), demo mode in the app (`MASTERZ_DEMO=1`), `Dockerfile`, `fly.toml`, tests in
+   `tests/test_demo.py`. **To do**: check the screens by eye (step 8) and release `v0.2.0`, then
+   `uv run masterz demo build` and `fly launch --no-deploy` / `fly deploy` by the owner; then wire "Try the demo" in
+   the local app to the site's URL; then phase 2 (drop a track).
 00. **Redesign on BeastUI: mockups done (2026-11-27), migration next.** Decisions and mockup link in
    docs/DECISIONS.md > Redesign on BeastUI. Waveform already at 10,000 points. Migration plan, one screen and one
    commit at a time (plan it with the owner before coding):

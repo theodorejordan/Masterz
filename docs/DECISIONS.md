@@ -455,4 +455,42 @@ Decided on it:
   history for anything personal (if needed, a clean copy without history, decided with the owner). Installing stays
   a developer job (brew, uv, npm) for now; a release with the app prebuilt can come later.
 - **Order**: the BeastUI redesign (step 8) first, so the demo shows the new look.
+- **Order changed (owner, 2026-12-04)**: the demo is built now, alongside the end of step 8; the screens are checked
+  by eye and `v0.2.0` released **before** the site goes public. The repo doesn't need to be public for the demo.
+
+### Demo, phase 1: the demo library (built 2026-12-04)
+
+- **One folder per visitor** (option A, owner 2026-12-04), rather than one shared library reset every hour (a visitor
+  could land on someone else's mastered crate) or one machine per visitor (slow, costly). A cookie names the session;
+  the request runs "inside" it through a context variable (`workdir.py`,
+  [contextvars](https://docs.python.org/3/library/contextvars.html)): settings, measurements, folder settings and
+  backups resolve to `<session>/reports` and `<session>/backup`. It follows into job threads (`copy_context`) and
+  worker processes (`workdir.call_in`). The app itself is unchanged when no session is set.
+- **A session's folder**: the demo tracks as hard links to read-only originals (instant, no disk used; mastering
+  writes a new file and swaps it in, so the originals never change), crates written for that folder, the
+  measurements made at build time (crates open at once). Left alone an hour → deleted; at most 40 (the one idle the
+  longest goes). A visitor back later gets a fresh copy under the same id, so an open page keeps working.
+- **One job per visitor, one track at a time on the machine** (the others wait their turn, shown in the job bar).
+- **Not in the demo**: folders (scan, pick, change), Add, Replace: they need the visitor's disk or a file of theirs
+  (Drop a track is phase 2). Blocked on the server (403), hidden in the app. No Serato state in the top bar: a "Demo ·
+  your own copy" tag instead.
+- **Tracks** (owner, 2026-12-04): 23 house and techno tracks (2004–2021, 15 netlabels, Internet Archive), **CC0, CC BY or CC BY-SA only** (never NC, ND,
+  nor a Bandcamp "free download" without a licence: free to download is not free to share). Mostly from Internet
+  Archive's netlabels, licence checked in each item's own metadata. Variety made at build time, from those sources:
+  WAV, AIFF, a fake 320 (encoded at 128 then 320), a real 128; changing format is allowed even under ND
+  ([CC FAQ](https://creativecommons.org/faq/)). Each one credited with its licence in About (CC BY asks for it); a
+  BY-SA track's mastered version stays under BY-SA. Two choices of the build: one 20 kbps file kept (a track to
+  re-download), the second one dropped; the Public Domain Mark on Sean Devine's two tracks is the artist's own
+  (weaker on paper than CC0: his CC0 release SICMON021 can replace them). Verdicts: 6 bring up, 7 in range, 10 turn
+  down, a fake 320 flagged.
+- **The audio is not in git**: `demo/tracks.json` (sources, licences, what each becomes, its crates) is; the files
+  (`demo/source/`, built into `demo/library/` by `masterz demo build`) are git-ignored and sent with `fly deploy`,
+  which builds from the local folder. ~250 MB of audio would weigh on every clone.
+- **Hosting**: `Dockerfile` (Node builds the app, then Python + ffmpeg + mp3gain), `fly.toml`: one `shared-cpu-1x`
+  machine with 2 GB and 2 GB of swap (sessions live on it: first deploy with `--ha=false`), stopped when idle like
+  AttaqueDéfense, no volume (nothing to keep). No health check: each one would open a session.
+- **Memory, measured** (2026-12-04, Vlad Antonenko, 8 min, bring up): about **1.4 GB** in the Linux image (Docker,
+  2 GB limit: fine), **2.6 GB** on the Mac (`/usr/bin/time -l`), far above the 400–700 MB guessed. The Mac masters 2
+  at a time (`MASTER_WORKERS`): up to 5 GB of 8. Lowering it (decoding fewer copies in the timing check) is an open
+  point, not done.
 

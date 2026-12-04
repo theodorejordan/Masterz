@@ -160,3 +160,18 @@ def serve(port: int = 8765, open_browser: bool = typer.Option(True, "--open/--no
     if open_browser:
         threading.Timer(1.0, webbrowser.open, [url]).start()
     uvicorn.run("masterz.server:app", host="127.0.0.1", port=port, log_level="warning")
+
+
+demo_app = typer.Typer(no_args_is_help=True, help="The hosted demo's library (see demo.py).")
+app.add_typer(demo_app, name="demo")
+
+
+@demo_app.command("build")
+def demo_build() -> None:
+    """Build demo/library/ from demo/tracks.json and demo/source/: the files, their crates, their measurements."""
+    from masterz import demo
+
+    with console.status("Building the demo library…"):
+        data = demo.build()
+    console.print(f"{len(data['measurements'])} tracks in {len(data['crates'])} crates → {demo.LIBRARY}")
+    console.print("Try it: MASTERZ_DEMO=1 uv run masterz serve")

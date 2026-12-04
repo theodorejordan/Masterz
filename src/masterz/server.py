@@ -2,9 +2,11 @@
 
 One background job at a time (master, undo or replace): processing a track uses about 1 GB, and the Mac has 8 GB.
 Analysis is a separate shared queue (analysis.py), paused while a job runs.
-Only 127.0.0.1 is listened on: nothing is reachable from the network.
+Only 127.0.0.1 is listened on: nothing is reachable from the network. The hosted demo (`MASTERZ_DEMO=1`, demo.py)
+is the exception: one session per visitor, each with its own job and analysis, and one track worked on at a time.
 """
 
+import contextvars
 import json
 import shutil
 import threading
@@ -24,7 +26,7 @@ from starlette.concurrency import run_in_threadpool
 from masterz import add as adding
 from masterz import master as mastering
 from masterz import replace as replacing
-from masterz import folders, serato, tags
+from masterz import demo, folders, serato, tags, workdir
 from masterz.analysis import Analysis
 from masterz.classify import Rules, classify
 from masterz.measure import Measurement
@@ -32,7 +34,8 @@ from masterz.report import PROJECT_DIR, REPORTS_DIR, cache_key, load_cache, meas
 
 SETTINGS_FILE = REPORTS_DIR / "settings.json"
 WEB_DIST = PROJECT_DIR / "web" / "dist"
-MASTER_WORKERS = 2  # tracks mastered at once: about 1 GB each, the Mac has 8 GB
+DEMO = demo.enabled()
+MASTER_WORKERS = 1 if DEMO else 2  # tracks mastered at once: about 1 GB each, the Mac has 8 GB (the demo's machine: 2)
 EDITABLE = ("target_lufs", "turn_down", "limit_budget_db", "punch_floor_db")
 
 PENDING_POLL_S = 5  # how often tracks waiting for a crate check whether Serato was closed
@@ -48,20 +51,34 @@ def watch_pending() -> None:
         time.sleep(PENDING_POLL_S)
 
 
+sessions = demo.Sessions() if DEMO else None
+demo_slot = threading.Lock()  # the demo's machine works on one visitor's job at a time; the others wait their turn
+
+
 @asynccontextmanager
 async def lifespan(_app):
-    threading.Thread(target=watch_pending, daemon=True).start()
+    if sessions:
+        sessions.sweep()
+        threading.Thread(target=sessions.sweep_forever, daemon=True).start()
+    else:  # tracks waiting for a crate: not in the demo (no adding there)
+        threading.Thread(target=watch_pending, daemon=True).start()
     yield
 
 
 app = FastAPI(title="Masterz", lifespan=lifespan)
+if sessions:
+    app.add_middleware(demo.Middleware, sessions=sessions)
 
 
 # Settings
 
+def settings_file() -> Path:
+    return workdir.in_session("reports/settings.json", SETTINGS_FILE)
+
+
 def load_rules() -> Rules:
     try:
-        saved = json.loads(SETTINGS_FILE.read_text())
+        saved = json.loads(settings_file().read_text())
         return replace(Rules(), **{k: v for k, v in saved.items() if k in EDITABLE})
     except (OSError, ValueError, TypeError):
         return Rules()
@@ -78,8 +95,9 @@ class SettingsIn(BaseModel):
 def put_settings(s: SettingsIn) -> dict:
     if not -16 <= s.target_lufs <= -6 or not 0 <= s.limit_budget_db <= 8 or not 6 <= s.punch_floor_db <= 16:
         raise HTTPException(400, "target -16 to -6 LUFS, limiting 0 to 8 dB, punch floor 6 to 16 dB")
-    REPORTS_DIR.mkdir(exist_ok=True)
-    SETTINGS_FILE.write_text(json.dumps(s.model_dump()))
+    f = settings_file()
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(json.dumps(s.model_dump()))
     return asdict(load_rules())
 
 
@@ -109,7 +127,7 @@ def get_folders() -> dict:
         "add": folder_dict(folders.add_folder()),
         "downloads": folder_dict(folders.downloads(), folders.is_default("downloads")),
         "soulseek": folder_dict(folders.soulseek(), folders.is_default("soulseek")),
-        "backup": folder_dict(mastering.BACKUP_DIR),
+        "backup": folder_dict(mastering.backup_dir()),
     }
 
 
@@ -155,7 +173,7 @@ def put_folders(body: dict) -> dict:
         elif not isinstance(value, str):
             raise HTTPException(400, f"{key}: a folder path or null")
         elif key == "serato":
-            if job and job.running:
+            if running():
                 raise HTTPException(409, "A job is running: wait for it to end before changing the library")
             try:
                 lib = serato.inspect(serato.resolve_folder(Path(value)))
@@ -168,7 +186,7 @@ def put_folders(body: dict) -> dict:
             if not Path(value).is_dir():
                 raise HTTPException(400, f"{key}: {value} isn't a folder")
             changes[key] = value
-    if changes.get("serato", "") is None and job and job.running:
+    if changes.get("serato", "") is None and running():
         raise HTTPException(409, "A job is running: wait for it to end before changing the library")
     # Added tracks go into crates by path relative to their drive: the add folder must be on the library's drive
     library = Path(changes["serato"]) if changes.get("serato") else (serato.current_dir() if "serato" not in changes else None)
@@ -196,34 +214,51 @@ class Job:
                 "current": self.current, "results": self.results, "running": self.running}
 
 
-job: Job | None = None
+jobs: dict[Path | None, Job] = {}  # by demo session (None: the app)
 job_lock = threading.Lock()
 
 
+def running() -> bool:
+    j = jobs.get(workdir.session())
+    return bool(j and j.running)
+
+
 def start(kind: str, paths: list[Path], work) -> dict:
-    global job
+    session = workdir.session()
     with job_lock:
-        if job and job.running:
+        if running():
             raise HTTPException(409, "another job is running")
-        job = Job(kind, paths)
-    current = job
+        current = jobs[session] = Job(kind, paths)
+    if session is not None and sessions:
+        sessions.busy.add(session.name)
 
     def run():
         try:
+            if DEMO:
+                if not demo_slot.acquire(blocking=False):
+                    current.current = "waiting for another visitor's job"
+                    demo_slot.acquire()
+                current.current = None
             work(current)
         except Exception as e:  # a crash must end the job, not leave it "running" forever
             current.results.append({"path": None, "ok": False, "message": str(e)})
         finally:
+            if DEMO:
+                demo_slot.release()
+            if session is not None and sessions:
+                sessions.busy.discard(session.name)
             current.current = None
             current.running = False
 
-    threading.Thread(target=run, daemon=True).start()
+    # the job's thread works in the session of the request that started it
+    threading.Thread(target=contextvars.copy_context().run, args=(run,), daemon=True).start()
     return current.to_dict()
 
 
 @app.get("/api/job")
 def get_job() -> dict | None:
-    return job.to_dict() if job else None
+    j = jobs.get(workdir.session())
+    return j.to_dict() if j else None
 
 
 # Crates and tracks
@@ -231,15 +266,23 @@ def get_job() -> dict | None:
 @app.get("/api/state")
 def get_state() -> dict:
     return {"serato_running": mastering.serato_running(), "serato_dir": str(serato.current_dir() or "") or None,
-            "settings": asdict(load_rules()), "backup_dir": str(mastering.BACKUP_DIR),
-            "crates_version": crates_version()}
+            "settings": asdict(load_rules()), "backup_dir": str(mastering.backup_dir()),
+            "crates_version": crates_version(), "demo": DEMO}
+
+
+@app.get("/api/demo")
+def get_demo() -> dict:
+    """The demo's tracks and their licences (the about tab credits them)."""
+    if not DEMO:
+        raise HTTPException(404, "not the demo")
+    return {"credits": demo.manifest()["credits"], "reset_after_min": demo.IDLE_S // 60}
 
 
 def crates_version() -> str:
     """Changes whenever Serato (or Masterz) writes, adds or removes a crate, or a track waits for one: the app then
     reloads the crates and the open list. 195 file dates: about 1 ms."""
     root = serato.current_dir()
-    files = (list((root / "Subcrates").glob("*.crate")) if root else []) + [adding.PENDING_FILE]
+    files = (list((root / "Subcrates").glob("*.crate")) if root else []) + [adding.pending_file()]
     return str(hash(tuple((f.name, f.stat().st_mtime_ns) for f in files if f.exists())))
 
 
@@ -302,7 +345,15 @@ class AnalyseIn(PathsIn):
 
 # Analysis: one shared queue (see analysis.py); paused while a job runs
 
-analysis = Analysis(paused=lambda: bool(job and job.running))
+analyses: dict[Path | None, Analysis] = {}  # by demo session (None: the app)
+
+
+def current_analysis() -> Analysis:
+    session = workdir.session()
+    with job_lock:
+        if session not in analyses:
+            analyses[session] = Analysis(paused=lambda: bool(jobs.get(session) and jobs[session].running))
+        return analyses[session]
 
 
 def unmeasured() -> list[Path]:
@@ -317,7 +368,7 @@ def get_analysis() -> dict:
     tracks too), or every crate once "analyse all" was asked; the tracks being measured, the failures, and how many
     tracks of the crates are neither measured nor asked for ("analyse all" shows while there are some), and the
     library's size and how much of it is measured (the start page and the sidebar read their state from these)."""
-    snap = analysis.snapshot()
+    snap = current_analysis().snapshot()
     cache = load_cache()
     library = [p for p in crate_track_set() if p.exists()]
     left = [p for p in library if cache_key(p) not in cache]
@@ -351,14 +402,14 @@ def get_analysis() -> dict:
 def analyse(body: AnalyseIn) -> dict:
     """Add a crate's tracks to the queue (those already measured or asked for are skipped)."""
     cache = load_cache()
-    analysis.add([p for p in map(Path, body.paths) if p.exists() and cache_key(p) not in cache], body.crate)
+    current_analysis().add([p for p in map(Path, body.paths) if p.exists() and cache_key(p) not in cache], body.crate)
     return get_analysis()
 
 
 @app.post("/api/analyse/library")
 def analyse_library() -> dict:
     """Every track not measured yet: once done, crates open without waiting."""
-    analysis.add(unmeasured(), "library")
+    current_analysis().add(unmeasured(), "library")
     return get_analysis()
 
 
@@ -374,7 +425,8 @@ def master(body: PathsIn) -> dict:
         j.results += [{"path": None, "ok": False, "message": e} for e in errors]
         j.current = f"{len(measured)} tracks, {MASTER_WORKERS} at a time"
         with ProcessPoolExecutor(MASTER_WORKERS) as pool:
-            futures = {pool.submit(mastering.master_one, Path(m.path), m, classify(m, rules), rules): m for m in measured}
+            futures = {pool.submit(workdir.call_in, workdir.session(), mastering.master_one, Path(m.path), m,
+                                   classify(m, rules), rules): m for m in measured}
             for future in as_completed(futures):
                 m = futures[future]
                 path = Path(m.path)

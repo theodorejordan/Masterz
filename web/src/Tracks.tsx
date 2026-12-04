@@ -221,6 +221,7 @@ export function Tracks(props: {
   canWrite: boolean; // Serato closed and no job running
   why: string; // why not, when it can't
   onReplace: (path: string, id: string, filename: string, repair: boolean) => void;
+  canReplace: boolean; // not in the hosted demo (it needs a file from the visitor's disk)
   onOpenCrate: (name: string) => void;
 }) {
   const { settings, selected } = props;
@@ -338,7 +339,7 @@ export function Tracks(props: {
                   <Status t={t} />
                 </td>
                 <td data-align="end">
-                  {t.exists && REPLACEABLE.includes(t.format) && (
+                  {props.canReplace && t.exists && REPLACEABLE.includes(t.format) && (
                     // Always there on a track to re-download; on hover on the others (any MP3 can get a better copy)
                     <Button
                       variant={s === 'redownload' ? 'danger' : 'quiet'}

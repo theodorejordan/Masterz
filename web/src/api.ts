@@ -17,7 +17,22 @@ export type State = {
   settings: Settings;
   backup_dir: string;
   crates_version: string;
+  demo: boolean; // the hosted demo: a demo library, one copy per visitor, nothing of the visitor's disk
 };
+
+/** A demo track and where it comes from (the about tab credits each one). */
+export type Credit = {
+  file: string;
+  artist: string;
+  title: string;
+  release: string | null;
+  label: string | null;
+  year: number | null;
+  licence: string;
+  licence_url: string | null;
+  source_page: string | null;
+};
+export type Demo = { credits: Credit[]; reset_after_min: number };
 
 /** A `_Serato_` folder and what it holds. */
 export type Library = { path: string; display: string; where: string; crates: number; tracks: number; empty: boolean };
@@ -152,6 +167,7 @@ async function call<T>(method: string, url: string, body?: unknown): Promise<T> 
 
 export const api = {
   state: () => call<State>('GET', '/api/state'),
+  demo: () => call<Demo>('GET', '/api/demo'),
   crates: () => call<Crate[]>('GET', '/api/crates'),
   folders: () => call<Folders>('GET', '/api/folders'),
   scanFolders: () => call<Scan>('POST', '/api/folders/scan'),

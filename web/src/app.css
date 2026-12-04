@@ -328,6 +328,29 @@ body {
   }
 }
 
+/* The demo's credits, in the about tab: one track a line, its release and licence under it */
+.mz-credits {
+  display: grid;
+  gap: var(--b-space-1-5);
+
+  & h5,
+  & p {
+    margin: 0;
+  }
+
+  & ul {
+    display: grid;
+    gap: var(--b-space-1-5);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  & li {
+    display: grid;
+  }
+}
+
 .mz-version {
   color: var(--b-color-text-muted);
   font-family: var(--b-font-family-mono);

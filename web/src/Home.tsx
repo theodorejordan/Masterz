@@ -33,6 +33,7 @@ export function Home(props: {
   analysis: Analysis | null;
   onOpen: (name: string) => void;
   onAnalyseAll: () => void;
+  demo: boolean; // the hosted demo: its library is measured in advance, and the demo button has no use
 }) {
   const { lib, analysis } = props;
   if (lib === 'loading' || lib === 'unconnected') return <div class="mz-welcome" />; // nothing known yet: no flash of an empty state
@@ -51,10 +52,15 @@ export function Home(props: {
       title: analysis?.running ? 'Measuring your library' : 'Part of your library is measured',
       text: `${n(analysis?.measured ?? 0)} of ${n(analysis?.library ?? 0)} tracks measured. Pick a crate on the left, or measure the rest now.`,
     },
-    ready: {
-      title: 'Your library is measured',
-      text: `${n(analysis?.library ?? 0)} tracks. Pick a crate on the left to see what needs work.`,
-    },
+    ready: props.demo
+      ? {
+          title: 'A demo library, measured',
+          text: `${n(analysis?.library ?? 0)} house and techno tracks under free licences, in ${n(props.crates.length)} crates. This copy is yours: open a crate, master, listen before and after, undo. It's reset after an hour away.`,
+        }
+      : {
+          title: 'Your library is measured',
+          text: `${n(analysis?.library ?? 0)} tracks. Pick a crate on the left to see what needs work.`,
+        },
   }[lib];
 
   // Like the sidebar: a parent counts its subcrates' tracks too
@@ -82,9 +88,11 @@ export function Home(props: {
             </Button>
           )}
           {/* The public demo comes with the Fly.io site (roadmap step 10): shown now, so its place is known */}
-          <Button disabled title="A demo library to try without Serato, with the public site (soon)">
-            Try the demo · soon
-          </Button>
+          {!props.demo && (
+            <Button disabled title="A demo library to try without Serato, with the public site (soon)">
+              Try the demo · soon
+            </Button>
+          )}
         </div>
       </div>
 
@@ -93,7 +101,7 @@ export function Home(props: {
           <Steps />
           {recent.length > 0 && (
             <div class="mz-home-recent">
-              <p class="mz-home-label">Recently changed in Serato</p>
+              <p class="mz-home-label">{props.demo ? 'Crates' : 'Recently changed in Serato'}</p>
               <ul>
                 {recent.map((c) => (
                   <li key={c.name}>

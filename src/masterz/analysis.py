@@ -6,6 +6,7 @@ what's done. New measurements reach the cache every few seconds, not only at the
 nothing new starts (the tracks being measured finish), and it carries on after.
 """
 
+import contextvars
 import random
 import threading
 import time
@@ -46,7 +47,8 @@ class Analysis:
                 self._reset()
                 self.run_id += 1
                 self.active = True
-                threading.Thread(target=self._run, daemon=True).start()
+                # in the demo session of the request that started it (its measurements go to that session's cache)
+                threading.Thread(target=contextvars.copy_context().run, args=(self._run,), daemon=True).start()
             self.scopes.add(scope)
             self.wanted.update(new)
             self.pending.extend(new)

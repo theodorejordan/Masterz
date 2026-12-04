@@ -15,3 +15,8 @@ __pycache__/
 reports/
 
 .DS_Store
+
+# The demo's audio: downloaded (demo/source) and built (demo/library); only demo/tracks.json is kept
+demo/source/
+demo/library/
+demo/library.new/

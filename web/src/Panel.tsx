@@ -3,7 +3,7 @@
 // closes it, and the button that opens it toggles it.
 import { Button, Field, NumberInput, SegmentedControl, Switch } from '@beastui/preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { FolderKey, State } from './api.ts';
+import type { Demo, FolderKey, State } from './api.ts';
 import { api } from './api.ts';
 import { FoldersTab } from './Folders.tsx';
 import { Guide } from './Guide.tsx';
@@ -29,6 +29,8 @@ export function SidePanel(props: {
   onFoldersChanged: (kind: FolderKey) => void;
 }) {
   const ref = useRef<HTMLElement>(null);
+  const demo = !!props.state?.demo;
+  const tabs = demo ? TABS.filter((t) => t.value !== 'folders') : TABS; // the demo has no folders of the visitor's
 
   useEffect(() => {
     if (!props.open) return;
@@ -49,7 +51,7 @@ export function SidePanel(props: {
   return (
     <section class="mz-panel" id={PANEL_ID} ref={ref} data-open={props.open || undefined} aria-label="Settings, folders, how to read, about" inert={!props.open}>
       <div class="mz-panel-head">
-        <SegmentedControl label="Panel" options={TABS} value={props.tab} onChange={props.onTab} />
+        <SegmentedControl label="Panel" options={tabs} value={props.tab} onChange={props.onTab} />
         <span class="grow" />
         <Button variant="quiet" iconOnly aria-label="Close" onClick={props.onClose}>
           <svg class="b-icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -59,10 +61,10 @@ export function SidePanel(props: {
       </div>
       <div class="mz-panel-body">
         {props.tab === 'mastering' && props.state && <Mastering state={props.state} onSaved={props.onSaved} />}
-        {props.tab === 'folders' && <FoldersTab onChanged={props.onFoldersChanged} />}
+        {props.tab === 'folders' && !demo && <FoldersTab onChanged={props.onFoldersChanged} />}
         {props.tab === 'appearance' && <Appearance />}
         {props.tab === 'guide' && props.state && <Guide settings={props.state.settings} />}
-        {props.tab === 'about' && <About />}
+        {props.tab === 'about' && <About demo={demo} />}
       </div>
     </section>
   );
@@ -183,9 +185,10 @@ function Appearance() {
   );
 }
 
-function About() {
+function About(props: { demo: boolean }) {
   return (
     <>
+      {props.demo && <Credits />}
       <div>
         <h4>masterz</h4>
         <p>
@@ -213,5 +216,47 @@ function About() {
         </span>
       </div>
     </>
+  );
+}
+
+// The demo's tracks: each one credited with its licence (CC BY asks for it)
+function Credits() {
+  const [demo, setDemo] = useState<Demo | null>(null);
+  useEffect(() => {
+    api.demo().then(setDemo).catch(() => setDemo(null));
+  }, []);
+  if (!demo) return null;
+  return (
+    <div class="mz-credits">
+      <h5>The demo's tracks</h5>
+      <p>
+        Under free licences, from their artists. Some are turned into WAV, AIFF or a low-quality MP3 here, to show what
+        Masterz does with each. Your copy is reset after {demo.reset_after_min} minutes away.
+      </p>
+      <ul>
+        {demo.credits.map((c) => (
+          <li key={c.file}>
+            {c.source_page ? (
+              <a href={c.source_page} target="_blank" rel="noopener">
+                {c.artist} – {c.title}
+              </a>
+            ) : (
+              `${c.artist} – ${c.title}`
+            )}
+            <span class="mz-muted">
+              {[c.release, c.label, c.year].filter(Boolean).join(' · ')}
+              {' · '}
+              {c.licence_url ? (
+                <a href={c.licence_url} target="_blank" rel="noopener">
+                  {c.licence}
+                </a>
+              ) : (
+                c.licence
+              )}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

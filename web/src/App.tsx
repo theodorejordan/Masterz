@@ -233,6 +233,7 @@ export function App() {
   const veiled = busy && (!jobCrate || jobCrate === crate);
   const jobPct = job?.running && jobCrate ? { crate: jobCrate, pct: percent(job) } : null;
   const seratoOpen = !!state?.serato_running;
+  const isDemo = !!state?.demo;
 
   // A crate's list shows once all its tracks are measured; until then, the veil shows its share of the analysis.
   const pending = tracks.filter((t) => t.exists && !t.measured);
@@ -288,7 +289,7 @@ export function App() {
             pct={percent(job)}
             lines={[
               `${job.done}/${job.total} done${job.current ? ` · ${job.current}` : ''}`,
-              "The list updates when it's finished. Keep Serato closed until then.",
+              isDemo ? "The list updates when it's finished." : "The list updates when it's finished. Keep Serato closed until then.",
             ]}
           />
         ),
@@ -320,9 +321,14 @@ export function App() {
         <button type="button" class="mz-word" onClick={home} title="Back to the start">
           masterz
         </button>
-        {!bare && (
+        {!bare && !isDemo && (
           <span class="mz-dot" data-on={seratoOpen || undefined}>
             {seratoOpen ? 'Serato is open: close it to master' : 'Serato closed'}
+          </span>
+        )}
+        {isDemo && (
+          <span class="b-tag" title="A demo library under free licences. This copy is yours; it's reset after an hour away.">
+            Demo · your own copy
           </span>
         )}
         <Button
@@ -403,13 +409,13 @@ export function App() {
         <main
           class={dropOver ? 'main main-drop' : 'main'}
           onDragOver={(e) => {
-            if (!crate || busy || !e.dataTransfer?.types.includes('Files')) return;
+            if (!crate || busy || isDemo || !e.dataTransfer?.types.includes('Files')) return;
             e.preventDefault();
             setDropOver(true);
           }}
           onDragLeave={(e) => e.currentTarget === e.target && setDropOver(false)}
           onDrop={(e) => {
-            if (!crate || busy) return;
+            if (!crate || busy || isDemo) return;
             e.preventDefault();
             setDropOver(false);
             const files = [...(e.dataTransfer?.files ?? [])];
@@ -426,6 +432,7 @@ export function App() {
               analysis={analysis}
               onOpen={open}
               onAnalyseAll={analyseAll}
+              demo={isDemo}
             />
           ) : (
             <>
@@ -447,7 +454,7 @@ export function App() {
                   }))}
                 />
                 <span class="grow" />
-                <Button
+                {!isDemo && <Button
                   disabled={busy || !!adding || picking}
                   title="Pick downloaded tracks (or drop them on the list): title and artist in caps, mastered, put in this crate"
                   onClick={() => {
@@ -463,7 +470,7 @@ export function App() {
                     <path d="M12 5v14M5 12h14" />
                   </svg>
                   {picking ? 'Choosing…' : 'Add tracks'}
-                </Button>
+                </Button>}
                 <Button
                   disabled={busy || seratoOpen || toUndo.length === 0}
                   title={seratoOpen ? 'Serato is open: close it first' : undefined}
@@ -504,6 +511,7 @@ export function App() {
                   canWrite={!busy && !seratoOpen}
                   why={seratoOpen ? 'Serato is open: close it first' : 'Wait for the job to finish'}
                   onReplace={(path, id, filename, repair) => run(api.replace(path, id, filename, repair))}
+                  canReplace={!isDemo}
                   onOpenCrate={open}
                 />}
             </>

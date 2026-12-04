@@ -21,7 +21,7 @@ from pathlib import Path
 import numpy as np
 import pyloudnorm
 
-from masterz import audio_io, tags
+from masterz import audio_io, tags, workdir
 from masterz.classify import MIN_BRING_UP_DB as MIN_USEFUL_GAIN_DB
 from masterz.classify import MP3GAIN_STEP_DB, TURN_DOWN, Rules, Verdict, bring_up_aim
 from masterz.limiter import db, limit, true_peak_envelope
@@ -49,6 +49,18 @@ class LeftAlone(MasterzError):
 LEFT_ALONE_FILE = REPORTS_DIR / "left_alone.json"
 
 
+def backup_dir() -> Path:
+    return workdir.in_session("backup", BACKUP_DIR)
+
+
+def log_file() -> Path:
+    return workdir.in_session("backup/log.jsonl", LOG_FILE)
+
+
+def left_alone_file() -> Path:
+    return workdir.in_session("reports/left_alone.json", LEFT_ALONE_FILE)
+
+
 def _left_alone_key(path: Path, rules: Rules) -> str:
     # The decision depends on the file and on the settings: changing either makes the track worth a new try.
     return f"{cache_key(path)}|{rules.target_lufs}|{rules.limit_budget_db}|{rules.punch_floor_db}"
@@ -56,7 +68,7 @@ def _left_alone_key(path: Path, rules: Rules) -> str:
 
 def _load_left_alone() -> dict:
     try:
-        return json.loads(LEFT_ALONE_FILE.read_text())
+        return json.loads(left_alone_file().read_text())
     except (OSError, ValueError):
         return {}
 
@@ -65,8 +77,9 @@ def record_left_alone(path: Path, reason: str, rules: Rules) -> None:
     data = _load_left_alone()
     data[str(path)] = {"key": _left_alone_key(path, rules), "reason": reason,
                        "date": datetime.now().isoformat(timespec="seconds")}
-    LEFT_ALONE_FILE.parent.mkdir(exist_ok=True)
-    LEFT_ALONE_FILE.write_text(json.dumps(data, indent=1, ensure_ascii=False))
+    f = left_alone_file()
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(json.dumps(data, indent=1, ensure_ascii=False))
 
 
 def left_alone_reason(path: Path, rules: Rules, data: dict | None = None) -> str | None:
@@ -90,7 +103,12 @@ class Result:
 
 
 def serato_running() -> bool:
-    return subprocess.run(["pgrep", "-xq", "Serato DJ Pro"]).returncode == 0
+    if workdir.session() is not None:  # the hosted demo: no Serato there
+        return False
+    try:
+        return subprocess.run(["pgrep", "-xq", "Serato DJ Pro"]).returncode == 0
+    except FileNotFoundError:  # no pgrep: not a Mac
+        return False
 
 
 def bring_up_audio(audio: np.ndarray, sample_rate: int, wish_db: float, rules: Rules, ceiling_db: float):
@@ -173,7 +191,7 @@ def sha256(path: Path) -> str:
 
 
 def backup_path(path: Path) -> Path:
-    return BACKUP_DIR / path.resolve().relative_to("/")
+    return backup_dir() / path.resolve().relative_to("/")
 
 
 SUPPORTED = (".mp3", ".wav", ".aif", ".aiff")
@@ -219,8 +237,8 @@ def master_track(path: Path, m: Measurement, v: Verdict, rules: Rules = Rules(),
 
     result = Result(str(path), v.verdict, round(gain, 2), round(reduction, 2), m.lufs, after.lufs,
                     m.true_peak, after.true_peak, str(backup), info["date"], after.to_dict() | {"path": str(path)})
-    BACKUP_DIR.mkdir(parents=True, exist_ok=True)
-    with open(LOG_FILE, "a") as f:
+    backup_dir().mkdir(parents=True, exist_ok=True)
+    with open(log_file(), "a") as f:
         f.write(json.dumps({"action": "master"} | {k: v for k, v in asdict(result).items() if k != "after"}) + "\n")
     return result
 
@@ -248,5 +266,5 @@ def undo(path: Path) -> None:
         tmp.unlink()
         raise MasterzError("restored copy differs from the backup")
     os.replace(tmp, path)
-    with open(LOG_FILE, "a") as f:
+    with open(log_file(), "a") as f:
         f.write(json.dumps({"action": "undo", "path": str(path), "date": datetime.now().isoformat(timespec="seconds")}) + "\n")

@@ -11,6 +11,7 @@ import os
 import subprocess
 from pathlib import Path
 
+from masterz import workdir
 from masterz.report import REPORTS_DIR
 
 FOLDERS_FILE = REPORTS_DIR / "folders.json"
@@ -19,9 +20,13 @@ DEFAULT_DOWNLOADS = Path.home() / "Downloads"  # files straight in it
 DEFAULT_SOULSEEK = Path.home() / "Music" / "Soulseek Downloads" / "complete"  # SoulseekQt: complete/<user>/<folder>/<file>
 
 
+def folders_file() -> Path:
+    return workdir.in_session("reports/folders.json", FOLDERS_FILE)
+
+
 def _load() -> dict:
     try:
-        data = json.loads(FOLDERS_FILE.read_text())
+        data = json.loads(folders_file().read_text())
         return data if isinstance(data, dict) else {}
     except (OSError, ValueError):
         return {}
@@ -65,10 +70,11 @@ def save(**changes: str | Path | None) -> None:
             data.pop(key, None)
         else:
             data[key] = str(value)
-    FOLDERS_FILE.parent.mkdir(parents=True, exist_ok=True)
-    tmp = FOLDERS_FILE.with_suffix(".tmp")
+    f = folders_file()
+    f.parent.mkdir(parents=True, exist_ok=True)
+    tmp = f.with_suffix(".tmp")
     tmp.write_text(json.dumps(data, indent=1))
-    os.replace(tmp, FOLDERS_FILE)
+    os.replace(tmp, f)
 
 
 def tilde(p: Path | str) -> str:

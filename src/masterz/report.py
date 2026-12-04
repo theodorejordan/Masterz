@@ -10,6 +10,7 @@ from datetime import date
 from pathlib import Path
 
 from masterz.classify import BRING_UP, IN_RANGE, LOUD, TURN_DOWN, Rules, Verdict, classify
+from masterz import workdir
 from masterz.measure import Measurement, measure
 
 PROJECT_DIR = Path(__file__).resolve().parents[2]
@@ -26,8 +27,13 @@ def cache_key(path: Path) -> str:
 CACHE_LOCK = threading.Lock()  # the app's analysis queue and its jobs write the cache from several threads
 
 
+def cache_file() -> Path:
+    return workdir.in_session("reports/measurements.json", CACHE_FILE)
+
+
 def load_cache() -> dict[str, dict]:
-    return json.loads(CACHE_FILE.read_text()) if CACHE_FILE.exists() else {}
+    f = cache_file()
+    return json.loads(f.read_text()) if f.exists() else {}
 
 
 def save_measurements(new: dict[str, dict]) -> None:
@@ -37,10 +43,11 @@ def save_measurements(new: dict[str, dict]) -> None:
     with CACHE_LOCK:
         cache = load_cache()
         cache.update(new)
-        REPORTS_DIR.mkdir(exist_ok=True)
-        tmp = CACHE_FILE.with_suffix(".tmp")  # written aside then swapped: a reader never sees half a file
+        f = cache_file()
+        f.parent.mkdir(parents=True, exist_ok=True)
+        tmp = f.with_suffix(".tmp")  # written aside then swapped: a reader never sees half a file
         tmp.write_text(json.dumps(cache, indent=1, ensure_ascii=False))
-        os.replace(tmp, CACHE_FILE)
+        os.replace(tmp, f)
 
 
 def measure_all(paths: list[Path], on_progress=lambda done, total, path: None) -> tuple[list[Measurement], list[str]]:

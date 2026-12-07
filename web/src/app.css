@@ -4,6 +4,18 @@
  * Mockup: docs/DECISIONS.md > Redesign on BeastUI.
  */
 
+/* Type scale one pixel up (owner, 2026-12-07: the app read a little small, 110% looked right) and rows of 35px.
+   A system change that waits here for BeastUI's tool theme: log it as an issue, then remove this block. */
+:root,
+[data-theme] {
+  --b-font-size-0: 13px;
+  --b-font-size-1: 14px;
+  --b-font-size-2: 15px;
+  --b-font-size-3: 17px;
+  --b-font-size-4: 21px;
+  --b-size-row: 35px;
+}
+
 /* BeastUI sets no body style (an app's own choice): as its docs do */
 html {
   background: var(--b-color-surface); /* also behind the body: no white canvas showing at the edges */

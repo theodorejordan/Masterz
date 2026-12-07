@@ -673,3 +673,6 @@ demo goes online, **lot 3** later (`v0.3.0`+, with the home dashboard).
   Sections that aren't in the demo (Adding tracks, Folders) say so in a tag beside their title.
 - **Folds** open like a table row's detail (`Fold.tsx`, the same `.mz-reveal`). BeastUI #26: one rule for the side of
   the sort arrow (or a prop of `SortHeader`).
+- **Type scale one pixel up, rows of 35 px** (owner, 2026-12-07): the app read a little small, 110 % browser zoom looked
+  right. Body 14 → 15 px, every `--b-font-size-0` to `-4` plus 1, `--b-size-row` 35. A system change kept as one block of
+  token overrides at the top of `app.css`, until BeastUI's tool theme has it (issue to log, then remove the block).

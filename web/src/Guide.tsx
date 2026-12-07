@@ -1,10 +1,12 @@
 // "How to read", a tab of the side panel: the terms, the loudness line, the statuses and tags, in plain words.
 import { Fragment } from 'preact';
 import type { Settings } from './api.ts';
-import { FLAG_LABELS, LoudnessLine } from './Tracks.tsx';
+import { LOSSLESS_ONLY } from './api.ts';
+import { flagInfo, FLAG_LABELS, LoudnessLine } from './Tracks.tsx';
 
-export function Guide(props: { settings: Settings }) {
+export function Guide(props: { settings: Settings; defaults: Settings }) {
   const { target_lufs: target, tolerance_lu: tol, limit_budget_db: budget, punch_floor_db: floor, ceiling_dbtp: ceiling } = props.settings;
+  const minimum = props.settings.min_bitrate_kbps >= LOSSLESS_ONLY ? 'lossless only' : `${props.settings.min_bitrate_kbps} kbps`;
   const line = (from: number, to: number | null, done: boolean) => (
     <LoudnessLine from={from} to={to} done={done} target={target} tolerance={tol} />
   );
@@ -19,8 +21,9 @@ export function Guide(props: { settings: Settings }) {
         </dd>
         <dt>Target ({target} LUFS)</dt>
         <dd>
-          Where your tracks meet. Anything within ±{tol} ({target - tol} to {target + tol}) is left alone. Lower than club
-          releases, so quiet tracks can join without being squashed: make it up once with the mixer gain.
+          Where your tracks meet. Anything within ±{tol} ({target - tol} to {target + tol}) is left alone. Yours to set
+          (recommended: {props.defaults.target_lufs}): lower lets quiet tracks join without being squashed, and you make
+          it up once with the mixer gain; higher gets closer to club releases but squashes more tracks.
         </dd>
         <dt>Peak (dBTP)</dt>
         <dd>
@@ -43,18 +46,21 @@ export function Guide(props: { settings: Settings }) {
       </dl>
 
       <h3>The loudness line</h3>
-      <p class="mz-muted">From −20 (left) to −4 LUFS (right). The box is the target range.</p>
+      <p class="mz-muted">
+        From −20 (left) to −4 LUFS (right). The box is the target range ({target - tol} to {target + tol}). The examples
+        follow your target.
+      </p>
       <ul class="legend">
         <li>
-          {line(-10.9, null, false)}
+          {line(target + tol * 0.1, null, false)}
           <span>In range: the dot is the track, inside the box. Left alone.</span>
         </li>
         <li>
-          {line(-14, -12.5, false)}
+          {line(target - 3, target - 1.5, false)}
           <span>To do: hollow dot = now, small dot = where it would go.</span>
         </li>
         <li>
-          {line(-9.7, -11.2, true)}
+          {line(target + tol * 1.3, target - tol * 0.2, true)}
           <span>Mastered: small hollow dot = before, filled dot = after.</span>
         </li>
       </ul>
@@ -73,6 +79,12 @@ export function Guide(props: { settings: Settings }) {
         </dd>
         <dt>Mastered</dt>
         <dd>Done by Masterz: loudness before → after. Undo puts the original back.</dd>
+        <dt>Settings changed</dt>
+        <dd>
+          Mastered, but the settings are no longer the ones it was made with, and the new ones would do something else
+          to the original. It counts as to do: Master makes it again from the original (kept in the backup), or just puts
+          the original back if it now suits the settings. A track still inside the new range is left as it is.
+        </dd>
         <dt>Re-download</dt>
         <dd>
           The file itself is the problem (see the yellow tags): Masterz skips it. Find a better copy and drop it on the
@@ -87,10 +99,12 @@ export function Guide(props: { settings: Settings }) {
           <span class="b-tag b-keep">MP3 320K</span>
         </dt>
         <dd>
-          The file's format and quality (data per second). 320K or WAV/FLAC: full quality. "VBR": variable bitrate,
-          the average is shown.
+          The file's format and quality (data per second). "VBR": variable bitrate, the average is shown. Files below
+          your minimum ({minimum}, set in Settings) are flagged.
         </dd>
-        {Object.entries(FLAG_LABELS).map(([key, f]) => (
+        {Object.keys(FLAG_LABELS).map((key) => {
+          const f = flagInfo(key, props.settings)!;
+          return (
           <Fragment key={key}>
             <dt>
               <span class="b-tag" data-variant={f.warn ? 'warn' : undefined}>
@@ -99,7 +113,8 @@ export function Guide(props: { settings: Settings }) {
             </dt>
             <dd>{f.title}.</dd>
           </Fragment>
-        ))}
+          );
+        })}
         <dt>
           <span class="b-tag">Replaced</span>
         </dt>

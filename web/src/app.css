@@ -194,7 +194,8 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .mz-panel,
-  .mz-panel[data-open] {
+  .mz-panel[data-open],
+  .mz-chevron {
     transition: none;
   }
 }
@@ -262,7 +263,61 @@ body {
   }
 }
 
+/* The settings tab: sections one under another, a hairline between them */
+.mz-settings {
+  display: grid;
+  gap: var(--b-space-6);
+}
+
+.mz-section {
+  align-content: start;
+
+  & + .mz-section {
+    padding-top: var(--b-space-6);
+    border-top: var(--b-line-hair) solid var(--b-color-border-subtle);
+  }
+
+  & h4 {
+    margin: 0;
+  }
+}
+
+/* What the chosen format does to a download: two rows, source then result */
+.mz-formats {
+  display: grid;
+  gap: var(--b-space-2);
+  margin-top: calc(-1 * var(--b-space-3));
+  color: var(--b-color-text-muted);
+  font-size: var(--b-font-size-1);
+
+  & ul {
+    display: grid;
+    gap: var(--b-space-1-5);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  & li {
+    display: grid;
+    grid-template-columns: 9.5rem 1rem 1fr;
+    gap: var(--b-space-1-5);
+  }
+
+  & .mz-formats-from {
+    color: var(--b-color-text);
+  }
+}
+
+.mz-recommended {
+  color: var(--b-color-text);
+  white-space: nowrap;
+}
+
 .mz-save {
+  position: sticky; /* the one "Saved" line for the whole settings tab, in view whichever section is edited */
+  bottom: calc(-1 * var(--b-space-12) + var(--b-space-3));
+  min-height: 1.5em;
   display: flex;
   align-items: center;
   gap: var(--b-space-3);
@@ -454,8 +509,10 @@ body {
     padding-inline-end: var(--b-space-6);
   }
 
-  /* The detail row (player, replace) lines up with the track names */
+  /* The detail row (player, replace) lines up with the track names; its vertical room is inside the reveal, so
+     it can open from nothing */
   & tbody tr[data-detail] > td {
+    padding-block: 0;
     padding-inline: calc(var(--b-space-6) + var(--b-size-glyph) + var(--b-table-gap)) var(--b-space-6);
   }
 
@@ -471,6 +528,86 @@ body {
   & tr:is(:hover, :focus-within, [data-open]) .mz-on-hover {
     opacity: 1;
   }
+
+  /* Status and file: one width whatever the rows shown, so the columns don't move with a filter or a job (owner,
+     2026-12-07). Status: 11rem holds the longest ("FLAC not handled yet", "mastered +1.1 i"). File: the quality and
+     one flag, the others behind "+n" */
+  & th:nth-child(8),
+  & td[data-status] {
+    width: 11rem;
+    min-width: 11rem;
+    max-width: 11rem;
+  }
+
+  /* 11rem: the widest in the demo is "MP3 320k" + "dense master" (164 px), and the cell keeps its 8 px at the end only,
+     so the tags start 8 px after the crates' tag. 160 px (10rem) would cut it. */
+  & th:nth-child(4),
+  & td[data-file] {
+    width: 11rem;
+    min-width: 11rem;
+    max-width: 11rem;
+    padding-inline-start: 0;
+  }
+
+  & td[data-file] .mz-tags {
+    max-width: 100%;
+    overflow: hidden;
+  }
+
+  /* Undo and Replace side by side at the row's end */
+  & .mz-actions > * + * {
+    margin-inline-start: var(--b-space-1);
+  }
+
+  /* A track being worked on (or waiting its turn): greyed, so the one with a bar stands out, and it can't be opened or
+     selected until the job ends (owner, 2026-12-07) */
+  & tr[data-working] {
+    cursor: default;
+
+    /* every cell but the bar's: the track being mastered keeps its bar at full strength */
+    & > td:not(:has(.mz-working)) {
+      opacity: 0.5;
+    }
+  }
+}
+
+/* Open or closed: a chevron before the name, turned down when the row is open */
+.mz-chevron {
+  flex: none;
+  align-self: center;
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: var(--b-color-text-muted);
+  stroke-width: 1.3;
+  transition: transform var(--b-duration-1) var(--b-easing-move);
+
+  &[data-open] {
+    transform: rotate(90deg);
+  }
+
+  tr[data-working] & {
+    opacity: 0.4;
+  }
+}
+
+/* A track being worked on: its step, then a bar across loudness, punch and status, then the percent */
+.mz-working {
+  display: grid;
+  grid-template-columns: 13rem minmax(0, 1fr) 4ch; /* the label's room is fixed: the bar doesn't move as steps change */
+  align-items: center;
+  gap: var(--b-space-3);
+  white-space: nowrap;
+}
+
+.mz-working-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-transform: var(--b-case);
+}
+
+.mz-working-pct {
+  text-align: end;
 }
 
 .mz-hidden {
@@ -513,6 +650,10 @@ body {
 
 .mz-also-wrap .b-tag {
   gap: var(--b-space-1);
+  /* Quieter than BeastUI's clickable tag (owner, 2026-12-07): a side fact, not a call to act. Local override until
+     BeastUI has a quiet clickable tag (issue to open); hover keeps BeastUI's */
+  border-color: var(--b-color-border-subtle);
+  color: var(--b-color-text-muted);
 
   & svg {
     width: 14px;
@@ -638,8 +779,91 @@ body {
 }
 
 /* ---------- player: the waveform is Masterz's own piece; its controls are BeastUI's ---------- */
+/* The open row fills the row edge to edge on the raised ground, as before BeastUI (owner, 2026-12-07); the excerpt
+   takes the page's ground behind the waveform */
+.mz-tracks tbody tr[data-detail] > td:has(.mz-player) {
+  background: var(--b-color-surface-raised);
+}
+
+/* A row's detail opens like the segmented control's thumb slides: BeastUI's duration and easing */
+.mz-reveal {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--b-duration-3) var(--b-easing-move);
+
+  &[data-open] {
+    grid-template-rows: 1fr;
+  }
+
+  /* The padding is in a child: on the clipping box it would keep 12 px open when the row is folded */
+  &[data-kind='player'] .mz-reveal-pad {
+    padding-top: var(--b-space-3);
+  }
+
+  &[data-kind='replace'] .mz-reveal-pad {
+    padding-bottom: var(--b-inset-panel);
+  }
+}
+
+.mz-reveal-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.mz-reveal[data-settled] .mz-reveal-inner {
+  overflow: visible;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mz-reveal {
+    transition: none;
+  }
+}
+
+/* BeastUI's tooltip inherits a table cell's nowrap: its text ran out of its box (issue to propose) */
+.b-tooltip {
+  white-space: normal;
+}
+
 .mz-player {
-  padding: var(--b-space-2) 0 var(--b-space-3);
+  padding: 0;
+}
+
+.mz-wave-times {
+  display: flex;
+  justify-content: space-between;
+  margin-top: var(--b-space-1);
+  color: var(--b-color-text-muted);
+  font-family: var(--b-font-family-num);
+  font-size: var(--b-font-size-0);
+}
+
+/* The figures the row doesn't show, under a hairline */
+.mz-figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--b-space-1) var(--b-space-6);
+  margin-top: var(--b-space-3);
+  padding: var(--b-space-2) 0;
+  border-top: var(--b-line-hair) solid var(--b-color-border-subtle);
+
+  & div {
+    display: flex;
+    align-items: baseline;
+    gap: var(--b-space-2);
+  }
+
+  & dt {
+    color: var(--b-color-text-muted);
+    font-size: var(--b-font-size-0);
+    text-transform: var(--b-case);
+  }
+
+  & dd {
+    margin: 0;
+    font-family: var(--b-font-family-num);
+    font-size: var(--b-font-size-1);
+  }
 }
 
 .mz-player-controls {
@@ -662,6 +886,10 @@ body {
   cursor: crosshair;
 }
 
+.mz-wave-skeleton {
+  cursor: default;
+}
+
 .mz-wave-bar {
   stroke: var(--b-color-text);
   stroke-width: 0.8;
@@ -682,6 +910,12 @@ body {
 }
 
 /* ---------- job bar: the result of a job, at the foot of the window ---------- */
+/* BeastUI's notifications (a popover, always on top) move up above the bar; its height comes from JobBar.
+   Local: an offset for a bottom bar could be a BeastUI variable */
+.b-notifications[data-placement^='bottom'] {
+  inset-block-end: var(--mz-jobbar-h, 0px);
+}
+
 .mz-jobbar {
   position: fixed;
   inset-inline: 0;

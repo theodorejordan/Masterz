@@ -9,12 +9,18 @@ export type Settings = {
   limit_budget_db: number;
   punch_floor_db: number;
   ceiling_dbtp: number;
+  min_bitrate_kbps: number; // a lossy file below it is flagged for re-download; LOSSLESS_ONLY (10000): every lossy file is
+  target_format: AddFormat; // what a lossless download becomes when added
 };
+
+/** The minimum quality that lets only lossless files pass (server: classify.LOSSLESS_ONLY_KBPS). */
+export const LOSSLESS_ONLY = 10000;
 
 export type State = {
   serato_running: boolean;
   serato_dir: string | null; // the connected library; null until one is connected
   settings: Settings;
+  defaults: Settings; // the recommended values
   backup_dir: string;
   crates_version: string;
   demo: boolean; // the hosted demo: a demo library, one copy per visitor, nothing of the visitor's disk
@@ -37,7 +43,7 @@ export type Demo = { credits: Credit[]; reset_after_min: number };
 /** A `_Serato_` folder and what it holds. */
 export type Library = { path: string; display: string; where: string; crates: number; tracks: number; empty: boolean };
 export type Folder = { path: string; display: string; default: boolean; exists: boolean };
-export type Folders = { serato: Library | null; add: Folder | null; downloads: Folder; soulseek: Folder; backup: Folder };
+export type Folders = { serato: Library | null; add: Folder | null; downloads: Folder; soulseek: Folder | null; soulseek_usual: Folder; backup: Folder }; // soulseek null: off
 export type FolderKey = 'serato' | 'add' | 'downloads' | 'soulseek';
 export type Scan = { libraries: Library[]; looked: string[] };
 /** What the Mac's folder dialog gave back; for the Serato library, what the folder holds or why it won't do. */
@@ -53,6 +59,7 @@ export type Track = {
   crates: string[]; // every crate it's in, full names ("2027%%main")
   measured: boolean;
   masterz: MasterzInfo | null;
+  stale: boolean; // mastered with settings that are no longer the current ones (made again from its original by Master)
   has_backup: boolean;
   replaced: boolean; // its audio was replaced by a better copy (the old file is kept)
   left_alone: string | null; // checked by Masterz and deliberately not changed: why
@@ -77,6 +84,9 @@ export type Job = {
   current: string | null;
   results: { path: string | null; ok: boolean; message: string }[];
   running: boolean;
+  paths?: string[]; // the tracks the job was given (mastering, restoring, replacing)
+  active?: string[]; // the ones being worked on now
+  progress?: Record<string, [string, number]>; // mastering: each active track's step and fraction done
 };
 
 /** The shared analysis queue: every crate opened and "analyse all" add to it; all of them move forward together. */
@@ -205,15 +215,26 @@ export const api = {
     call<Job>('POST', '/api/add', { crate, items, format }),
   replace: (path: string, id: string, filename?: string, repair = false) =>
     call<Job>('POST', '/api/replace', { path, id, filename, repair }),
-  saveSettings: (s: Pick<Settings, 'target_lufs' | 'turn_down' | 'limit_budget_db' | 'punch_floor_db'>) =>
+  saveSettings: (s: Pick<Settings, 'target_lufs' | 'turn_down' | 'limit_budget_db' | 'punch_floor_db'> & Partial<Pick<Settings, 'min_bitrate_kbps' | 'target_format'>>) =>
     call<Settings>('PUT', '/api/settings', s),
 };
 
 /** What the app shows and offers for a track. */
-export type Status = 'missing' | 'unmeasured' | 'mastered' | 'redownload' | 'todo' | 'fine';
+export type Status = 'missing' | 'unmeasured' | 'mastered' | 'stale' | 'redownload' | 'todo' | 'fine';
+
+/** Masterz can master it: to do, or mastered with other settings and the original is still there to start from. */
+export const canMaster = (t: Track) =>
+  MASTERABLE.includes(t.format) && (statusOf(t) === 'todo' || (statusOf(t) === 'stale' && t.has_backup));
+
+/** Counts as work to do: to do, or to make again. */
+export const isTodo = (t: Track) => statusOf(t) === 'todo' || statusOf(t) === 'stale';
+
+/** Undo goes one step back each time: a mastering, then a replacement. */
+export const canUndo = (t: Track) => ((statusOf(t) === 'mastered' || statusOf(t) === 'stale') && t.has_backup) || !!t.replaced;
 
 export function statusOf(t: Track): Status {
   if (!t.exists) return 'missing';
+  if (t.masterz && t.stale) return 'stale';
   if (t.masterz || t.left_alone) return 'mastered';
   if (!t.measured) return 'unmeasured';
   if (t.redownload) return 'redownload';

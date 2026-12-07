@@ -1,8 +1,8 @@
 // The app: crate tree on the left, the chosen crate's tracks on the right, the running job at the bottom.
-import { Button, Progress, SegmentedControl, Veil } from '@beastui/preact';
+import { Button, Notifications, notify, Progress, SegmentedControl, Veil } from '@beastui/preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { AddFormat, Analysis, Crate, FolderKey, Job, State, Track } from './api.ts';
-import { api, libraryState, MASTERABLE, statusOf } from './api.ts';
+import { api, canMaster, canUndo, isTodo, libraryState, statusOf } from './api.ts';
 import type { Source } from './Add.tsx';
 import { AddPanel } from './Add.tsx';
 import type { CrateOrder } from './CrateTree.tsx';
@@ -10,6 +10,7 @@ import { CrateTree } from './CrateTree.tsx';
 import { Home } from './Home.tsx';
 import type { PanelTab } from './Panel.tsx';
 import { PANEL_ID, SidePanel } from './Panel.tsx';
+import type { Work } from './Tracks.tsx';
 import { Tracks } from './Tracks.tsx';
 import { Welcome } from './Welcome.tsx';
 
@@ -22,8 +23,6 @@ const FILTERS: { key: Filter; label: string }[] = [
   { key: 'redownload', label: 'Re-download' },
 ];
 
-const canMaster = (t: Track) => statusOf(t) === 'todo' && MASTERABLE.includes(t.format);
-const canUndo = (t: Track) => (statusOf(t) === 'mastered' && t.has_backup) || t.replaced; // one step back each time
 
 export function App() {
   const [state, setState] = useState<State | null>(null);
@@ -45,30 +44,13 @@ export function App() {
   const [adding, setAdding] = useState<Source[] | null>(null);
   const [picking, setPicking] = useState(false); // the Mac's file dialog is open
   const [dropOver, setDropOver] = useState(false);
-  // What a lossless download becomes: remembered in this browser
-  const [format, setFormat] = useState<AddFormat>(() => {
-    try {
-      const f = localStorage.getItem('masterz.format');
-      return f === 'aiff' || f === 'wav' ? f : 'mp3';
-    } catch {
-      return 'mp3';
-    }
-  });
-  const changeFormat = (f: AddFormat) => {
-    setFormat(f);
-    try {
-      localStorage.setItem('masterz.format', f);
-    } catch {
-      /* private window: not remembered */
-    }
-  };
   // The shared analysis queue (every crate opened, "analyse all"); its failures, once closed, stay hidden
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
   const [closedRun, setClosedRun] = useState(0);
   const checkAnalysis = () => api.analysis().then(setAnalysis).catch(() => {});
   // The side panel: settings, how to read, about. ?guide in the URL opens it on how to read (handy for a link).
   const [panelOpen, setPanelOpen] = useState(location.search.includes('guide'));
-  const [panelTab, setPanelTab] = useState<PanelTab>(location.search.includes('guide') ? 'guide' : 'mastering');
+  const [panelTab, setPanelTab] = useState<PanelTab>(location.search.includes('guide') ? 'guide' : 'settings');
 
   // Crate tree order: A–Z or most recently changed first. Remembered in this browser.
   const [order, setOrder] = useState<CrateOrder>(() => {
@@ -120,13 +102,21 @@ export function App() {
     if (!job?.running && !opening) seenVersion.current = v;
   }, [state?.crates_version, job?.running, opening]);
 
-  // While a job runs, follow it; when it ends, reload the tracks.
+  // While a job runs, follow it; each track's result reloads the list (a track goes from to do to mastered on its own,
+  // owner 2026-12-07, not when the whole job ends); when it ends, reload the tracks.
+  const seenResults = useRef(0);
   useEffect(() => {
     if (!job?.running) return;
+    seenResults.current = job.results.length;
     const id = setInterval(async () => {
       const next = await api.job();
       setJob(next);
+      if (next?.running && next.results.length !== seenResults.current) {
+        seenResults.current = next.results.length;
+        refreshTracks();
+      }
       if (next && !next.running) {
+        notifyFailures(next);
         setReloading(true);
         refreshTracks().finally(() => setReloading(false));
         checkAnalysis();
@@ -206,7 +196,7 @@ export function App() {
       tracks.filter((t) => {
         const s = statusOf(t);
         if (filter === 'ready') return s === 'mastered' || s === 'fine';
-        if (filter === 'todo') return s === 'todo';
+        if (filter === 'todo') return isTodo(t);
         if (filter === 'mastered') return s === 'mastered';
         if (filter === 'redownload') return s === 'redownload';
         return true;
@@ -219,6 +209,7 @@ export function App() {
     for (const t of tracks) {
       const s = statusOf(t);
       if (s in c) c[s as keyof typeof c]++;
+      if (s === 'stale') c.todo++; // mastered with other settings: to be made again
       if (s === 'mastered' || s === 'fine') c.ready++;
     }
     return c;
@@ -228,10 +219,24 @@ export function App() {
   const toMaster = chosen.filter(canMaster);
   const toUndo = chosen.filter(canUndo);
   const busy = !!job?.running;
-  // The open crate is the one the job works on (or we don't know which): it's veiled until the job ends.
-  // Every other crate can be browsed meanwhile; its buttons wait for the job.
-  const veiled = busy && (!jobCrate || jobCrate === crate);
+  // Mastering, restoring, replacing: the rows being worked on say so, the rest of the list stays usable (owner,
+  // 2026-12-07: a veil over 20 tracks to master 2 made no sense). Adding still veils the crate it adds to, whose new
+  // rows aren't there yet. Every other crate can be browsed meanwhile; its buttons wait for the job.
+  const veiled = busy && job?.kind === 'add' && (!jobCrate || jobCrate === crate);
+  const work: Work | null = useMemo(() => {
+    if (!job?.running || job.kind === 'add' || job.kind === 'analyse') return null;
+    const done = new Set(job.results.map((r) => r.path));
+    const active = new Set(job.active ?? []);
+    return {
+      kind: job.kind,
+      active,
+      waiting: new Set((job.paths ?? []).filter((p) => !done.has(p) && !active.has(p))),
+      progress: job.progress ?? {},
+    };
+  }, [job]);
   const jobPct = job?.running && jobCrate ? { crate: jobCrate, pct: percent(job) } : null;
+  // What a lossless download becomes: the quality the user aims for (Settings > Quality)
+  const format: AddFormat = state?.settings.target_format ?? 'mp3';
   const seratoOpen = !!state?.serato_running;
   const isDemo = !!state?.demo;
 
@@ -357,7 +362,6 @@ export function App() {
           {/* Useless with a single crate */}
           {crateList.length > 1 && (
             <SegmentedControl
-              size="small"
               label="Sort crates"
               value={order}
               onChange={changeOrder}
@@ -509,6 +513,9 @@ export function App() {
                   canWrite={!busy && !seratoOpen}
                   why={seratoOpen ? 'Serato is open: close it first' : 'Wait for the job to finish'}
                   onReplace={(path, id, filename, repair) => run(api.replace(path, id, filename, repair))}
+                  onUndo={(path) => run(api.undo([path]))}
+                  onMaster={(path) => run(api.master([path]))}
+                  work={work}
                   canReplace={!isDemo}
                   onOpenCrate={open}
                 />}
@@ -529,9 +536,11 @@ export function App() {
         }}
         onFoldersChanged={foldersChanged}
       />
-      {/* Analysis shows in the veil and the crate tree, never here; once done, here only if some tracks failed */}
-      {job && !job.running ? (
-        <JobBar job={job} onClose={() => setJob(null)} />
+      <Notifications />
+      {/* A job's progress shows here (and on its rows), unless it veils the crate; analysis shows in the veil and the
+          crate tree, never here: once done, here only if some tracks failed */}
+      {job && (!job.running || !veiled) ? (
+        <JobBar job={job} onClose={() => setJob(null)} hint={isDemo ? undefined : 'Keep Serato closed until it ends.'} />
       ) : (
         analysis &&
         !analysis.running &&
@@ -556,6 +565,25 @@ export function App() {
   );
 }
 
+/** A job's failures, bottom right, with their reason (owner, 2026-12-07). They stay until closed. A few: one each; more:
+ * one for all, the reasons are behind "Why" in the job bar. */
+function notifyFailures(job: Job) {
+  const failed = job.results.filter((r) => !r.ok);
+  const name = (p: string | null) => (p ? p.split('/').pop()!.replace(/\.[^.]+$/, '') : JOB_FAILED[job.kind]);
+  if (failed.length <= 3) {
+    for (const r of failed) notify({ tone: 'danger', title: name(r.path), message: r.message, duration: null });
+  } else {
+    notify({
+      tone: 'danger',
+      title: `${failed.length} tracks ${JOB_FAILED[job.kind].toLowerCase()}`,
+      message: 'The reasons are under “Why”, in the bar at the bottom.',
+      duration: null,
+    });
+  }
+}
+
+const JOB_FAILED = { analyse: 'Not analysed', master: 'Not mastered', undo: 'Not restored', replace: 'Not replaced', add: 'Not added' };
+
 const percent = (job: Job) => (job.total ? Math.round((job.done / job.total) * 100) : 0);
 
 const JOB_VERBS = { analyse: 'Analysing', master: 'Mastering', undo: 'Restoring', replace: 'Replacing', add: 'Adding' };
@@ -574,18 +602,32 @@ function JobVeil(props: { pct: number; lines: string[] }) {
   );
 }
 
-function JobBar(props: { job: Job; onClose: () => void }) {
+function JobBar(props: { job: Job; onClose: () => void; hint?: string }) {
   const { job } = props;
   const failed = job.results.filter((r) => !r.ok);
   const [open, setOpen] = useState(false);
+  // Notifications sit in the corner above this bar, not over its buttons: they read its height (its "why" list too)
+  const bar = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = bar.current;
+    if (!el) return;
+    const root = document.documentElement;
+    const watch = new ResizeObserver(() => root.style.setProperty('--mz-jobbar-h', `${el.offsetHeight}px`));
+    watch.observe(el);
+    return () => {
+      watch.disconnect();
+      root.style.removeProperty('--mz-jobbar-h');
+    };
+  }, []);
   return (
-    <footer class="mz-jobbar">
+    <footer class="mz-jobbar" ref={bar}>
       <Progress size="thin" value={job.total ? Math.round((job.done / job.total) * 100) : 100} aria-label="Job progress" />
       <div class="mz-jobbar-row">
         {job.running ? (
           <span>
             {JOB_VERBS[job.kind]} {Math.min(job.total, job.done + (job.kind === 'analyse' ? 0 : 1))}/{job.total}
             {job.current && <span class="mz-muted"> · {job.current}</span>}
+            {props.hint && <span class="mz-muted"> · {props.hint}</span>}
           </span>
         ) : (
           <span>

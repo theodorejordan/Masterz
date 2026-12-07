@@ -1,5 +1,8 @@
 // Listen to a 45 s excerpt of a track, on its waveform. Mastered tracks: switch Before (the backup) / After.
+// Laid out in two parts on a lighter ground (owner, 2026-12-07, option A): controls and waveform with its times, then the
+// track's figures the row doesn't show (true peak, real treble).
 // Trackpad: pinch to zoom around the pointer, two-finger swipe to move along the track.
+import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Button, SegmentedControl } from '@beastui/preact';
 import type { Track } from './api.ts';
@@ -14,7 +17,7 @@ const MIN_SPAN = 4; // seconds: the closest zoom
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-export function Player(props: { track: Track }) {
+export function Player(props: { track: Track; actions?: ComponentChildren }) {
   const { track } = props;
   const canCompare = !!track.masterz && track.has_backup;
   const [source, setSource] = useState<Source>('current');
@@ -178,8 +181,21 @@ export function Player(props: { track: Track }) {
           </Button>
         )}
         {error && <span class="b-field__error">{error}</span>}
+        <span class="grow" />
+        {props.actions}
       </div>
+      {!wave && !error && (
+        // The waveform's place, at its size, while it loads: nothing pops in (owner, 2026-12-07)
+        <div aria-busy="true">
+          <div class="b-skeleton mz-wave mz-wave-skeleton" data-shape="block" aria-hidden="true" />
+          <div class="mz-wave-times" aria-hidden="true">
+            <span class="b-skeleton">0:00</span>
+            <span class="b-skeleton">0:00</span>
+          </div>
+        </div>
+      )}
       {wave && (
+        <>
         <svg ref={svg} class="mz-wave" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" onClick={pick} role="img" aria-label="Waveform">
           <rect x={x(from)} y={0} width={x(from + excerpt) - x(from)} height={H} class="mz-wave-excerpt" />
           {bars.map((b, i) => (
@@ -187,7 +203,38 @@ export function Player(props: { track: Track }) {
           ))}
           <line x1={x(time)} x2={x(time)} y1={0} y2={H} class="mz-wave-head" />
         </svg>
+        <div class="mz-wave-times" aria-hidden="true">
+          <span>{clock(a0)}</span>
+          <span>{clock(b0)}</span>
+        </div>
+        </>
       )}
+      <Figures track={track} />
     </div>
+  );
+}
+
+// A number with a real minus sign; `signed`: a plus too (a peak above 0 dBTP is the point)
+const fig = (x: number, digits = 1, signed = false) => (x < 0 ? '−' : signed && x > 0 ? '+' : '') + Math.abs(x).toFixed(digits);
+
+/** The track's measures, under the waveform: loudness (before → after once mastered), true peak, punch, real treble. */
+function Figures(props: { track: Track }) {
+  const t = props.track;
+  if (t.lufs === undefined) return null;
+  const items: [string, string][] = [
+    ['Loudness', t.masterz ? `${fig(t.masterz.lufs_before)} → ${fig(t.masterz.lufs_after)} LUFS` : `${fig(t.lufs)} LUFS`],
+  ];
+  if (t.true_peak !== undefined) items.push(['Peak', `${fig(t.true_peak, 1, true)} dBTP`]);
+  if (t.plr !== undefined) items.push(['Punch', `${fig(t.plr)} dB`]);
+  if (t.cutoff_khz !== undefined) items.push(['Treble up to', `${fig(t.cutoff_khz)} kHz`]);
+  return (
+    <dl class="mz-figures">
+      {items.map(([k, v]) => (
+        <div key={k}>
+          <dt>{k}</dt>
+          <dd>{v}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }

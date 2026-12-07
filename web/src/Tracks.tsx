@@ -1,14 +1,15 @@
 // The tracks of the chosen crate: file quality, loudness, what Masterz did or would do. On BeastUI's table.
-import { Button, Checkbox, compareText, Popover, SortHeader, Tooltip, useSort } from '@beastui/preact';
+import { Button, Checkbox, compareText, Popover, Progress, SortHeader, Tooltip, useSort } from '@beastui/preact';
 import { Fragment } from 'preact';
-import { useRef, useState } from 'preact/hooks';
+import type { ComponentChildren } from 'preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Settings, Track } from './api.ts';
-import { MASTERABLE, REPLACEABLE, statusOf } from './api.ts';
+import { canMaster, canUndo, LOSSLESS_ONLY, MASTERABLE, REPLACEABLE, statusOf } from './api.ts';
 import { Player } from './Player.tsx';
 import { ReplacePanel } from './Replace.tsx';
 
 export const FLAG_LABELS: Record<string, { label: string; warn: boolean; title: string }> = {
-  'low-bitrate': { label: 'Low bitrate', warn: true, title: 'Below 224 kbps: look for a better copy' },
+  'low-bitrate': { label: 'Low quality', warn: true, title: 'Below your minimum quality: look for a better copy' },
   'fake-quality': { label: 'Fake quality', warn: true, title: 'Claims high quality, but its treble stops early: made from a worse file' },
   clipped: { label: 'Clipped', warn: true, title: 'Distortion baked into the master: look for another release' },
   dense: { label: 'Dense master', warn: false, title: 'Little room between peaks and average: turned down less' },
@@ -18,16 +19,60 @@ export const FLAG_LABELS: Record<string, { label: string; warn: boolean; title: 
 const TAG_ORDER = ['fake-quality', 'clipped', 'low-bitrate', 'replaced', 'dense'];
 const REPLACED = { label: 'Replaced', warn: false, title: 'Replaced by a better copy; the old file is in the backup folder' };
 
-function FileTags(props: { t: Track }) {
+/** "WAV/AIFF 16-bit" is the measure's wording for both; the file knows which one it is: "WAV 16-bit", "AIFF 16-bit". */
+const fileLabel = (t: Track) => {
+  const q = t.quality ?? t.format.toUpperCase();
+  return q.startsWith('WAV/AIFF') ? q.replace('WAV/AIFF', t.format === 'wav' ? 'WAV' : 'AIFF') : q;
+};
+
+/** A row's detail opens, and closes, like the segmented control's thumb moves (BeastUI's duration and easing): its
+ * height goes from 0 to its own and back, clipped while it moves only (focus rings, tooltips). A row that is closed to
+ * open another one goes the same way, at the same time (the table's `leaving`). BeastUI #21. */
+const REVEAL_MS = 260; // --b-duration-3 (240) and a little more, before the closing row is taken out
+
+function Reveal(props: { kind: 'player' | 'replace'; closing?: boolean; children: ComponentChildren }) {
+  const still = useRef(window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const [open, setOpen] = useState(still.current);
+  const [done, setDone] = useState(still.current);
+  useEffect(() => {
+    if (still.current) return;
+    const id = requestAnimationFrame(() => requestAnimationFrame(() => setOpen(true)));
+    return () => cancelAnimationFrame(id);
+  }, []);
+  const settled = done && !props.closing;
+  return (
+    <div
+      class="mz-reveal"
+      data-open={(open && !props.closing) || undefined}
+      data-settled={settled || undefined}
+      data-kind={props.kind}
+      onTransitionEnd={(e) => e.target === e.currentTarget && setDone(true)}
+    >
+      <div class="mz-reveal-inner">
+        <div class="mz-reveal-pad">{props.children}</div>
+      </div>
+    </div>
+  );
+}
+
+/** What a flag says: "low quality" names the user's own minimum (Settings > Quality). */
+export function flagInfo(key: string, settings?: Settings) {
+  const f = FLAG_LABELS[key];
+  if (key !== 'low-bitrate' || !settings) return f;
+  const min = settings.min_bitrate_kbps >= LOSSLESS_ONLY ? 'lossless only' : `${settings.min_bitrate_kbps} kbps`;
+  return { ...f, title: `Below your minimum (${min}): look for a better copy` };
+}
+
+function FileTags(props: { t: Track; settings: Settings }) {
   const { t } = props;
   const keys = [...(t.flags ?? []).filter((f) => FLAG_LABELS[f]), ...(t.replaced ? ['replaced'] : [])];
   keys.sort((a, b) => TAG_ORDER.indexOf(a) - TAG_ORDER.indexOf(b));
-  const info = (k: string) => (k === 'replaced' ? REPLACED : FLAG_LABELS[k]);
+  const info = (k: string) => (k === 'replaced' ? REPLACED : flagInfo(k, props.settings)!);
   const first = keys.length > 0 ? info(keys[0]) : null;
   return (
     <span class="mz-tags">
       {/* A file format is a unit: its capitals stay in the tool theme */}
-      <span class="b-tag b-keep">{t.quality ?? t.format.toUpperCase()}</span>
+      <span class="b-tag b-keep">{fileLabel(t)}</span>
       {first && (
         <Tooltip content={first.title}>
           <span class="b-tag" data-variant={first.warn ? 'warn' : undefined} tabIndex={0}>
@@ -117,18 +162,54 @@ const GLYPHS = {
   miss: <path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" stroke-width="1.2" />,
 };
 
-function Status(props: { t: Track }) {
-  const { t } = props;
+/** A job on these tracks: the ones worked on now, the ones waiting their turn. */
+export type Work = {
+  kind: 'master' | 'undo' | 'replace';
+  active: Set<string>;
+  waiting: Set<string>;
+  progress: Record<string, [string, number]>; // the active ones: step, fraction done (mastering reports it)
+};
+const WORKING = { master: 'Mastering', undo: 'Restoring', replace: 'Replacing' };
+
+/** A track being worked on: one bar across loudness, punch and status (owner, 2026-12-07), filled by the steps the
+ * mastering reports; restoring has none, so its bar sways. */
+function Working(props: { t: Track; work: Work }) {
+  const { t, work } = props;
+  const [step, fraction] = work.progress[t.path] ?? [null, null];
+  const pct = fraction === null ? undefined : Math.round(fraction * 100);
+  return (
+    <div class="mz-working">
+      <span class="mz-working-label">
+        {WORKING[work.kind]}
+        {step && <span class="mz-muted"> · {step}</span>}
+      </span>
+      <Progress value={pct} aria-label={`${WORKING[work.kind]} ${t.name}`} valueText={step ?? undefined} />
+      <span class="mz-num mz-working-pct">{pct === undefined ? '' : `${pct}%`}</span>
+    </div>
+  );
+}
+
+function Status(props: { t: Track; work: Work | null }) {
+  const { t, work } = props;
+  if (work?.waiting.has(t.path))
+    return (
+      <span class="mz-status" data-tone="muted">
+        <svg viewBox="0 0 12 12" aria-hidden="true">
+          {GLYPHS.na}
+        </svg>
+        Waiting
+      </span>
+    );
   const s = statusOf(t);
-  const show = (glyph: keyof typeof GLYPHS, label: string, after?: string, tone?: 'danger' | 'muted') => (
+  const show = (glyph: keyof typeof GLYPHS, label: string, after?: string, tone?: 'danger' | 'muted', why?: string) => (
     <span class="mz-status" data-tone={tone}>
       <svg viewBox="0 0 12 12" aria-hidden="true">
         {GLYPHS[glyph]}
       </svg>
       {label}
       {after && <span class="after">{after}</span>}
-      {t.left_alone && !t.masterz && (
-        <Tooltip content={t.left_alone}>
+      {(why ?? (t.left_alone && !t.masterz ? t.left_alone : null)) && (
+        <Tooltip content={why ?? t.left_alone!}>
           <button type="button" class="mz-info" aria-label="Why" onClick={(e) => e.stopPropagation()}>
             i
           </button>
@@ -138,6 +219,16 @@ function Status(props: { t: Track }) {
   );
   if (s === 'missing') return show('miss', 'File missing', undefined, 'danger');
   if (s === 'unmeasured') return show('na', 'Not analysed', undefined, 'muted');
+  if (s === 'stale')
+    return show(
+      'todo',
+      'Settings changed',
+      undefined,
+      undefined,
+      t.has_backup
+        ? 'Mastered with other settings. Master makes it again from the original; if the original suits the new settings, it is just put back.'
+        : "Mastered with other settings, but there's no backup of the original to start from, so it can't be made again.",
+    );
   if (s === 'mastered' && !t.masterz) return show('ok', 'Left as is');
   if (s === 'mastered') return show('ok', 'Mastered', dB(t.masterz!.lufs_after - t.masterz!.lufs_before));
   if (s === 'redownload') return show('redl', 'Re-download', undefined, 'danger');
@@ -195,7 +286,7 @@ function OtherCrates(props: { others: string[]; onOpen: (name: string) => void }
   );
 }
 
-const STATUS_ORDER = ['todo', 'redownload', 'mastered', 'fine', 'unmeasured', 'missing'];
+const STATUS_ORDER = ['todo', 'stale', 'redownload', 'mastered', 'fine', 'unmeasured', 'missing'];
 const VERDICTS = ['bring-up', 'turn-down', 'in-range', 'loud'];
 const num = (a: number | undefined, b: number | undefined) => (a ?? -100) - (b ?? -100);
 // Lossless (no bitrate) above every bitrate; unknown below
@@ -223,6 +314,9 @@ export function Tracks(props: {
   onReplace: (path: string, id: string, filename: string, repair: boolean) => void;
   canReplace: boolean; // not in the hosted demo (it needs a file from the visitor's disk)
   onOpenCrate: (name: string) => void;
+  onUndo: (path: string) => void;
+  onMaster: (path: string) => void;
+  work: Work | null; // a job on some of these tracks
 }) {
   const { settings, selected } = props;
   // Other crates: not this one, nor its subcrates (a parent crate shows them all)
@@ -230,8 +324,28 @@ export function Tracks(props: {
   // Click: ascending, again: descending, again: back to the crate's order.
   const sort = useSort(props.tracks, { ...COMPARE, crates: (a: Track, b: Track) => others(a).length - others(b).length });
   const tracks = sort.rows;
-  // One panel under a row at a time: listening or replacing.
-  const [panel, setPanel] = useState<{ path: string; what: 'listen' | 'replace' } | null>(null);
+  // One panel under a row at a time: listening or replacing. The one before closes as the next opens: `leaving` keeps
+  // its row until it has folded away.
+  type Panel = { path: string; what: 'listen' | 'replace' };
+  const [panel, setPanelNow] = useState<Panel | null>(null);
+  const [leaving, setLeaving] = useState<Panel | null>(null);
+  const leaveTimer = useRef(0);
+  const setPanel = (next: Panel | null) => {
+    clearTimeout(leaveTimer.current);
+    if (panel && next?.path !== panel.path && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setLeaving(panel);
+      leaveTimer.current = window.setTimeout(() => setLeaving(null), REVEAL_MS);
+    } else {
+      setLeaving(null);
+    }
+    setPanelNow(next);
+  };
+  const { work } = props;
+  const busyRow = (path: string) => !!work && (work.active.has(path) || work.waiting.has(path));
+  // A track's file is about to be replaced: its player closes (it would play a file that's going away)
+  useEffect(() => {
+    if (panel && busyRow(panel.path)) setPanel(null);
+  }, [work, panel?.path]);
   const someChecked = tracks.some((t) => selected.has(t.path));
   const allChecked = tracks.length > 0 && tracks.every((t) => selected.has(t.path));
   if (tracks.length === 0)
@@ -270,23 +384,28 @@ export function Tracks(props: {
             Status
           </SortHeader>
           <th>
-            <span class="mz-hidden">Replace</span>
+            <span class="mz-hidden">Actions</span>
           </th>
         </tr>
       </thead>
       <tbody>
         {tracks.map((t) => {
           const s = statusOf(t);
-          const open = panel?.path === t.path && panel.what === 'listen';
-          const replacing = panel?.path === t.path && panel.what === 'replace';
+          const here = panel?.path === t.path ? panel : null;
+          const gone = !here && leaving?.path === t.path ? leaving : null; // folding away
+          const shown = here ?? gone;
+          const open = here?.what === 'listen';
+          const replacing = here?.what === 'replace';
           const also = others(t);
-          const toggleListen = () => t.exists && setPanel(open ? null : { path: t.path, what: 'listen' });
+          const busy = busyRow(t.path);
+          const toggleListen = () => t.exists && !busy && setPanel(open ? null : { path: t.path, what: 'listen' });
           return (
             <Fragment key={t.path}>
               <tr
                 data-selected={selected.has(t.path) || undefined}
                 data-open={open || replacing || undefined}
-                data-clickable={t.exists || undefined}
+                data-clickable={(t.exists && !busy) || undefined}
+                data-working={busy || undefined}
                 data-missing={!t.exists || undefined}
                 onClick={toggleListen}
               >
@@ -294,18 +413,22 @@ export function Tracks(props: {
                   data-select
                   onClick={(e) => {
                     e.stopPropagation(); // the checkbox's cell selects, the rest of the row opens the player
-                    if (e.target === e.currentTarget) props.onToggle(t.path);
+                    if (e.target === e.currentTarget && !busy) props.onToggle(t.path);
                   }}
                 >
-                  <Checkbox checked={selected.has(t.path)} onChange={() => props.onToggle(t.path)} aria-label={`Select ${t.name}`} />
+                  <Checkbox checked={selected.has(t.path)} disabled={busy} onChange={() => props.onToggle(t.path)} aria-label={`Select ${t.name}`} />
                 </td>
                 <td data-grow title={t.path}>
                   <div class="mz-name">
+                    {/* Open or closed, at a glance (owner, 2026-12-07); the row's click does the work */}
+                    <svg class="mz-chevron" viewBox="0 0 12 12" aria-hidden="true" data-open={open || undefined}>
+                      <path d="M4.5 3 7.5 6l-3 3" />
+                    </svg>
                     <button
                       type="button"
                       class="b-table-open"
                       aria-expanded={open}
-                      disabled={!t.exists}
+                      disabled={!t.exists || busy}
                       onClick={(e) => {
                         e.stopPropagation();
                         toggleListen();
@@ -323,23 +446,48 @@ export function Tracks(props: {
                     </span>
                   )}
                 </td>
-                <td>
-                  <FileTags t={t} />
+                <td data-file>
+                  <FileTags t={t} settings={settings} />
                 </td>
-                <td data-align="end" class="mz-num">
-                  {t.lufs !== undefined ? t.lufs.toFixed(1) : '·'}
-                </td>
-                <td>
-                  <Meter t={t} settings={settings} />
-                </td>
-                <td data-align="end" class="mz-num">
-                  {t.plr !== undefined ? t.plr.toFixed(1) : '·'}
-                </td>
-                <td>
-                  <Status t={t} />
-                </td>
-                <td data-align="end">
-                  {props.canReplace && t.exists && REPLACEABLE.includes(t.format) && (
+                {work?.active.has(t.path) ? (
+                  <td colSpan={4}>
+                    <Working t={t} work={work} />
+                  </td>
+                ) : (
+                  <>
+                    <td data-align="end" class="mz-num">
+                      {t.lufs !== undefined ? t.lufs.toFixed(1) : '·'}
+                    </td>
+                    <td>
+                      <Meter t={t} settings={settings} />
+                    </td>
+                    <td data-align="end" class="mz-num">
+                      {t.plr !== undefined ? t.plr.toFixed(1) : '·'}
+                    </td>
+                    <td data-status>
+                      <Status t={t} work={work} />
+                    </td>
+                  </>
+                )}
+                <td data-align="end" class="mz-actions">
+                  {canUndo(t) && !busy && !open && (
+                    // (an open row has its own Undo in the player)
+                    // One track back one step, from its row (owner, 2026-12-07); the toolbar's Undo does a selection
+                    <Button
+                      variant="quiet"
+                      class="mz-on-hover"
+                      disabled={!props.canWrite}
+                      title={props.canWrite ? (t.masterz ? 'Back to the original' : 'Back to the file it replaced') : props.why}
+                      aria-label={`Undo ${t.name}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        props.onUndo(t.path);
+                      }}
+                    >
+                      Undo
+                    </Button>
+                  )}
+                  {props.canReplace && t.exists && !busy && REPLACEABLE.includes(t.format) && (
                     // Always there on a track to re-download; on hover on the others (any MP3 can get a better copy)
                     <Button
                       variant={s === 'redownload' ? 'danger' : 'quiet'}
@@ -356,11 +504,29 @@ export function Tracks(props: {
                   )}
                 </td>
               </tr>
-              {(open || replacing) && (
+              {shown && (
                 <tr data-detail>
                   <td colSpan={COLUMNS}>
-                    {open ? (
-                      <Player track={t} />
+                    <Reveal kind={shown.what === 'listen' ? 'player' : 'replace'} closing={!!gone}>
+                    {shown.what === 'listen' ? (
+                      <Player
+                        track={t}
+                        // This track alone, from its open row (owner, 2026-12-07)
+                        actions={
+                          <>
+                            {canUndo(t) && (
+                              <Button disabled={!props.canWrite} title={props.canWrite ? undefined : props.why} onClick={() => props.onUndo(t.path)}>
+                                Undo
+                              </Button>
+                            )}
+                            {canMaster(t) && (
+                              <Button disabled={!props.canWrite} title={props.canWrite ? undefined : props.why} onClick={() => props.onMaster(t.path)}>
+                                {statusOf(t) === 'stale' ? 'Make again with the new settings' : 'Master this track'}
+                              </Button>
+                            )}
+                          </>
+                        }
+                      />
                     ) : (
                       <ReplacePanel
                         track={t}
@@ -373,6 +539,7 @@ export function Tracks(props: {
                         onClose={() => setPanel(null)}
                       />
                     )}
+                    </Reveal>
                   </td>
                 </tr>
               )}

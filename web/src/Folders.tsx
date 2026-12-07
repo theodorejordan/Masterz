@@ -1,5 +1,5 @@
 // The settings' folders tab: the Serato library (scan, choose, change, disconnect) and the other folders the app uses.
-import { Button } from '@beastui/preact';
+import { Button, Switch } from '@beastui/preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { Folder, FolderKey, Folders } from './api.ts';
 import { api } from './api.ts';
@@ -66,18 +66,12 @@ export function FoldersTab(props: { onChanged: (kind: FolderKey) => void }) {
       />
       <FolderRow
         label="Downloads"
-        hint="Where a track you add is looked for, so its download can go to the Trash once it is in the library."
+        hint="Add tracks opens its file dialog here (unless Soulseek is on), and a track you add is looked for here, so its download can go to the Trash once it is in the library."
         folder={folders.downloads}
         kind="downloads"
         onSave={save}
       />
-      <FolderRow
-        label="Soulseek downloads"
-        hint="SoulseekQt's completed downloads: Add tracks opens its file dialog there, and the user's folder is cleared away once its tracks are added."
-        folder={folders.soulseek}
-        kind="soulseek"
-        onSave={save}
-      />
+      <SoulseekRow folder={folders.soulseek} usual={folders.soulseek_usual} onSave={save} />
 
       <div class="b-field">
         <span class="b-field__label">Backups</span>
@@ -142,6 +136,58 @@ function FolderRow(props: {
         )}
       </div>
       <p class="b-field__hint">{props.hint}</p>
+      {error && <p class="b-field__error">{error}</p>}
+    </div>
+  );
+}
+
+/** Soulseek: off by default, most Serato users don't use it (owner, 2026-12-07). On: its folder (SoulseekQt's usual one
+ * when it exists, else chosen) is where Add tracks opens, and its download folders are cleared once added. */
+function SoulseekRow(props: {
+  folder: Folder | null;
+  usual: Folder;
+  onSave: (kind: FolderKey, value: string | null) => Promise<void>;
+}) {
+  const [picking, setPicking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const choose = async () => {
+    setPicking(true);
+    setError(null);
+    try {
+      const r = await api.pickFolder('soulseek');
+      if (!r.cancelled && r.path) await props.onSave('soulseek', r.path);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setPicking(false);
+    }
+  };
+  const turn = (on: boolean) => {
+    setError(null);
+    if (!on) props.onSave('soulseek', null).catch((e) => setError(e.message));
+    else if (props.usual.exists) props.onSave('soulseek', props.usual.path).catch((e) => setError(e.message));
+    else choose();
+  };
+  const f = props.folder;
+  return (
+    <div class="b-field">
+      <Switch checked={!!f} onChange={turn}>
+        I download with Soulseek
+      </Switch>
+      {f && (
+        <div class="mz-folder">
+          <span class="mz-folder-path b-keep">{f.display}</span>
+          {!f.exists && <span class="mz-muted">not found</span>}
+          <Button pending={picking} onClick={choose}>
+            Choose…
+          </Button>
+        </div>
+      )}
+      <p class="b-field__hint">
+        {f
+          ? "SoulseekQt's completed downloads: Add tracks opens its file dialog there, and the user's folder is cleared away once its tracks are added."
+          : 'Off: Add tracks opens on Downloads. Turn it on if you download with SoulseekQt.'}
+      </p>
       {error && <p class="b-field__error">{error}</p>}
     </div>
   );

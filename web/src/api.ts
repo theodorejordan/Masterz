@@ -11,6 +11,9 @@ export type Settings = {
   ceiling_dbtp: number;
   min_bitrate_kbps: number; // a lossy file below it is flagged for re-download; LOSSLESS_ONLY (10000): every lossy file is
   target_format: AddFormat; // what a lossless download becomes when added
+  parallel_tracks: number; // tracks mastered at once (1 to 4; the demo is always 1)
+  rename_added: boolean; // Add names the file Artist - Title (capitals) from its tags
+  rename_format: string; // 'artist-title' for now
 };
 
 /** The minimum quality that lets only lossless files pass (server: classify.LOSSLESS_ONLY_KBPS). */
@@ -215,7 +218,7 @@ export const api = {
     call<Job>('POST', '/api/add', { crate, items, format }),
   replace: (path: string, id: string, filename?: string, repair = false) =>
     call<Job>('POST', '/api/replace', { path, id, filename, repair }),
-  saveSettings: (s: Pick<Settings, 'target_lufs' | 'turn_down' | 'limit_budget_db' | 'punch_floor_db'> & Partial<Pick<Settings, 'min_bitrate_kbps' | 'target_format'>>) =>
+  saveSettings: (s: Pick<Settings, 'target_lufs' | 'turn_down' | 'limit_budget_db' | 'punch_floor_db'> & Partial<Pick<Settings, 'min_bitrate_kbps' | 'target_format' | 'rename_added' | 'rename_format' | 'parallel_tracks'>>) =>
     call<Settings>('PUT', '/api/settings', s),
 };
 

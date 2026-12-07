@@ -643,3 +643,33 @@ demo goes online, **lot 3** later (`v0.3.0`+, with the home dashboard).
   (https://masterz-demo.fly.dev): `fly.toml`, `DEMO_URL`, then the old app is deleted.
 - **"Download on GitHub" and the repo link** wait for step 9: the repo is private, the link would be a 404.
 
+
+### Panel, changelog, demo: second screen review (owner, 2026-12-07)
+
+- **Three tabs, not five** (we had never agreed on five): **Settings** (mastering, quality, folders), **How to read**
+  (the guide, then about: masterz, how it works, BeastUI, and the demo's tracks in a fold), **Changelog**. The drawer is
+  490 px wide (was 460): the guide and the changelog are dense.
+- **Light/dark in the top bar** (`ThemeSwitch.tsx`: system, light, dark as three icons, each with a tooltip), and no
+  longer in Settings. It sits under the open drawer, like the settings button.
+- **Changelog as folds**: one per version (version, date), the newest open. Inside: Features, Interface, Fixes, in that
+  order (what you gain first). `CHANGELOG.md` carries the `###` groups; the app reads them. No button to reopen
+  "What's new": a modal that can be re-triggered felt out of place. Native `<details>`: BeastUI has no accordion yet.
+- **Welcome modals**: the demo's and "What's new" share one width (600 px); the pictures stay, as 280 px thumbnails.
+  The modal body gets the same space above and below locally, until BeastUI issue #25 (padding lives in the modal).
+- **Replace only on a poor file**: low bitrate or missing treble (`low-bitrate`, `fake-quality`). Not on `clipped` or
+  `dense` (not file-quality problems). Always visible there, no more "on hover" Replace elsewhere.
+- **Table**: tooltips on the Loudness and Punch headers; hover on the loudness line says where the track is, where it
+  goes, and the target range; the open row has the same space left and right; the row below no longer shows its line
+  before the open row has folded away.
+- **Demo: 35 tracks** (was 24; 11 of the first build's tracks are back, with their licences). Each in 1, 2 or 3
+  crates (10 / 17 / 8). 7 flagged poor: 5 MP3 (Replace greyed, with its reason) and 2 lossless-container fakes.
+- **Add's tooltip** no longer says it masters (the code does master a new file, but the toolbar's Master is the
+  owner's mental model): "Checks a download, names it Artist - Title in caps and puts it in the crate."
+- **Notes** (per crate): still lot 3, after v0.3.0; a note under the crate's title rather than a floating window.
+- **Tracks mastered at once** (owner, 2026-12-07): a setting (1 to 4, 2 by default, about 1 GB each) in Settings >
+  Mastering, read when a job starts. The hosted demo is always 1 (2 GB machine, one shared vCPU): the field is greyed
+  there. Jobs are per visitor session, so several visitors can still master at the same time on the machine.
+- **Section titles** are lowercase like the theme's labels, 21 px; sentences (hints, tooltips) keep their capital.
+  Sections that aren't in the demo (Adding tracks, Folders) say so in a tag beside their title.
+- **Folds** open like a table row's detail (`Fold.tsx`, the same `.mz-reveal`). BeastUI #26: one rule for the side of
+  the sort arrow (or a prop of `SortHeader`).

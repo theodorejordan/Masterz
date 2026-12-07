@@ -94,7 +94,7 @@ export function Guide(props: { settings: Settings; defaults: Settings }) {
       </dl>
 
       <h3>Tags</h3>
-      <dl>
+      <dl class="mz-tags">
         <dt>
           <span class="b-tag b-keep">MP3 320K</span>
         </dt>

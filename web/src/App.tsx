@@ -2,15 +2,16 @@
 import { Button, Notifications, notify, Progress, SegmentedControl, Veil } from '@beastui/preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { AddFormat, Analysis, Crate, FolderKey, Job, State, Track } from './api.ts';
-import { api, canMaster, canUndo, isTodo, libraryState, statusOf } from './api.ts';
+import { api, canMaster, isTodo, libraryState, statusOf } from './api.ts';
 import type { Source } from './Add.tsx';
 import { AddPanel } from './Add.tsx';
 import type { CrateOrder } from './CrateTree.tsx';
 import { CrateTree } from './CrateTree.tsx';
 import { Home } from './Home.tsx';
 import type { PanelTab } from './Panel.tsx';
+import { ThemeSwitch } from './ThemeSwitch.tsx';
 import { PANEL_ID, SidePanel } from './Panel.tsx';
-import { DemoIntro, demoIntroSeen, LATEST, markDemoIntroSeen, markSeen, newToShow, WhatsNew } from './Tour.tsx';
+import { DemoIntro, demoIntroSeen, markDemoIntroSeen, markSeen, newToShow, WhatsNew } from './Tour.tsx';
 import { UnavailableButton } from './Unavailable.tsx';
 import type { Work } from './Tracks.tsx';
 import { Tracks } from './Tracks.tsx';
@@ -219,7 +220,6 @@ export function App() {
 
   const chosen = tracks.filter((t) => selected.has(t.path));
   const toMaster = chosen.filter(canMaster);
-  const toUndo = chosen.filter(canUndo);
   const busy = !!job?.running;
   // Mastering, restoring, replacing: the rows being worked on say so, the rest of the list stays usable (owner,
   // 2026-12-07: a veil over 20 tracks to master 2 made no sense). Adding still veils the crate it adds to, whose new
@@ -358,11 +358,12 @@ export function App() {
             Demo · your own copy
           </button>
         )}
+        <ThemeSwitch />
         {/* No settings on the welcome screen: nothing to set before a library is connected */}
         {!bare && <Button
           variant="quiet"
           iconOnly
-          aria-label="Settings, how to read, about"
+          aria-label="Settings, how to read, changelog"
           aria-controls={PANEL_ID}
           aria-expanded={panelOpen}
           onClick={() => setPanelOpen(!panelOpen)}
@@ -479,7 +480,7 @@ export function App() {
                 />
                 <span class="grow" />
                 {isDemo ? (
-                  <UnavailableButton why="Add checks a download, names it Artist - Title in caps, masters it and puts it in the crate. It needs a file from your disk: not in the demo, it is in the app you download.">
+                  <UnavailableButton why="Checks a download and puts it in the crate. It needs a file from your disk: not in the demo, it is in the app you download.">
                     <svg class="b-icon" viewBox="0 0 24 24" aria-hidden="true">
                       <path d="M12 5v14M5 12h14" />
                     </svg>
@@ -502,13 +503,7 @@ export function App() {
                   </svg>
                   {picking ? 'Choosing…' : 'Add tracks'}
                 </Button>}
-                <Button
-                  disabled={busy || seratoOpen || toUndo.length === 0}
-                  title={seratoOpen ? 'Serato is open: close it first' : undefined}
-                  onClick={() => run(api.undo(toUndo.map((t) => t.path)))}
-                >
-                  Undo{toUndo.length ? ` ${toUndo.length}` : ''}
-                </Button>
+                {/* No Undo in the toolbar (owner, 2026-12-07): it's on each row, and in the open row */}
                 <Button
                   variant="primary"
                   disabled={busy || seratoOpen || toMaster.length === 0}
@@ -564,10 +559,6 @@ export function App() {
           refreshTracks();
         }}
         onFoldersChanged={foldersChanged}
-        onShowNew={() => {
-          setPanelOpen(false);
-          setTour(LATEST);
-        }}
       />
       <DemoIntro open={tour === 'demo'} onClose={closeTour} />
       {tour && tour !== 'demo' && <WhatsNew version={tour} onClose={closeTour} />}

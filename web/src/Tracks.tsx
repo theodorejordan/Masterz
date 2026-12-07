@@ -103,7 +103,17 @@ export function LoudnessLine(props: { from: number; to: number | null; done: boo
   const x = (lufs: number) => 5 + ((Math.max(-20, Math.min(-4, lufs)) + 20) / 16) * L;
   const lo = x(props.target - props.tolerance);
   const hi = x(props.target + props.tolerance);
+  const n = (v: number) => v.toFixed(1).replace('-', '−');
+  // What the line stands for, on hover: where the track was, where it goes or went, and the range it aims at
+  const what =
+    to === null
+      ? `${n(from)} LUFS, inside the target range`
+      : done
+        ? `Was ${n(from)} LUFS, now ${n(to)}`
+        : `${n(from)} LUFS now, ${n(to)} once mastered`;
+  const range = `Target ${n(props.target)} ± ${props.tolerance} LUFS`;
   return (
+    <Tooltip content={`${what}. ${range}.`}>
     <svg class="mz-ll" width={L + 10} height={16} viewBox={`0 0 ${L + 10} 16`} role="img" aria-label={`${from.toFixed(1)} LUFS`}>
       <line class="axis" x1={5} x2={5 + L} y1={8} y2={8} />
       <rect class="band-fill" x={lo} y={3} width={hi - lo} height={10} rx={1} />
@@ -121,6 +131,7 @@ export function LoudnessLine(props: { from: number; to: number | null; done: boo
         </>
       )}
     </svg>
+    </Tooltip>
   );
 }
 
@@ -303,6 +314,9 @@ const COMPARE = {
 
 const COLUMNS = 9;
 
+/** A poor file: its bitrate is under the user's minimum, or its treble is missing. The only ones Replace is for. */
+const poor = (t: Track) => (t.flags ?? []).some((f) => f === 'low-bitrate' || f === 'fake-quality');
+
 export function Tracks(props: {
   crate: string;
   tracks: Track[];
@@ -373,13 +387,17 @@ export function Tracks(props: {
             File
           </SortHeader>
           <SortHeader column="lufs" sort={sort} align="end">
-            Loudness
+            <Tooltip content="How loud the track is on average, in LUFS. Closer to 0 is louder.">
+              <span>Loudness</span>
+            </Tooltip>
           </SortHeader>
           <th>
             <span class="mz-hidden">Loudness line</span>
           </th>
           <SortHeader column="plr" sort={sort} align="end">
-            Punch
+            <Tooltip content="Room between the peaks and the average loudness, in dB. More keeps the kicks jumping out.">
+              <span>Punch</span>
+            </Tooltip>
           </SortHeader>
           <SortHeader column="status" sort={sort}>
             Status
@@ -404,7 +422,7 @@ export function Tracks(props: {
             <Fragment key={t.path}>
               <tr
                 data-selected={selected.has(t.path) || undefined}
-                data-open={open || replacing || undefined}
+                data-open={!!shown || undefined} // also while folding away: the row's own bottom line only comes back once the detail is closed
                 data-clickable={(t.exists && !busy) || undefined}
                 data-working={busy || undefined}
                 data-missing={!t.exists || undefined}
@@ -488,12 +506,12 @@ export function Tracks(props: {
                       Undo
                     </Button>
                   )}
-                  {t.exists && !busy && (props.demo || !REPLACEABLE.includes(t.format)) && (
-                    // Shown, greyed, with its reason (owner, 2026-12-07): in the demo always, so a visitor sees it exists;
-                    // on a WAV or AIFF only like the others (on hover, or always on a track to re-download)
+                  {/* Replace only where the file is poor (owner, 2026-12-07): low bitrate or missing treble */}
+                  {poor(t) && t.exists && !busy && (props.demo || !REPLACEABLE.includes(t.format)) && (
+                    // Shown, greyed, with its reason: in the demo, so a visitor sees it exists; on a WAV or AIFF, until supported
                     <UnavailableButton
-                      variant={s === 'redownload' ? 'danger' : 'quiet'}
-                      class={props.demo || s === 'redownload' ? undefined : 'mz-on-hover'}
+                      variant="danger"
+
                       aria-label={`Replace ${t.name} with a better copy, not available`}
                       why={
                         props.demo
@@ -504,11 +522,10 @@ export function Tracks(props: {
                       Replace
                     </UnavailableButton>
                   )}
-                  {!props.demo && t.exists && !busy && REPLACEABLE.includes(t.format) && (
-                    // Always there on a track to re-download; on hover on the others (any MP3 can get a better copy)
+                  {poor(t) && !props.demo && t.exists && !busy && REPLACEABLE.includes(t.format) && (
                     <Button
-                      variant={s === 'redownload' ? 'danger' : 'quiet'}
-                      class={s === 'redownload' ? undefined : 'mz-on-hover'}
+                      variant="danger"
+
                       aria-expanded={replacing}
                       aria-label={`Replace ${t.name} with a better copy`}
                       onClick={(e) => {

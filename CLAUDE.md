@@ -86,4 +86,4 @@ Needs ffmpeg and mp3gain (`brew install ffmpeg mp3gain`).
 - `src/masterz/server.py`: the app's API (crates, tracks, one background job at a time, settings) + serves `web/dist`.
 - `web/src/`: the app (Preact + TS). `api.ts` (types, calls, `statusOf`, `libraryState`), `App.tsx` (layout, toolbar, job bar,
   settings), `Welcome.tsx` + `LibraryFinder.tsx` (first screen: find the library), `Home.tsx` (start page), `Folders.tsx`
-  (settings tab), `CrateTree.tsx`, `Tracks.tsx` (table, loudness line, tags), `Replace.tsx` (drop zone), `Add.tsx` (add tracks panel), `app.css` (on BeastUI's tokens).
+  (settings tab), `CrateTree.tsx`, `Tracks.tsx` (table, loudness line, tags), `Panel.tsx` (side panel: settings, how to read, changelog), `ThemeSwitch.tsx` (light/dark in the top bar), `Tour.tsx` (welcome modals, changelog), `Replace.tsx` (drop zone), `Add.tsx` (add tracks panel), `app.css` (on BeastUI's tokens).

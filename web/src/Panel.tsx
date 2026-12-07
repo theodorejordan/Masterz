@@ -1,24 +1,24 @@
-// The side panel, opened from the top right: settings (appearance, mastering, quality), folders, how to read, about.
+// The side panel, opened from the top right, three tabs (owner, 2026-12-07): settings (mastering, quality, folders),
+// how to read (the guide, then about), changelog. Light/dark lives in the top bar (ThemeSwitch).
 // Non-modal (BeastUI issue #6, built here until it ships): the page stays usable; a click anywhere else or Escape
 // closes it, and the button that opens it toggles it.
-import { Button, Field, NumberInput, SegmentedControl, Select, Switch } from '@beastui/preact';
+import { Button, Checkbox, Field, NumberInput, SegmentedControl, Select, Switch } from '@beastui/preact';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { AddFormat, Demo, FolderKey, State } from './api.ts';
 import { api, LOSSLESS_ONLY } from './api.ts';
+import { Fold } from './Fold.tsx';
 import { FoldersTab } from './Folders.tsx';
 import { Guide } from './Guide.tsx';
 import { Changelog } from './Tour.tsx';
 
-export type PanelTab = 'settings' | 'folders' | 'guide' | 'changelog' | 'about';
+export type PanelTab = 'settings' | 'guide' | 'changelog';
 export const PANEL_ID = 'side-panel';
 
 const TABS = [
   { value: 'settings', label: 'Settings' },
-  { value: 'folders', label: 'Folders' },
   { value: 'guide', label: 'How to read' },
   { value: 'changelog', label: 'Changelog' },
-  { value: 'about', label: 'About' },
 ] as const;
 
 export function SidePanel(props: {
@@ -29,7 +29,6 @@ export function SidePanel(props: {
   state: State | null;
   onSaved: (s: State) => void;
   onFoldersChanged: (kind: FolderKey) => void;
-  onShowNew: () => void;
 }) {
   const ref = useRef<HTMLElement>(null);
   const demo = !!props.state?.demo;
@@ -51,7 +50,7 @@ export function SidePanel(props: {
   }, [props.open]);
 
   return (
-    <section class="mz-panel" id={PANEL_ID} ref={ref} data-open={props.open || undefined} aria-label="Settings, folders, how to read, changelog, about" inert={!props.open}>
+    <section class="mz-panel" id={PANEL_ID} ref={ref} data-open={props.open || undefined} aria-label="Settings, how to read, changelog" inert={!props.open}>
       <div class="mz-panel-head">
         <SegmentedControl label="Panel" options={TABS} value={props.tab} onChange={props.onTab} />
         <span class="grow" />
@@ -62,24 +61,34 @@ export function SidePanel(props: {
         </Button>
       </div>
       <div class="mz-panel-body">
-        {props.tab === 'settings' && props.state && <Settings state={props.state} onSaved={props.onSaved} />}
-        {props.tab === 'folders' && (demo ? <FoldersOff /> : <FoldersTab onChanged={props.onFoldersChanged} />)}
-        {props.tab === 'guide' && props.state && <Guide settings={props.state.settings} defaults={props.state.defaults} />}
-        {props.tab === 'changelog' && <Changelog onShowNew={props.onShowNew} />}
-        {props.tab === 'about' && <About demo={demo} />}
+        {props.tab === 'settings' && props.state && (
+          <Settings state={props.state} onSaved={props.onSaved} demo={demo} onFoldersChanged={props.onFoldersChanged} />
+        )}
+        {props.tab === 'guide' && (
+          <>
+            {props.state && (
+              <div class="mz-block">
+                <Guide settings={props.state.settings} defaults={props.state.defaults} />
+              </div>
+            )}
+            <About demo={demo} />
+          </>
+        )}
+        {props.tab === 'changelog' && <Changelog />}
       </div>
     </section>
   );
 }
 
-// One tab for the settings (owner, 2026-12-07): appearance, mastering, quality, each a section. Every value is saved as
+// One tab for the settings (owner, 2026-12-07): mastering, quality, folders, each a section. Every value is saved as
 // it changes (no Save button): a switch or a choice at once, a number once typing pauses, never an out-of-range value
 // (the field says so). The list reloads with the new verdicts (App's onSaved), and tracks mastered with other values
 // show "Settings changed".
 const LIMITS = { target: [-16, -6], budget: [0, 8], floor: [6, 16] } as const;
 const SAVE_DELAY_MS = 600;
 
-function Settings(props: { state: State; onSaved: (s: State) => void }) {
+function Settings(props: { state: State; onSaved: (s: State) => void; demo: boolean; onFoldersChanged: (kind: FolderKey) => void }) {
+  const demo = props.demo;
   const s = props.state.settings;
   const rec = props.state.defaults; // the recommended values, from the server
   const [target, setTarget] = useState<number | null>(s.target_lufs);
@@ -132,7 +141,7 @@ function Settings(props: { state: State; onSaved: (s: State) => void }) {
     change({ target, budget, floor, turnDown: on }, 0);
   };
   // A choice saves at once, with the mastering values as last saved (a number still being typed saves on its own)
-  const choose = (patch: { min_bitrate_kbps?: number; target_format?: AddFormat }) => {
+  const choose = (patch: { min_bitrate_kbps?: number; target_format?: AddFormat; rename_added?: boolean; rename_format?: string; parallel_tracks?: number }) => {
     setSaved(false);
     const c = latest.current.state.settings;
     post({ target_lufs: c.target_lufs, turn_down: c.turn_down, limit_budget_db: c.limit_budget_db, punch_floor_db: c.punch_floor_db, ...patch });
@@ -140,12 +149,7 @@ function Settings(props: { state: State; onSaved: (s: State) => void }) {
   const tol = s.tolerance_lu;
   return (
     <div class="mz-settings">
-      <section class="mz-fields mz-section" aria-labelledby="set-appearance">
-        <h4 id="set-appearance">Appearance</h4>
-        <Appearance />
-      </section>
-
-      <section class="mz-fields mz-section" aria-labelledby="set-mastering">
+      <section class="mz-fields mz-block" aria-labelledby="set-mastering">
         <h4 id="set-mastering">Mastering</h4>
         <Field
           label="Target loudness"
@@ -181,6 +185,25 @@ function Settings(props: { state: State; onSaved: (s: State) => void }) {
         >
           <NumberInput value={floor} onChange={edit('floor')} step={0.5} min={6} max={16} unit="dB" />
         </Field>
+        <Field
+          label="Tracks mastered at once"
+          hint={
+            demo ? (
+              'The demo masters one at a time.'
+            ) : (
+              <>
+                Each takes about 1 GB of memory while it works. <Recommended>{rec.parallel_tracks}</Recommended>
+              </>
+            )
+          }
+        >
+          <Select
+            options={PARALLEL_OPTIONS}
+            value={String(demo ? 1 : s.parallel_tracks)}
+            disabled={demo}
+            onChange={(v) => choose({ parallel_tracks: Number(v) })}
+          />
+        </Field>
         <div class="b-field">
           <Switch checked={turnDown} onChange={toggleTurnDown}>
             Turn louder tracks down to the target
@@ -192,7 +215,7 @@ function Settings(props: { state: State; onSaved: (s: State) => void }) {
         </div>
       </section>
 
-      <section class="mz-fields mz-section" aria-labelledby="set-quality">
+      <section class="mz-fields mz-block" aria-labelledby="set-quality">
         <h4 id="set-quality">Quality</h4>
         <Field
           label="Quality you aim for"
@@ -218,6 +241,33 @@ function Settings(props: { state: State; onSaved: (s: State) => void }) {
         </Field>
       </section>
 
+      <section class="mz-fields mz-block" aria-labelledby="set-adding">
+        <h4 id="set-adding">
+          Adding tracks {demo && <span class="b-tag">not in the demo</span>}
+        </h4>
+        <div class="b-field">
+          <Checkbox checked={s.rename_added} onChange={(on) => choose({ rename_added: on })}>
+            Rename added files
+          </Checkbox>
+          <p class="b-field__hint">
+            Names the file and its tags from the download's tags (or its file name), in capitals. Off: the file keeps its name and tags.{' '}
+            <Recommended>{rec.rename_added ? 'on' : 'off'}</Recommended>
+          </p>
+        </div>
+        {s.rename_added && (
+          <Field label="Name format" hint="More formats later.">
+            <Select options={RENAME_OPTIONS} value={s.rename_format} onChange={(v) => choose({ rename_format: v })} />
+          </Field>
+        )}
+      </section>
+
+      <section class="mz-fields mz-block" aria-labelledby="set-folders">
+        <h4 id="set-folders">
+          Folders {demo && <span class="b-tag">not in the demo</span>}
+        </h4>
+        {props.demo ? <FoldersOff /> : <FoldersTab onChanged={props.onFoldersChanged} />}
+      </section>
+
       <div class="mz-save" aria-live="polite">
         {error ? <p class="b-field__error">{error}</p> : saved ? <p class="mz-muted">Saved</p> : null}
       </div>
@@ -235,6 +285,8 @@ const FORMAT_OPTIONS: { value: AddFormat; label: string }[] = [
   { value: 'aiff', label: 'AIFF (lossless)' },
   { value: 'wav', label: 'WAV (lossless)' },
 ];
+const PARALLEL_OPTIONS = [1, 2, 3, 4].map((n) => ({ value: String(n), label: String(n) }));
+const RENAME_OPTIONS = [{ value: 'artist-title', label: 'Artist - Title' }];
 const MIN_OPTIONS = [
   { value: String(LOSSLESS_ONLY), label: 'Lossless only' },
   ...[320, 256, 224, 192, 160, 128].map((k) => ({ value: String(k), label: `${k} kbps` })),
@@ -274,49 +326,12 @@ function FormatNote(props: { format: AddFormat; minKbps: number }) {
   );
 }
 
-// Light or dark: data-mode on <html>, remembered in this browser (index.html applies it before the first paint).
-type Mode = 'system' | 'light' | 'dark';
-const MODE_KEY = 'masterz.appearance';
-
-function Appearance() {
-  const [mode, setMode] = useState<Mode>(() => (document.documentElement.dataset.mode as Mode | undefined) ?? 'system');
-  const change = (m: Mode) => {
-    setMode(m);
-    if (m === 'system') delete document.documentElement.dataset.mode;
-    else document.documentElement.dataset.mode = m;
-    try {
-      m === 'system' ? localStorage.removeItem(MODE_KEY) : localStorage.setItem(MODE_KEY, m);
-    } catch {
-      /* private window: not remembered */
-    }
-  };
-  return (
-    <>
-      <div class="b-field">
-        <span class="b-field__label">Mode</span>
-        <SegmentedControl
-          label="Mode"
-          value={mode}
-          onChange={change}
-          options={[
-            { value: 'system', label: 'System' },
-            { value: 'light', label: 'Light' },
-            { value: 'dark', label: 'Dark' },
-          ]}
-        />
-        <p class="b-field__hint">System follows your Mac's setting. Remembered in this browser.</p>
-      </div>
-    </>
-  );
-}
-
-// The demo has no folders of the visitor's: the tab stays, and says what it does in the app (owner, 2026-12-07)
+// The demo has no folders of the visitor's: the section stays, and says what it does in the app (owner, 2026-12-07)
 function FoldersOff() {
   return (
     <div class="mz-demo-off">
-      <h5>Not in the demo</h5>
       <p class="mz-muted">
-        In the app you download, this tab connects your Serato library and sets the folders Masterz uses: where added
+        In the app you download, this section connects your Serato library and sets the folders Masterz uses: where added
         tracks go, your downloads, Soulseek's (optional). The demo has no disk of yours to look at: it works on its own
         library, in a copy that is yours.
       </p>
@@ -327,8 +342,7 @@ function FoldersOff() {
 function About(props: { demo: boolean }) {
   return (
     <>
-      {props.demo && <Credits />}
-      <div>
+      <div class="mz-block">
         <h4>masterz</h4>
         <p>
           Gets a DJ library to one loudness, so you stop riding the gain between tracks. Quiet tracks come up with a
@@ -336,8 +350,8 @@ function About(props: { demo: boolean }) {
           dynamics stay; cues, beatgrid, play count and crates stay with each file.
         </p>
       </div>
-      <div>
-        <h5>How it works</h5>
+      <div class="mz-block">
+        <h4>How it works</h4>
         <ol>
           <li>Measure: loudness, peaks and file quality, read only.</li>
           <li>Master: the original is backed up first, Serato stays closed.</li>
@@ -354,6 +368,7 @@ function About(props: { demo: boolean }) {
           masterz {__MASTERZ_VERSION__} · BeastUI {__BEASTUI_VERSION__} · tool
         </span>
       </div>
+      {props.demo && <Credits />}
     </>
   );
 }
@@ -366,8 +381,8 @@ function Credits() {
   }, []);
   if (!demo) return null;
   return (
-    <div class="mz-credits">
-      <h5>The demo's tracks</h5>
+    <Fold title="The demo's tracks" end={demo.credits.length}>
+      <div class="mz-credits">
       <p>
         Under free licences, from their artists. Some are turned into WAV, AIFF or a low-quality MP3 here, to show what
         Masterz does with each. Your copy is reset after {demo.reset_after_min} minutes away.
@@ -396,6 +411,7 @@ function Credits() {
           </li>
         ))}
       </ul>
-    </div>
+      </div>
+    </Fold>
   );
 }

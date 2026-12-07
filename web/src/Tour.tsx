@@ -5,6 +5,7 @@
 import { Button, Modal } from '@beastui/preact';
 import type { ComponentChildren } from 'preact';
 import changelog from '../../CHANGELOG.md?raw';
+import { Fold } from './Fold.tsx';
 import openRow from './whatsnew/open-row.webp';
 import progress from './whatsnew/progress.webp';
 import quality from './whatsnew/quality.webp';
@@ -105,7 +106,7 @@ export function DemoIntro(props: { open: boolean; onClose: () => void }) {
     >
       <p>
         Masterz brings the tracks of a DJ library to the same loudness, keeps their dynamics, leaves alone what is already
-        mastered, and keeps Serato's data. Here it runs on 24 house and techno tracks under free licences, measured in advance.
+        mastered, and keeps Serato's data. Here it runs on 35 house and techno tracks under free licences, measured in advance.
       </p>
       <h3>This copy is yours</h3>
       <p>
@@ -134,7 +135,7 @@ export function WhatsNew(props: { version: string; onClose: () => void }) {
       open
       onClose={props.onClose}
       title={r.title}
-      class="mz-tour mz-tour-wide"
+      class="mz-tour"
       footer={
         <Button variant="primary" onClick={props.onClose}>
           Got it
@@ -166,31 +167,44 @@ function inline(s: string): ComponentChildren[] {
   );
 }
 
-export function Changelog(props: { onShowNew: () => void }) {
-  type Block = { version: string; lead: string; items: string[] };
+const SECTIONS = ['Features', 'Interface', 'Fixes'];
+
+/** One version per fold (owner, 2026-12-07): the newest open, the others closed, each with its date. Inside, what
+ * you gain first (Features), then how it looks (Interface), then Fixes. */
+export function Changelog() {
+  type Block = { name: string; date: string; lead: string; groups: Record<string, string[]> };
   const blocks: Block[] = [];
+  let group = '';
   for (const line of changelog.split('\n')) {
-    if (line.startsWith('## ')) blocks.push({ version: line.slice(3), lead: '', items: [] });
-    else if (!blocks.length) continue;
-    else if (line.startsWith('- ')) blocks.at(-1)!.items.push(line.slice(2));
-    else if (line.startsWith('  ') && blocks.at(-1)!.items.length) blocks.at(-1)!.items[blocks.at(-1)!.items.length - 1] += ` ${line.trim()}`;
-    else if (line.trim() && !blocks.at(-1)!.items.length) blocks.at(-1)!.lead += `${blocks.at(-1)!.lead ? ' ' : ''}${line.trim()}`;
+    const head = /^## (\S+) \((.+)\)/.exec(line);
+    const cur = blocks.at(-1);
+    if (head) {
+      blocks.push({ name: head[1], date: head[2], lead: '', groups: {} });
+      group = '';
+    } else if (!cur) continue;
+    else if (line.startsWith('### ')) {
+      group = line.slice(4).trim();
+      cur.groups[group] = [];
+    } else if (group && line.startsWith('- ')) cur.groups[group].push(line.slice(2));
+    else if (group && line.startsWith('  ') && cur.groups[group].length) cur.groups[group][cur.groups[group].length - 1] += ` ${line.trim()}`;
+    else if (!group && line.trim()) cur.lead += `${cur.lead ? ' ' : ''}${line.trim()}`;
   }
   return (
     <div class="mz-changelog">
-      <div>
-        <Button onClick={props.onShowNew}>Show what's new in {LATEST}</Button>
-      </div>
-      {blocks.map((b) => (
-        <section key={b.version}>
-          <h5>{b.version}</h5>
+      {blocks.map((b, i) => (
+        <Fold key={b.name} title={b.name} end={b.date} open={i === 0}>
           {b.lead && <p class="mz-muted">{b.lead}</p>}
-          <ul>
-            {b.items.map((it) => (
-              <li key={it}>{inline(it)}</li>
-            ))}
-          </ul>
-        </section>
+          {SECTIONS.filter((g) => b.groups[g]?.length).map((g) => (
+            <div key={g}>
+              <h5>{g}</h5>
+              <ul>
+                {b.groups[g].map((it) => (
+                  <li key={it}>{inline(it)}</li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </Fold>
       ))}
     </div>
   );

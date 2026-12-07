@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-07. Update this file whenever a step starts or ends, or a discussion is settled.
+Last updated: 2026-12-07 (second screen review: panel in 3 tabs, theme in the top bar, changelog folds, demo 35 tracks; not committed yet, demo not redeployed). Update this file whenever a step starts or ends, or a discussion is settled.
 Details of every decision live in `docs/DECISIONS.md`; this file only says where we are and what is next.
 
 ## Roadmap

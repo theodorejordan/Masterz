@@ -1368,15 +1368,24 @@ body {
 /* Welcome modals and the changelog (owner, 2026-12-07) */
 .mz-tour {
   width: min(560px, 92vw);
+  /* One rhythm, no browser margins: the same space between every block, a little more before a heading */
+  & .b-modal-body {
+    display: grid;
+    align-content: start;
+    gap: var(--b-space-3);
+    padding-block-start: var(--b-space-1);
+  }
+  & :is(p, ol, ul, h3) {
+    margin: 0;
+  }
   & h3 {
-    margin-block: var(--b-space-6) var(--b-space-2);
+    margin-top: var(--b-space-3);
     font-size: var(--b-font-size-3);
   }
   & p, & li {
     line-height: 1.55;
   }
   & ol, & ul {
-    margin: 0;
     padding-inline-start: 1.2em;
   }
   & .mz-tour-link {
@@ -1388,11 +1397,17 @@ body {
   width: min(760px, 94vw);
 }
 .mz-note {
+  display: grid;
+  gap: var(--b-space-2);
+  margin-top: var(--b-space-3);
+  & h3 {
+    margin-top: 0;
+  }
   & img {
     display: block;
     width: 100%;
     height: auto;
-    margin-top: var(--b-space-3);
+    margin-top: var(--b-space-1);
     border: var(--b-line-hair) solid var(--b-color-border-subtle);
     border-radius: var(--b-radius-2);
   }

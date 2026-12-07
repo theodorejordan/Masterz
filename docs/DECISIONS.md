@@ -632,3 +632,14 @@ demo goes online, **lot 3** later (`v0.3.0`+, with the home dashboard).
   at a time (`MASTER_WORKERS`): up to 5 GB of 8. Lowering it (decoding fewer copies in the timing check) is an open
   point, not done.
 
+### Demo, phase 2 dropped; the demo's URL (owner, 2026-12-07)
+
+- **No "drop a track" in the demo.** It needs upload limits, ffmpeg on strangers' files and cleaning up after them, for
+  a showcase meant to be seen, not used. The demo stays the 24-track library; Add, Replace and the Folders tab stay
+  **visible and greyed, each with a tooltip saying what it does** (built in lot 2). Supersedes "mode 2" of the
+  Showcase section above.
+- **The URL**: a Fly app can't be renamed. The first deploy got `masterz-demo-calm-canyon-3160` (the plain name was
+  already in the owner's account, created and never deployed). The demo moves to **`masterz-demo`**
+  (https://masterz-demo.fly.dev): `fly.toml`, `DEMO_URL`, then the old app is deleted.
+- **"Download on GitHub" and the repo link** wait for step 9: the repo is private, the link would be a 404.
+

@@ -30,15 +30,16 @@ from masterz import master as mastering
 from masterz import replace as replacing
 from masterz import demo, folders, serato, tags, workdir
 from masterz.analysis import Analysis
-from masterz.classify import MIN_KBPS_CHOICES, TARGET_FORMATS, Rules, classify, is_stale
+from masterz.classify import MIN_KBPS_CHOICES, PARALLEL_CHOICES, RENAME_FORMATS, TARGET_FORMATS, Rules, classify, is_stale
 from masterz.measure import Measurement
 from masterz.report import PROJECT_DIR, REPORTS_DIR, cache_key, load_cache, measure_all, remember
 
 SETTINGS_FILE = REPORTS_DIR / "settings.json"
 WEB_DIST = PROJECT_DIR / "web" / "dist"
 DEMO = demo.enabled()
-MASTER_WORKERS = 1 if DEMO else 2  # tracks mastered at once: about 1 GB each, the Mac has 8 GB (the demo's machine: 2)
-EDITABLE = ("target_lufs", "turn_down", "limit_budget_db", "punch_floor_db", "min_bitrate_kbps", "target_format")
+DEMO_WORKERS = 1  # the demo's machine has 2 GB: one track at a time, whatever the setting
+EDITABLE = ("target_lufs", "turn_down", "limit_budget_db", "punch_floor_db", "min_bitrate_kbps", "target_format",
+            "rename_added", "rename_format", "parallel_tracks")
 
 PENDING_POLL_S = 5  # how often tracks waiting for a crate check whether Serato was closed
 
@@ -93,6 +94,9 @@ class SettingsIn(BaseModel):
     punch_floor_db: float
     min_bitrate_kbps: int | None = None  # the quality settings: None keeps the saved one
     target_format: str | None = None
+    parallel_tracks: int | None = None  # tracks mastered at once
+    rename_added: bool | None = None  # naming of added files: None keeps the saved one
+    rename_format: str | None = None
 
 
 @app.put("/api/settings")
@@ -103,6 +107,10 @@ def put_settings(s: SettingsIn) -> dict:
         raise HTTPException(400, f"minimum quality: one of {', '.join(map(str, MIN_KBPS_CHOICES))}")
     if s.target_format is not None and s.target_format not in TARGET_FORMATS:
         raise HTTPException(400, f"target format: one of {', '.join(TARGET_FORMATS)}")
+    if s.parallel_tracks is not None and s.parallel_tracks not in PARALLEL_CHOICES:
+        raise HTTPException(400, f"tracks at once: one of {', '.join(map(str, PARALLEL_CHOICES))}")
+    if s.rename_format is not None and s.rename_format not in RENAME_FORMATS:
+        raise HTTPException(400, f"name format: one of {', '.join(RENAME_FORMATS)}")
     current = load_rules()
     merged = {k: getattr(current, k) for k in EDITABLE} | {k: v for k, v in s.model_dump().items() if v is not None}
     f = settings_file()
@@ -222,11 +230,12 @@ class Job:
         self.active: set[str] = set()  # tracks being worked on now (the app shows it on their row)
         self.pool: list[tuple[Future, str]] = []  # mastering: the futures in the order they were sent to the pool
         self.progress: MutableMapping = {}  # path: (step, fraction), written by the worker mastering it
+        self.workers = DEMO_WORKERS if DEMO else load_rules().parallel_tracks  # tracks mastered at once, set when it starts
 
     def working_on(self) -> list[str]:
         """The tracks being worked on now. In a pool, the futures marked running are the first ones sent; the pool
-        marks one more running than it has workers (its call queue), so only the first MASTER_WORKERS count."""
-        running = [path for f, path in self.pool if f.running()][:MASTER_WORKERS]
+        marks one more running than it has workers (its call queue), so only the first `workers` count."""
+        running = [path for f, path in self.pool if f.running()][: self.workers]
         return sorted(self.active | set(running))
 
     def to_dict(self) -> dict:
@@ -454,9 +463,9 @@ def master(body: PathsIn) -> dict:
     def work(j: Job):
         measured, errors = measure_all(paths)
         j.results += [{"path": None, "ok": False, "message": e} for e in errors]
-        j.current = f"{len(measured)} tracks, {MASTER_WORKERS} at a time"
+        j.current = f"{len(measured)} tracks, {j.workers} at a time"
         # The workers report each track's steps into a dict this process reads (a Manager: workers are processes)
-        with Manager() as manager, ProcessPoolExecutor(MASTER_WORKERS) as pool:
+        with Manager() as manager, ProcessPoolExecutor(j.workers) as pool:
             j.progress = manager.dict()
             futures = {}
             for m in measured:

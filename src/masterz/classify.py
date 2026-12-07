@@ -24,6 +24,8 @@ REDOWNLOAD_FLAGS = {LOW_BITRATE, FAKE_QUALITY, CLIPPED}
 
 LOSSLESS_ONLY_KBPS = 10_000  # a minimum no lossy file reaches: only lossless files pass (WAV, AIFF, FLAC…)
 MIN_KBPS_CHOICES = (128, 160, 192, 224, 256, 320, LOSSLESS_ONLY_KBPS)
+PARALLEL_CHOICES = (1, 2, 3, 4)  # tracks mastered at once (owner, 2026-12-07); the demo is always 1
+RENAME_FORMATS = ("artist-title",)  # how Add names a file when renaming is on (owner, 2026-12-07); more later
 TARGET_FORMATS = ("mp3", "aiff", "wav")  # what a lossless download becomes when added (add.FORMATS)
 
 MIN_BRING_UP_DB = 0.5  # LU: a bring-up that gains less isn't worth a re-encode (owner, 2026-11-11)
@@ -43,6 +45,11 @@ class Rules:
     # download; `min_bitrate_kbps`: below it a lossy file is flagged for re-download (LOSSLESS_ONLY_KBPS: every lossy
     # file is). Defaults suit an MP3 library: MP3 320k, 192k and below flagged.
     target_format: str = "mp3"
+    # Naming (owner, 2026-12-07): Add renames a download from its tags ("ARTIST - TITLE") unless this is off.
+    # Tracks mastered at once: each takes about 1 GB of memory while it works. The hosted demo ignores it (1).
+    parallel_tracks: int = 2
+    rename_added: bool = True
+    rename_format: str = "artist-title"
     min_bitrate_kbps: int = 224
     min_cutoff_khz: float = 18.5  # a real 256-320k MP3 keeps content up to about 19-20 kHz
     max_overs_per_min: float = 5000.0  # about 0.1% of the samples above 0 dBFS once decoded

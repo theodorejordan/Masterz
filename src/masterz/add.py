@@ -203,14 +203,15 @@ class AddCheck:
     cutoff_khz: float = 0.0  # how high the treble goes: the real quality measure
 
 
-def plan(incoming: Path, filename: str, fmt: str, folder: Path | None = None) -> tuple[Path, Measurement]:
-    """(where it goes, its measurement)."""
+def plan(incoming: Path, filename: str, fmt: str, folder: Path | None = None,
+         rename: bool = True) -> tuple[Path, Measurement]:
+    """(where it goes, its measurement). `rename` off: the file keeps the name it came with."""
     p = Path(nfc(filename))
     if p.suffix.lower() not in KEPT + CONVERTED:
         raise AddError(f"{p.suffix or 'this file'} isn't an audio format Masterz handles")
     m = measure(incoming)
     artist, title = clean_names(*read_names(incoming, p.stem))
-    name = file_name(artist, title)
+    name = file_name(artist, title) if rename else file_name("", p.stem)
     if not name:
         raise AddError("no title in the tag or the file name")
     folder = folder or folders.add_folder()
@@ -221,7 +222,7 @@ def plan(incoming: Path, filename: str, fmt: str, folder: Path | None = None) ->
 
 def check(incoming: Path, filename: str, rules: Rules = Rules(), folder: Path | None = None, fmt: str = "mp3") -> AddCheck:
     try:
-        dest, m = plan(incoming, filename, fmt, folder)
+        dest, m = plan(incoming, filename, fmt, folder, rules.rename_added)
     except AddError as e:
         return AddCheck(False, str(e))
     except Exception:
@@ -303,7 +304,7 @@ def add_track(incoming: Path, filename: str, rules: Rules = Rules(), folder: Pat
               fmt: str = "mp3") -> Added:
     """Write the download into the folder (named, caps, in the format chosen) and master it. Not put in a crate here."""
     names = clean_names(*read_names(incoming, Path(nfc(filename)).stem))
-    dest, m = plan(incoming, filename, fmt, folder)
+    dest, m = plan(incoming, filename, fmt, folder, rules.rename_added)
     if dest.exists():
         raise AddError(f"{dest.name} is already in {dest.parent.name}")
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -320,7 +321,8 @@ def add_track(incoming: Path, filename: str, rules: Rules = Rules(), folder: Pat
             tmp.write_bytes(tag + tmp.read_bytes())
         else:
             to_pcm(incoming, m, tmp, dest.suffix)
-        artist, title = caps(tmp, names=names)
+        # Renaming on: name and tags in capitals. Off: the tags stay as the download has them.
+        artist, title = caps(tmp, names=names) if rules.rename_added else names
         if info:
             tags.mark_mastered(tmp, info, 0.0)
         os.replace(tmp, dest)

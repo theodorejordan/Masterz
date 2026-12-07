@@ -149,7 +149,7 @@ def test_the_add_folder_must_be_on_the_librarys_drive(tmp_path, monkeypatch):
 
 
 def test_a_job_says_which_tracks_are_worked_on():
-    """The app shows "mastering" on those rows; in a pool, only the first MASTER_WORKERS running futures count."""
+    """The app shows "mastering" on those rows; in a pool, only the first `workers` running futures count."""
     from concurrent.futures import Future
 
     def future(state: str) -> Future:
@@ -163,7 +163,7 @@ def test_a_job_says_which_tracks_are_worked_on():
     job = server.Job("master", [])
     states = ["done", "running", "running", "running", "pending"]  # the pool marks one more running than it works on
     job.pool = [(future(s), f"/t/{i}.mp3") for i, s in enumerate(states)]
-    assert job.working_on() == ["/t/1.mp3", "/t/2.mp3"][: server.MASTER_WORKERS]
+    assert job.working_on() == ["/t/1.mp3", "/t/2.mp3"][: job.workers]
     job.pool, job.active = [], {"/t/9.mp3"}  # undo, replace: one track at a time
     assert job.to_dict()["active"] == ["/t/9.mp3"]
     job.running = False
@@ -185,6 +185,17 @@ def test_quality_settings_are_saved_kept_and_checked(tmp_path, monkeypatch):
     assert (kept["target_lufs"], kept["min_bitrate_kbps"], kept["target_format"]) == (-10, 10000, "wav")
     assert client.put("/api/settings", json=base | {"min_bitrate_kbps": 200}).status_code == 400
     assert client.put("/api/settings", json=base | {"target_format": "flac"}).status_code == 400
+    # naming of added files: on by default, saved, kept by other saves, format checked
+    assert (kept["rename_added"], kept["rename_format"]) == (True, "artist-title")
+    off = client.put("/api/settings", json=base | {"rename_added": False}).json()
+    assert off["rename_added"] is False
+    assert client.put("/api/settings", json=base).json()["rename_added"] is False
+    assert client.put("/api/settings", json=base | {"rename_format": "title-artist"}).status_code == 400
+    # tracks mastered at once: 2 by default, 1 to 4, kept by other saves
+    assert off["parallel_tracks"] == 2
+    assert client.put("/api/settings", json=base | {"parallel_tracks": 3}).json()["parallel_tracks"] == 3
+    assert client.put("/api/settings", json=base).json()["parallel_tracks"] == 3
+    assert client.put("/api/settings", json=base | {"parallel_tracks": 9}).status_code == 400
 
 
 def test_a_track_mastered_with_other_settings_is_stale(tmp_path, monkeypatch):

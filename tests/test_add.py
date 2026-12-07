@@ -48,6 +48,8 @@ def test_plan(tmp_path):
     id3.add(TPE1(encoding=3, text="Sub Basics"))
     id3.save(f, v2_version=3)
     assert add.plan(f, "x.mp3", "mp3", tmp_path)[0] == tmp_path / "Sub Basics - Corners.mp3"
+    # Renaming off (Settings > Adding tracks): the file keeps the name it came with
+    assert add.plan(f, "01 - weird name.mp3", "mp3", tmp_path, rename=False)[0] == tmp_path / "01 - weird name.mp3"
 
 
 def test_target_suffix():

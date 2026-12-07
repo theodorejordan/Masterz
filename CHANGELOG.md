@@ -2,7 +2,7 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
-## v0.2.0 (unreleased)
+## v0.2.0 (2026-12-07)
 
 Redesign on BeastUI, a hosted demo, settings that explain themselves.
 

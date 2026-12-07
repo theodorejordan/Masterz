@@ -127,15 +127,6 @@ body {
   text-transform: var(--b-case);
 }
 
-/* A small segmented control: BeastUI issue #9, built here until it ships */
-.mz-seg-small {
-  --b-size-control: 22px;
-
-  & > label {
-    font-size: var(--b-font-size-0);
-  }
-}
-
 .mz-side-empty {
   flex: 1;
   padding: var(--b-space-3);
@@ -173,24 +164,6 @@ body {
     display: flex;
     justify-content: space-between;
     font-family: var(--b-font-family-num);
-  }
-}
-
-/* A button that reads as a link: BeastUI issue #8, built here until it ships */
-.mz-link {
-  justify-self: start;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--b-color-text-muted);
-  font: inherit;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  text-transform: var(--b-case);
-  cursor: pointer;
-
-  &:hover {
-    color: var(--b-color-text);
   }
 }
 
@@ -486,15 +459,6 @@ body {
     padding-inline: calc(var(--b-space-6) + var(--b-size-glyph) + var(--b-table-gap)) var(--b-space-6);
   }
 
-  /* BeastUI 0.1.x shrinks every .b-btn in a td, the detail row's too: put back the control height there
-     (BeastUI issue #7) */
-  & tr[data-detail] td .b-btn {
-    --b-btn-size: var(--b-font-size-2);
-    height: var(--b-size-control);
-    padding-inline: calc(var(--b-inset-control) - var(--b-line-stroke));
-    border-radius: var(--b-radius-control);
-  }
-
   & tr[data-missing] td {
     color: var(--b-color-text-muted);
   }
@@ -537,7 +501,7 @@ body {
   text-transform: var(--b-case);
 }
 
-/* Other crates: a clickable tag (BeastUI issue #10), the tag's size and radius, outlined because it acts */
+/* Other crates: BeastUI's clickable tag, in a wrapper that keeps the hover reaching the popover */
 .mz-also-wrap {
   display: inline-flex;
   vertical-align: middle;
@@ -547,18 +511,8 @@ body {
   margin-block: -6px;
 }
 
-.mz-cratetag {
-  display: inline-flex;
-  align-items: center;
+.mz-also-wrap .b-tag {
   gap: var(--b-space-1);
-  height: var(--b-size-badge);
-  padding: 0 5px 0 7px;
-  border: var(--b-line-hair) solid var(--b-color-border-subtle);
-  border-radius: var(--b-radius-tag);
-  background: none;
-  color: var(--b-color-text-muted);
-  font: var(--b-font-weight-medium) var(--b-font-size-0) / 1 var(--b-font-family-mono);
-  cursor: pointer;
 
   & svg {
     width: 14px;
@@ -566,12 +520,6 @@ body {
     fill: none;
     stroke: currentColor;
     stroke-width: 1.5;
-  }
-
-  &:hover,
-  &[aria-expanded='true'] {
-    border-color: var(--b-color-border-strong);
-    color: var(--b-color-text);
   }
 }
 

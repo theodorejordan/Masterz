@@ -8,8 +8,8 @@
     "build": "tsc --noEmit && vite build"
   },
   "dependencies": {
-    "@beastui/css": "0.1.4",
-    "@beastui/preact": "0.1.4",
+    "@beastui/css": "0.1.5",
+    "@beastui/preact": "0.1.5",
     "@fontsource/ibm-plex-mono": "^5.3.0",
     "@fontsource/inter-tight": "^5.3.0",
     "@fontsource/outfit": "^5.3.0",

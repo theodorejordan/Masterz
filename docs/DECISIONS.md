@@ -338,7 +338,7 @@ Decided on it:
   to pick Serato or Rekordbox, and the same choice at the top of the settings (two big cards, a confirmation
   saying what reloads; nothing is written).
 - **Case**: `tool` renders chrome lowercase; file formats keep their capitals with `.b-keep` ("MP3 320").
-- **BeastUI issues opened** (built here until they ship, each local workaround commented):
+- **BeastUI issues opened** (built here until they ship, each local workaround commented). **Shipped in 0.1.5 (2026-12-07) and swapped in: #7, #8, #9, #10** (the popover list of #10/#12 stays local until #12):
   [#6](https://github.com/theodorejordan/BeastUI/issues/6) non-modal drawer,
   [#7](https://github.com/theodorejordan/BeastUI/issues/7) buttons in a detail row shrink,
   [#8](https://github.com/theodorejordan/BeastUI/issues/8) link button,

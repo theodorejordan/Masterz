@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-04. Update this file whenever a step starts or ends, or a discussion is settled.
+Last updated: 2026-12-07. Update this file whenever a step starts or ends, or a discussion is settled.
 
 ## Roadmap
 
@@ -27,7 +27,7 @@ Last updated: 2026-12-04. Update this file whenever a step starts or ends, or a 
 00. **Redesign on BeastUI: mockups done (2026-11-27), migration next.** Decisions and mockup link in
    docs/DECISIONS.md > Redesign on BeastUI. Waveform already at 10,000 points. Migration plan, one screen and one
    commit at a time (plan it with the owner before coding):
-   1. **Done (2026-12-02)**: `@beastui/css` and `@beastui/preact` **0.1.3** (exact; **0.1.4 on 2026-12-03**: larger
+   1. **Done (2026-12-02)**: `@beastui/css` and `@beastui/preact` **0.1.3** (exact; **0.1.4 on 2026-12-03**, **0.1.5 on 2026-12-07**: small segmented control and clickable tag replace the local ones; larger
       type scale, tool body 13 → 14 px, smallest sizes 12/13 px; build passes, screens not yet checked by eye), `@fontsource/ibm-plex-mono`,
       `beastui.css` imported before `styles.css`, `data-theme="tool" data-mode="light"` on `<html>`. No theme file
       (plain `tool`). Nothing changes on screen but the focus rings.
@@ -38,7 +38,7 @@ Last updated: 2026-12-04. Update this file whenever a step starts or ends, or a 
    3. **Done (2026-12-02)**: crate. Title, filters (segmented), select all / clear, add tracks, undo, master;
       `b-table` with BeastUI's sort and checkboxes, `b-tag` tags (warn = yellow), status glyphs with the change in
       dB, the 88 px loudness line (−20 … −4), the other-crates tag with its "also in" list on hover or click
-      (local until BeastUI #10 and #12). The old table's CSS is gone from `styles.css`.
+      (clickable tag from BeastUI 0.1.5, #10; the popover list is local until #12). The old table's CSS is gone from `styles.css`.
    4. **Done (2026-12-03)**: player. Play, Before / After (segmented) and the link on BeastUI's controls; the
       waveform stays ours (`mz-wave*` in `app.css`, BeastUI's colours). The old `.player` CSS is gone.
    5. **Done (2026-12-03)**: veil. BeastUI's `<Veil>` wraps the crate (job, opening, analysing share one card with

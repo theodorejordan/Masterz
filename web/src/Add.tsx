@@ -89,9 +89,9 @@ export function AddPanel(props: {
         )}
         {done > 0 && <span class="mz-muted"> · {done} good, added</span>}
         <span class="grow" />
-        <button type="button" class="mz-link" onClick={props.onClose}>
+        <Button variant="link" onClick={props.onClose}>
           Close
-        </button>
+        </Button>
       </p>
       {props.seratoOpen && done > 0 && (
         <p class="mz-muted">Serato is open: they go into the crate as soon as you close it.</p>
@@ -115,9 +115,9 @@ export function AddPanel(props: {
                 </>
               )
             )}
-            <button type="button" class="mz-link" onClick={() => decide(r, false)}>
+            <Button variant="link" onClick={() => decide(r, false)}>
               {c?.ok ? 'Skip' : 'OK'}
-            </button>
+            </Button>
           </div>
         );
       })}

@@ -177,7 +177,7 @@ function OtherCrates(props: { others: string[]; onOpen: (name: string) => void }
         onOpenChange={setOpen}
         label="Also in"
         trigger={
-          <button type="button" class="mz-cratetag" aria-label={`Also in ${n} other crate${n > 1 ? 's' : ''}`} onClick={(e) => e.stopPropagation()}>
+          <button type="button" class="b-tag" aria-label={`Also in ${n} other crate${n > 1 ? 's' : ''}`} onClick={(e) => e.stopPropagation()}>
             <span>{n}</span>
             {CRATE_GLYPH}
           </button>

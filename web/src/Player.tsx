@@ -173,10 +173,9 @@ export function Player(props: { track: Track }) {
             : 'Loading…'}
         </span>
         {view && (
-          // A link-looking button: BeastUI issue #8, built here until it ships
-          <button type="button" class="mz-link" onClick={() => setView(null)}>
+          <Button variant="link" onClick={() => setView(null)}>
             Whole track ({clock(a0)} – {clock(b0)} shown)
-          </button>
+          </Button>
         )}
         {error && <span class="b-field__error">{error}</span>}
       </div>

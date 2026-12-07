@@ -331,7 +331,8 @@ export function App() {
             Demo · your own copy
           </span>
         )}
-        <Button
+        {/* No settings on the welcome screen: nothing to set before a library is connected */}
+        {!bare && <Button
           variant="quiet"
           iconOnly
           aria-label="Settings, how to read, about"
@@ -344,7 +345,7 @@ export function App() {
             <circle cx="16" cy="7" r="2" />
             <circle cx="10" cy="17" r="2" />
           </svg>
-        </Button>
+        </Button>}
       </header>
 
       {!bare && (
@@ -353,10 +354,10 @@ export function App() {
           <span>Crates</span>
           {crateList.length > 0 && <span class="mz-count">{crateList.length}</span>}
           <span class="grow" />
-          {/* Small segmented control: BeastUI issue #9, built here until it ships. Useless with a single crate. */}
+          {/* Useless with a single crate */}
           {crateList.length > 1 && (
             <SegmentedControl
-              class="mz-seg-small"
+              size="small"
               label="Sort crates"
               value={order}
               onChange={changeOrder}
@@ -391,15 +392,12 @@ export function App() {
               </>
             )}
             {analysis.unqueued > 0 && (
-              // A link-looking button: BeastUI issue #8, built here until it ships
-              <button
-                type="button"
-                class="mz-link"
+              <Button variant="link"
                 title="Measure every track never measured, so every crate opens without waiting"
                 onClick={analyseAll}
               >
                 Analyse all · {analysis.unqueued.toLocaleString('en')} left
-              </button>
+              </Button>
             )}
           </div>
         )}
@@ -598,14 +596,14 @@ function JobBar(props: { job: Job; onClose: () => void }) {
         )}
         <span class="grow" />
         {failed.length > 0 && (
-          <button type="button" class="mz-link" onClick={() => setOpen(!open)}>
+          <Button variant="link" onClick={() => setOpen(!open)}>
             {open ? 'Hide' : 'Why'}
-          </button>
+          </Button>
         )}
         {!job.running && (
-          <button type="button" class="mz-link" onClick={props.onClose}>
+          <Button variant="link" onClick={props.onClose}>
             Close
-          </button>
+          </Button>
         )}
       </div>
       {open && (

@@ -1,6 +1,6 @@
 # The hosted demo on Fly.io (docs/DECISIONS.md > Showcase). Deploy: `uv run masterz demo build`, then `fly deploy`.
 # One machine only: visitors' sessions live on it (`fly scale count 1`).
-app = "masterz-demo-calm-canyon-3160"  # Fly names are global: "masterz-demo" was taken, Fly added the suffix (2026-12-07). Live: https://masterz-demo-calm-canyon-3160.fly.dev
+app = "masterz-demo"  # Live: https://masterz-demo.fly.dev (an app can't be renamed on Fly: the first deploy went to a suffixed name, moved here 2026-12-07)
 primary_region = "cdg"
 # Mastering an 8-minute track (measured 2026-12-04): about 1.4 GB in this image (2.6 GB on the Mac). 2 GB of memory,
 # and 2 GB of swap as a margin, so a long track is slower rather than killed. https://fly.io/docs/reference/configuration/#swap_size_mb-option

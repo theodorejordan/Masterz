@@ -4,7 +4,7 @@ import { Button, Progress } from '@beastui/preact';
 import type { Analysis, Crate, LibraryState } from './api.ts';
 
 /** The hosted demo (Fly.io, roadmap step 10): the local app links to it, for a visit without Serato. */
-export const DEMO_URL = 'https://masterz-demo-calm-canyon-3160.fly.dev/';
+export const DEMO_URL = 'https://masterz-demo.fly.dev/';
 
 // A link that looks like BeastUI's secondary button (its <Button> is a <button>, not a link)
 export function DemoLink() {

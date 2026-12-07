@@ -353,7 +353,7 @@ Decided on it:
 - **Migration step 2, the shell (owner, 2026-12-02)**:
   - The **thin analysis line under a crate stays**. BeastUI's `<Tree>` has no room for it, so the tree uses the
     `b-tree` CSS classes in our own `CrateTree.tsx` (a row slot in `<Tree>` could become a BeastUI issue).
-  - Settings **keep a Save button** (saving on every keystroke would rewrite the settings and reload the list).
+  - Settings kept a Save button here; **dropped 2026-12-07** (owner): see Screen review before v0.2.0.
   - Appearance (system / light / dark) is remembered in the browser (`masterz.appearance`) and applied in
     `index.html` before the first paint. `styles.css`'s colours point at BeastUI's tokens until it's removed.
   - Serato open: the dot takes the signal colour (amber), no longer red. "What Masterz does" moved from how to read
@@ -427,6 +427,123 @@ Decided on it:
 - BeastUI: built on the `b-empty` CSS classes (no Preact component yet); an `<Empty>` component is a possible BeastUI
   issue (not opened). Theme stays plain `tool`.
 
+## Screen review before v0.2.0 (owner, 2026-12-07)
+
+The owner's review of the screens, split in three lots (owner): **lot 1** in `v0.2.0` (screen fixes), **lot 2** before the
+demo goes online, **lot 3** later (`v0.3.0`+, with the home dashboard).
+
+- **Lot 1, built (2026-12-07)**:
+  - **No veil while mastering, restoring or replacing** (reverses round 1's "the veil covers the whole crate"): a veil
+    over 20 tracks to master 2 made no sense. A row being worked on shows **one bar across loudness, punch and
+    status** with its step and percent ("mastering · checking timing 75%"); the others of the job say "Waiting"; the
+    rest of the list stays usable (sort, filter, listen). The job's tracks can't open their player (their file is
+    about to be replaced). The job's progress shows in the bar at the bottom. **Real progress per track** (owner):
+    `master.py` reports its steps (decoding, limiting 1/3…, encoding, measuring, turning down, checking timing,
+    writing), each with the share of the work it ends at (rough, from a 6-minute MP3), never going back; the pool's
+    workers write them into a `multiprocessing.Manager` dict the server reads (`/api/job` → `progress`). Restoring has
+    no steps: its bar sways. `/api/job` also gives `paths` and `active`; in the mastering pool, the first
+    `MASTER_WORKERS` running futures (the pool marks one more running than it works on). **Adding keeps the veil**: its
+    rows aren't there yet. Checked in the demo with Playwright (2026-12-07).
+  - **Failures as notifications**, bottom right, with the reason (BeastUI's `<Notifications>`), until closed; more than 3:
+    one for all, the reasons under "Why" in the job bar. They sit above the job bar (its height, read live), not over
+    its buttons.
+  - **A chevron before each track's name** (reverses step 3's "no listen chevron"): open or closed at a glance.
+  - **Status and File columns at a fixed width** (11rem, 13rem), so columns don't move with a filter or a job. File:
+    option B of three (owner): fixed width, the quality and one flag, the rest behind "+n" (A, moving it to the end,
+    left the quality far from the name; C, quality as text and the flag in the status, was a bigger change).
+  - **Undo on the row**, on hover, next to Replace (the toolbar's Undo still does a selection); **Master this track**
+    and Undo also in the open row (owner).
+  - **Other crates' tag quieter** (subtle border, muted ink): local override of BeastUI's clickable tag, commented, until
+    a quiet clickable tag exists in BeastUI (issue to propose).
+  - **Open row, option A** (owner): it fills the row edge to edge on the raised surface (as before BeastUI, the old
+    `--felt`), the excerpt on the page's ground behind the waveform (the old `--ground`); controls, waveform with its
+    start and end times, then under a hairline the figures the row doesn't show (loudness before → after, true peak
+    with its sign, punch, real treble).
+  - **Soulseek is an option, off by default** (most Serato users don't use it): Settings > Folders has a switch; on, it
+    takes SoulseekQt's usual folder if it exists, else asks. Off: Add tracks opens on Downloads, and Soulseek's folders
+    aren't looked in nor cleared. **The owner turns it on once** (it was implicit before).
+  - **mp3gain missing**: turning an MP3 down says "mp3gain isn't installed… brew install mp3gain" instead of
+    `[Errno 2]`, and `masterz serve` warns at start when ffmpeg or mp3gain is missing. It's a required install (README);
+    the Fly.io image installs both (`Dockerfile`), so demo visitors install nothing. The owner's Mac lacked it
+    (2026-12-07): every turn-down failed, so no demo track got mastered and no Undo showed.
+  - **Settings save themselves** (owner, no Save button): a switch at once, a number 0.6 s after typing stops; a value
+    outside its range isn't saved, the field says so ("a value from −16 to −6. Not saved yet."); "Saved" shows after.
+    The list reloads with the new verdicts: tracks to do follow the new target on their own (checked: target −11 → −9
+    moves 5 tracks from to do to ready, back to −11 puts them back).
+  - **Each track updates as it finishes** (owner): the list reloads on each result of the job, so a track goes from to
+    do to mastered by itself, not when the whole job ends. Rows of a running job (the one with the bar and those waiting)
+    are greyed, with no checkbox and no player; a track mastered from its open row closes it and can't be reopened
+    until it ends.
+  - **The open row opens like the segmented control's thumb moves** (`--b-duration-3`, `--b-easing-move`; none with
+    reduced motion); opening another row closes the one before at once. A row's Undo on hover is hidden while it is open
+    (the player has its own). The crate tree's A–Z / recent is the normal segmented control size, as before/after
+    (owner): no constraint in the sidebar (28 px control in a 248 px column), so BeastUI #9's small size isn't used there.
+    "WAV/AIFF 16-bit" reads "WAV 16-bit" or "AIFF 16-bit". File column 11rem (176 px) with no padding at its start: the
+    widest content in the demo is 164 px ("MP3 320k" + "dense master"), so the owner's 160 px would cut it; shorter flag
+    labels ("dense", "fake") would allow it. **Closing is animated** like opening (it was an instant removal before; a
+    12 px sliver of padding also stayed open, now inside a child): a row closed to open another folds away as the other
+    opens (`leaving` in `Tracks`). **The waveform's place is a skeleton** (BeastUI's `b-skeleton`) at its exact size
+    (1072 × 64 px, same row height before and after), so nothing pops in.
+  - **Quality is the user's to define** (owner, 2026-12-07; built the same day), so a library of WAV files isn't judged as
+    an MP3 one. Settings > **Quality**, saved at each change: **Quality you aim for** (`target_format`: MP3 320k, AIFF
+    or WAV; what Add makes of a lossless download, replaces the format switch that had no control left in the UI; a
+    compressed download always stays an MP3) and **Flag files below** (`min_bitrate_kbps`: Lossless only, 320 … 128
+    kbps; below it a compressed file is flagged "low quality" and skipped by mastering; "Lossless only" = 10000, so every
+    MP3 is flagged). Defaults keep the old behaviour (MP3 320k, 224). Fake quality (missing treble) and clipped stay
+    automatic. The flag's tooltip names the user's own minimum. Not done: Replace is still MP3 only, so in a WAV library
+    a flagged MP3 can't be replaced in the app; extending Replace to WAV/AIFF would revisit the 2026-11-14 decision.
+  - **Texts are generic, with the recommended value** (owner): each mastering and quality hint ends with "Recommended: …"
+    (values from the server's `defaults`, `Rules()`), and the guide's loudness-line examples follow the target in the
+    settings (in range, to do, mastered are placed from the target and tolerance).
+  - BeastUI issues opened (2026-12-07, with the owner's go): [#20](https://github.com/theodorejordan/BeastUI/issues/20)
+    tooltip text out of its box in a table cell, [#21](https://github.com/theodorejordan/BeastUI/issues/21) detail row
+    chevron and motion, [#22](https://github.com/theodorejordan/BeastUI/issues/22) quiet clickable tag,
+    [#23](https://github.com/theodorejordan/BeastUI/issues/23) disabled button that says why,
+    [#24](https://github.com/theodorejordan/BeastUI/issues/24) notifications above a bottom bar.
+- **Settings changed: mastered tracks are re-flagged** (owner, 2026-12-07, option B; built the same day). "To do" alone
+  wasn't enough: Master refuses a mastered file, and a second pass would degrade it (MP3 re-encoded, limiting stacked
+  past the budget). So the **tag keeps the recipe** (`aim`, and `budget` for a bring-up; `dense` for a turn-down, see
+  `classify.recipe`), and `classify.is_stale(info, rules)` asks the *original's* loudness (`lufs_before`, already in
+  the tag) what the current settings would do: **another verdict** (now in range, the other way, turn-down switched
+  off) = stale; **same verdict, other aim or budget** = stale only if the track now sits outside the range, so a target
+  moved a little around a track already in range sends nothing back (a raw fingerprint of the settings would have
+  flagged hundreds of tracks for no gain); **an old tag without a recipe** = stale only if outside the range (a
+  bring-up that stopped short because of its limiting budget can be flagged once; the redo then ends "left as is" and
+  the track settles). The row reads **"Settings changed"** (column width: "Mastered · settings changed" doesn't fit
+  11rem; the tooltip says it), counts in **To do** and its filter, not in Mastered or Ready. **Master on it = redo**
+  (`master.redo_one`): `undo` from the backup, then judged and mastered like a new track, in the same job as the
+  others (the job stays `master`, the row says "restoring the original"). If the original suits the new settings, it
+  is just put back; if mastering fails or is left alone after the restore, the original stays (a safe state, never a
+  half-done file). No backup = no redo: the status says why, Master stays off. The backup is never a mastered file
+  (`master_track` still refuses a tagged one). Undo works on a stale track as on any mastered one.
+- **One Settings tab** (owner, option B): Settings (appearance first, then mastering, then quality, one section each,
+  one "Saved" line), Folders, How to read, About: 4 tabs instead of 6. Hints are one sentence plus "Recommended: …"; the
+  long explanations live in How to read, which already had them. The format choice shows, under it, what it does to a
+  download: WAV, AIFF, FLAC, ALAC → the chosen format; MP3 stays MP3; AAC → MP3 320k (re-encoded: one more lossy
+  pass); a compressed file never becomes lossless; with "Lossless only" and a lossless target, an MP3 you add is
+  flagged. BeastUI: app changes (a settings section, a field with its recommended value could become system if
+  AttaqueDéfense wants them: not proposed).
+- **Lot 2, planned**: a modal on arriving at the demo (your own copy, reset after an hour, what's app-only); features
+  not in the demo shown **disabled with why** rather than hidden (`aria-disabled`, so the reason can show); Add and
+  Replace in the demo by dropping a file (it's phase 2, "drop a track", by another name; the folders stay off); a
+  "Download on GitHub" link; the `v0.2.0` changelog entry, and what's new shown after an update (modal or notification:
+  to decide). The app is to be downloaded from GitHub, the site is the demo only: needs step 9 (the repo isn't public yet).
+- **Lot 3, planned, to discuss before building**:
+  - **Crate title and subtitle editable in place** (owner): a subtitle is Masterz's own (Serato has none), stored by
+    Masterz; a placeholder when empty, a pen to edit, no field look: the text is typed in place on its own ground.
+  - **Right click on a crate in the sidebar opens a small popover menu at the pointer** (owner: one list of actions,
+    no submenu, like a "Hide from sidebar" menu), e.g. "New subcrate". A "+" button makes a crate.
+  - **Creating crates** breaks "never change the crates": a new `.crate` file only, Serato closed, backup, after a test
+    in Serato (`neworder.pref` to read first). **Renaming** later: the crate's file, every subcrate's, and
+    `neworder.pref` must change together.
+  - Notes per crate (stored by Masterz; a note under the title rather than a floating window, to discuss), search in
+    the sidebar (crates, subtitles, tracks), resizable sidebar.
+- **Future feature: Replace for WAV and AIFF** (owner, 2026-12-07): the 2026-11-14 decision (MP3 only) can change, but not
+  now. Why it comes up: with Settings > Quality aiming at WAV or AIFF, a flagged MP3 can't be replaced in the app. Until
+  then, lot 2 shows Replace **disabled with its reason** ("Replace works on MP3 only"), not hidden. To build later: the
+  timing check and repairs on PCM, replacing the audio chunk while keeping tags, then a Serato test (cues, plays, crates).
+- **BeastUI issues still to propose**: resizable splitter (sidebar); context menu; maybe a floating window (notes).
+
 ## Showcase: public demo and public repo (owner, 2026-12-02)
 
 - **Goal**: show Masterz on a resume, not run a service. Visitors (recruiters, mostly) don't have Serato, so the site
@@ -483,6 +600,16 @@ Decided on it:
   re-download), the second one dropped; the Public Domain Mark on Sean Devine's two tracks is the artist's own
   (weaker on paper than CC0: his CC0 release SICMON021 can replace them). Verdicts: 6 bring up, 7 in range, 10 turn
   down, a fake 320 flagged.
+- **Tracks revised (owner, 2026-12-07)**: 16 of the 23 were on the re-download list (2005 netlabel MP3s at 160–192k),
+  so mastering hardly showed. Now **24 tracks: 9 bring up, 8 turn down (2 dense masters), 4 in range, 3 to
+  re-download**, one per flag (daniel tischer 128k: low bitrate; Ol: fake 320; Derek Scott: clipped). Kept: those
+  three, Wolfgang Raspe, Codes And Notes. 19 new ones, real 320k MP3s or lossless (2011–2023, Monofonicos,
+  echolutionsounds, Tranzmitter, Yarn Audio, Noisybeat, Unfound Sound, inoQuo, monoKraK, Sick Monkey), licence read in
+  each Internet Archive item's own metadata (CC0, CC BY, CC BY-SA). Left out: Chris Korda – Gridlock (BY-SA from the
+  artist, but first released on a label that may hold the master). Shango – Chimborazo Dub is built as MP3: the build
+  resamples WAV/AIFF to 44.1 kHz, and this 48 kHz / 24-bit FLAC then measured a 17.1 kHz cutoff (fake quality).
+  Mastered in the demo with Playwright: 16 mastered, Callejas – Páramo 1 left as is (would gain +0.2 LU). Bring-ups
+  stop at −12 to −15 (limiting budget and punch floor: dynamics kept), Pheek – No Tango −19.3 → −13.4.
 - **The audio is not in git**: `demo/tracks.json` (sources, licences, what each becomes, its crates) is; the files
   (`demo/source/`, built into `demo/library/` by `masterz demo build`) are git-ignored and sent with `fly deploy`,
   which builds from the local folder. ~250 MB of audio would weigh on every clone.

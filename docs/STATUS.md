@@ -19,6 +19,20 @@ Last updated: 2026-12-07. Update this file whenever a step starts or ends, or a 
 | 11 | Optional: short video and case study for the resume | Planned (2026-12-02) |
 
 ## Next conversation: start here
+0000. **Screen review before `v0.2.0` (2026-12-07)**, docs/DECISIONS.md > Screen review. Lot 1 built, not committed,
+   checked with Playwright in the demo (screenshots, progress, notifications, Undo): a bar with real steps on the rows
+   being mastered (no veil), failures as notifications, chevron, fixed status and file columns, Undo on the row,
+   Master/Undo in the open row, quieter other-crates tag, open row (option A, edge to edge), Soulseek as an option
+   (**owner: turn it on in Settings > Folders**), mp3gain missing said clearly; demo tracks replaced (24: 9 bring up,
+   8 turn down, 4 in range, 3 re-download; `demo/source` updated locally, `masterz demo build` done). Then owner's
+   look, commit, lot 2 (demo), `v0.2.0`. Later the same day: settings autosave, rows update one by one, greyed rows
+   during a job, open-row animation, BeastUI #20–#24 opened. Then: Settings > Quality built (format you aim for, flag
+   files below), recommended values in every hint, guide examples follow the target, closing animation, waveform
+   skeleton, file column 176 px (kept, owner). Replace is still MP3 only: **future feature** to extend it to WAV/AIFF (owner,
+   2026-12-07); until then lot 2 greys it out with the reason.
+   Then (2026-12-07, built, not committed): mastered tracks whose settings changed show **"Settings changed"**, count in
+   To do and are made again from the original by Master (`is_stale`, `redo_one`); one **Settings** tab (appearance,
+   mastering, quality), 4 tabs; the chosen format says what it does to a download. Tests pass; checked in the demo.
 000a. **Demo on Fly.io, phase 1 built (2026-12-04)**, docs/DECISIONS.md > Demo, phase 1. One folder per visitor
    (`workdir.py`, `demo.py`), demo mode in the app (`MASTERZ_DEMO=1`), `Dockerfile`, `fly.toml`, tests in
    `tests/test_demo.py`. **To do**: check the screens by eye (step 8) and release `v0.2.0`, then

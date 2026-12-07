@@ -6,7 +6,8 @@ FROM node:26-slim AS web
 WORKDIR /app/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
-COPY pyproject.toml /app/
+# The about tab reads the version (pyproject.toml) and the changelog tab CHANGELOG.md, at build time
+COPY pyproject.toml CHANGELOG.md /app/
 COPY web/ ./
 RUN npm run build
 

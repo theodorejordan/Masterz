@@ -12,5 +12,5 @@ export default defineConfig({
   // Preact's JSX: https://preactjs.com/guide/v10/getting-started#integrating-into-an-existing-pipeline
   oxc: { jsx: { runtime: 'automatic', importSource: 'preact' } },
   build: { outDir: '../dist', emptyOutDir: true },
-  server: { proxy: { '/api': 'http://127.0.0.1:8765' } },
+  server: { fs: { allow: ['..', '../..'] }, proxy: { '/api': 'http://127.0.0.1:8765' } },
 });

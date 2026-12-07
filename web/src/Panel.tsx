@@ -8,14 +8,16 @@ import type { AddFormat, Demo, FolderKey, State } from './api.ts';
 import { api, LOSSLESS_ONLY } from './api.ts';
 import { FoldersTab } from './Folders.tsx';
 import { Guide } from './Guide.tsx';
+import { Changelog } from './Tour.tsx';
 
-export type PanelTab = 'settings' | 'folders' | 'guide' | 'about';
+export type PanelTab = 'settings' | 'folders' | 'guide' | 'changelog' | 'about';
 export const PANEL_ID = 'side-panel';
 
 const TABS = [
   { value: 'settings', label: 'Settings' },
   { value: 'folders', label: 'Folders' },
   { value: 'guide', label: 'How to read' },
+  { value: 'changelog', label: 'Changelog' },
   { value: 'about', label: 'About' },
 ] as const;
 
@@ -27,10 +29,10 @@ export function SidePanel(props: {
   state: State | null;
   onSaved: (s: State) => void;
   onFoldersChanged: (kind: FolderKey) => void;
+  onShowNew: () => void;
 }) {
   const ref = useRef<HTMLElement>(null);
   const demo = !!props.state?.demo;
-  const tabs = demo ? TABS.filter((t) => t.value !== 'folders') : TABS; // the demo has no folders of the visitor's
 
   useEffect(() => {
     if (!props.open) return;
@@ -49,9 +51,9 @@ export function SidePanel(props: {
   }, [props.open]);
 
   return (
-    <section class="mz-panel" id={PANEL_ID} ref={ref} data-open={props.open || undefined} aria-label="Settings, folders, how to read, about" inert={!props.open}>
+    <section class="mz-panel" id={PANEL_ID} ref={ref} data-open={props.open || undefined} aria-label="Settings, folders, how to read, changelog, about" inert={!props.open}>
       <div class="mz-panel-head">
-        <SegmentedControl label="Panel" options={tabs} value={props.tab} onChange={props.onTab} />
+        <SegmentedControl label="Panel" options={TABS} value={props.tab} onChange={props.onTab} />
         <span class="grow" />
         <Button variant="quiet" iconOnly aria-label="Close" onClick={props.onClose}>
           <svg class="b-icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -61,8 +63,9 @@ export function SidePanel(props: {
       </div>
       <div class="mz-panel-body">
         {props.tab === 'settings' && props.state && <Settings state={props.state} onSaved={props.onSaved} />}
-        {props.tab === 'folders' && !demo && <FoldersTab onChanged={props.onFoldersChanged} />}
+        {props.tab === 'folders' && (demo ? <FoldersOff /> : <FoldersTab onChanged={props.onFoldersChanged} />)}
         {props.tab === 'guide' && props.state && <Guide settings={props.state.settings} defaults={props.state.defaults} />}
+        {props.tab === 'changelog' && <Changelog onShowNew={props.onShowNew} />}
         {props.tab === 'about' && <About demo={demo} />}
       </div>
     </section>
@@ -304,6 +307,20 @@ function Appearance() {
         <p class="b-field__hint">System follows your Mac's setting. Remembered in this browser.</p>
       </div>
     </>
+  );
+}
+
+// The demo has no folders of the visitor's: the tab stays, and says what it does in the app (owner, 2026-12-07)
+function FoldersOff() {
+  return (
+    <div class="mz-demo-off">
+      <h5>Not in the demo</h5>
+      <p class="mz-muted">
+        In the app you download, this tab connects your Serato library and sets the folders Masterz uses: where added
+        tracks go, your downloads, Soulseek's (optional). The demo has no disk of yours to look at: it works on its own
+        library, in a copy that is yours.
+      </p>
+    </div>
   );
 }
 

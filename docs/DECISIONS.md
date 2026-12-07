@@ -523,7 +523,18 @@ demo goes online, **lot 3** later (`v0.3.0`+, with the home dashboard).
   pass); a compressed file never becomes lossless; with "Lossless only" and a lossless target, an MP3 you add is
   flagged. BeastUI: app changes (a settings section, a field with its recommended value could become system if
   AttaqueDéfense wants them: not proposed).
-- **Lot 2, planned**: a modal on arriving at the demo (your own copy, reset after an hour, what's app-only); features
+- **Lot 2, built (2026-12-07, not committed)**, with the owner's choices: **a modal at a visitor's first visit** to the demo
+  (`localStorage`, then from the "Demo · your own copy" tag, which became a button); **Add, Replace and the Folders tab
+  stay visible in the demo, greyed, with the reason** (a local `UnavailableButton`: `aria-disabled` and a tooltip,
+  because BeastUI's `<Button>` overwrites `aria-disabled` and a native `disabled` button fires no hover; BeastUI #23);
+  Replace on a WAV/AIFF reads "MP3 only for now"; Add and Replace by dropping a file in the demo **left out** (owner: a
+  later lot, it needs upload limits and ffmpeg on strangers' files); **"What's new" modal after an update** (option 2,
+  owner), one per version in `Tour.tsx` with a plain explanation and a picture each (`web/src/whatsnew/*.webp`), shown
+  once per version once a library is connected, never in the demo; **a Changelog tab** in the panel renders
+  `CHANGELOG.md` itself (denser), with a button to show "What's new" again; the "Download on GitHub" link is a constant
+  (`GITHUB_URL`, empty) shown only when the repo is public. **Not done**: the version bump to 0.2.0 (at release: the
+  What's new modal only shows when the running version has an entry).
+- **Lot 2, original plan**: a modal on arriving at the demo (your own copy, reset after an hour, what's app-only); features
   not in the demo shown **disabled with why** rather than hidden (`aria-disabled`, so the reason can show); Add and
   Replace in the demo by dropping a file (it's phase 2, "drop a track", by another name; the folders stay off); a
   "Download on GitHub" link; the `v0.2.0` changelog entry, and what's new shown after an update (modal or notification:

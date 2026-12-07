@@ -3,6 +3,7 @@
 !pyproject.toml
 !uv.lock
 !README.md
+!CHANGELOG.md
 !src
 !web/package.json
 !web/package-lock.json

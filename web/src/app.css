@@ -1364,3 +1364,55 @@ body {
   font-family: var(--b-font-family-mono);
   font-size: var(--b-font-size-1);
 }
+
+/* Welcome modals and the changelog (owner, 2026-12-07) */
+.mz-tour {
+  width: min(560px, 92vw);
+  & h3 {
+    margin-block: var(--b-space-6) var(--b-space-2);
+    font-size: var(--b-font-size-3);
+  }
+  & p, & li {
+    line-height: 1.55;
+  }
+  & ol, & ul {
+    margin: 0;
+    padding-inline-start: 1.2em;
+  }
+  & .mz-tour-link {
+    margin-inline-end: auto;
+    align-self: center;
+  }
+}
+.mz-tour-wide {
+  width: min(760px, 94vw);
+}
+.mz-note {
+  & img {
+    display: block;
+    width: 100%;
+    height: auto;
+    margin-top: var(--b-space-3);
+    border: var(--b-line-hair) solid var(--b-color-border-subtle);
+    border-radius: var(--b-radius-2);
+  }
+}
+.mz-demo-off, .mz-changelog {
+  display: grid;
+  gap: var(--b-space-4);
+  & h5 {
+    margin: 0;
+  }
+  & ul {
+    margin: 0;
+    padding-inline-start: 1.1em;
+    display: grid;
+    gap: var(--b-space-2);
+  }
+  & p {
+    margin: 0;
+  }
+}
+.mz-changelog > div:first-child {
+  display: flex;
+}

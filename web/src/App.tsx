@@ -10,6 +10,8 @@ import { CrateTree } from './CrateTree.tsx';
 import { Home } from './Home.tsx';
 import type { PanelTab } from './Panel.tsx';
 import { PANEL_ID, SidePanel } from './Panel.tsx';
+import { DemoIntro, demoIntroSeen, LATEST, markDemoIntroSeen, markSeen, newToShow, WhatsNew } from './Tour.tsx';
+import { UnavailableButton } from './Unavailable.tsx';
 import type { Work } from './Tracks.tsx';
 import { Tracks } from './Tracks.tsx';
 import { Welcome } from './Welcome.tsx';
@@ -244,6 +246,26 @@ export function App() {
   const pending = tracks.filter((t) => t.exists && !t.measured);
   const crateList = crates ?? [];
   const lib = libraryState(crates, analysis, state);
+
+  // The welcome modals (owner, 2026-12-07): the demo's on a first visit, "What's new" once after an update. Once per page
+  // load at most, so a blocked localStorage can't bring one back at every change of state.
+  const [tour, setTour] = useState<string | null>(null); // 'demo', or the version whose news is shown
+  const toured = useRef(false);
+  useEffect(() => {
+    if (toured.current || !state) return;
+    if (state.demo) {
+      toured.current = true;
+      if (!demoIntroSeen()) setTour('demo');
+    } else if (lib !== 'loading' && lib !== 'unconnected') {
+      toured.current = true;
+      setTour(newToShow(__MASTERZ_VERSION__));
+    }
+  }, [state, lib]);
+  const closeTour = () => {
+    if (tour === 'demo') markDemoIntroSeen();
+    else if (tour === __MASTERZ_VERSION__) markSeen(tour); // read again by hand: nothing to remember
+    setTour(null);
+  };
   // Before a library is connected there is the welcome screen alone: no sidebar, no Serato state
   const bare = lib === 'loading' || lib === 'unconnected';
   // A library connected (or changed, or let go) on the welcome screen or in the settings: everything is read again
@@ -332,9 +354,9 @@ export function App() {
           </span>
         )}
         {isDemo && (
-          <span class="b-tag" title="A demo library under free licences. This copy is yours; it's reset after an hour away.">
+          <button type="button" class="b-tag" title="A demo library under free licences. This copy is yours; it's reset after an hour away. Click to read the welcome again." onClick={() => setTour('demo')}>
             Demo · your own copy
-          </span>
+          </button>
         )}
         {/* No settings on the welcome screen: nothing to set before a library is connected */}
         {!bare && <Button
@@ -456,7 +478,14 @@ export function App() {
                   }))}
                 />
                 <span class="grow" />
-                {!isDemo && <Button
+                {isDemo ? (
+                  <UnavailableButton why="Add checks a download, names it Artist - Title in caps, masters it and puts it in the crate. It needs a file from your disk: not in the demo, it is in the app you download.">
+                    <svg class="b-icon" viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M12 5v14M5 12h14" />
+                    </svg>
+                    Add tracks
+                  </UnavailableButton>
+                ) : <Button
                   disabled={busy || !!adding || picking}
                   title="Pick downloaded tracks (or drop them on the list): title and artist in caps, mastered, put in this crate"
                   onClick={() => {
@@ -516,7 +545,7 @@ export function App() {
                   onUndo={(path) => run(api.undo([path]))}
                   onMaster={(path) => run(api.master([path]))}
                   work={work}
-                  canReplace={!isDemo}
+                  demo={isDemo}
                   onOpenCrate={open}
                 />}
             </>
@@ -535,7 +564,13 @@ export function App() {
           refreshTracks();
         }}
         onFoldersChanged={foldersChanged}
+        onShowNew={() => {
+          setPanelOpen(false);
+          setTour(LATEST);
+        }}
       />
+      <DemoIntro open={tour === 'demo'} onClose={closeTour} />
+      {tour && tour !== 'demo' && <WhatsNew version={tour} onClose={closeTour} />}
       <Notifications />
       {/* A job's progress shows here (and on its rows), unless it veils the crate; analysis shows in the veil and the
           crate tree, never here: once done, here only if some tracks failed */}

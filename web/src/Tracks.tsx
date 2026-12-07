@@ -7,6 +7,7 @@ import type { Settings, Track } from './api.ts';
 import { canMaster, canUndo, LOSSLESS_ONLY, MASTERABLE, REPLACEABLE, statusOf } from './api.ts';
 import { Player } from './Player.tsx';
 import { ReplacePanel } from './Replace.tsx';
+import { UnavailableButton } from './Unavailable.tsx';
 
 export const FLAG_LABELS: Record<string, { label: string; warn: boolean; title: string }> = {
   'low-bitrate': { label: 'Low quality', warn: true, title: 'Below your minimum quality: look for a better copy' },
@@ -312,7 +313,7 @@ export function Tracks(props: {
   canWrite: boolean; // Serato closed and no job running
   why: string; // why not, when it can't
   onReplace: (path: string, id: string, filename: string, repair: boolean) => void;
-  canReplace: boolean; // not in the hosted demo (it needs a file from the visitor's disk)
+  demo: boolean; // the hosted demo: Replace needs a file from the visitor's disk, so it is shown greyed with its reason
   onOpenCrate: (name: string) => void;
   onUndo: (path: string) => void;
   onMaster: (path: string) => void;
@@ -487,7 +488,23 @@ export function Tracks(props: {
                       Undo
                     </Button>
                   )}
-                  {props.canReplace && t.exists && !busy && REPLACEABLE.includes(t.format) && (
+                  {t.exists && !busy && (props.demo || !REPLACEABLE.includes(t.format)) && (
+                    // Shown, greyed, with its reason (owner, 2026-12-07): in the demo always, so a visitor sees it exists;
+                    // on a WAV or AIFF only like the others (on hover, or always on a track to re-download)
+                    <UnavailableButton
+                      variant={s === 'redownload' ? 'danger' : 'quiet'}
+                      class={props.demo || s === 'redownload' ? undefined : 'mz-on-hover'}
+                      aria-label={`Replace ${t.name} with a better copy, not available`}
+                      why={
+                        props.demo
+                          ? 'Replace swaps in a better copy of the track from your disk, keeping its Serato data. Not in the demo: it is in the app you download.'
+                          : 'Replace works on MP3 only for now: WAV and AIFF are planned.'
+                      }
+                    >
+                      Replace
+                    </UnavailableButton>
+                  )}
+                  {!props.demo && t.exists && !busy && REPLACEABLE.includes(t.format) && (
                     // Always there on a track to re-download; on hover on the others (any MP3 can get a better copy)
                     <Button
                       variant={s === 'redownload' ? 'danger' : 'quiet'}

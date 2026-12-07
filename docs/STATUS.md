@@ -30,7 +30,10 @@ Last updated: 2026-12-07. Update this file whenever a step starts or ends, or a 
    files below), recommended values in every hint, guide examples follow the target, closing animation, waveform
    skeleton, file column 176 px (kept, owner). Replace is still MP3 only: **future feature** to extend it to WAV/AIFF (owner,
    2026-12-07); until then lot 2 greys it out with the reason.
-   Then (2026-12-07, built, not committed): mastered tracks whose settings changed show **"Settings changed"**, count in
+   Lot 2 built (2026-12-07, not committed): demo modal, greyed Add/Replace/Folders with the reason, What's new modal and
+   Changelog tab, v0.2.0 changelog entry (`Dockerfile` and `.dockerignore` now carry CHANGELOG.md). Left before
+   release: version bump, owner's look, step 9, `fly deploy`. Commits 1–4 of the lot-1 split are done (a951dfd…).
+   Then (2026-12-07, built): mastered tracks whose settings changed show **"Settings changed"**, count in
    To do and are made again from the original by Master (`is_stale`, `redo_one`); one **Settings** tab (appearance,
    mastering, quality), 4 tabs; the chosen format says what it does to a download. Tests pass; checked in the demo.
 000a. **Demo on Fly.io, phase 1 built (2026-12-04)**, docs/DECISIONS.md > Demo, phase 1. One folder per visitor

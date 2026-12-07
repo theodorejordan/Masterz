@@ -1,68 +1,5 @@
 [
  {
-  "file": "01 - Chuancho - Profilaxis (Part 1).mp3",
-  "artist": "Chuänchö",
-  "title": "Profilaxis (Part 1)",
-  "release": "Profilaxis",
-  "label": "inoQuo",
-  "year": 2005,
-  "licence": "CC BY-SA 2.5",
-  "licence_url": "http://creativecommons.org/licenses/by-sa/2.5/",
-  "source_page": "https://archive.org/details/inoquo001",
-  "download_url": "https://archive.org/download/inoquo001/Chuancho_01_Profilaxis_part1.mp3",
-  "format": "mp3",
-  "bitrate_kbps": 192,
-  "duration_s": 381,
-  "genre": "minimal techno",
-  "kind": "mp3",
-  "crates": [
-   "Techno%%Minimal",
-   "Old school"
-  ]
- },
- {
-  "file": "02 - TwinTowerConnection - Housething.mp3",
-  "artist": "TwinTowerConnection",
-  "title": "Housething",
-  "release": "Housething EP",
-  "label": "Tektek",
-  "year": 2005,
-  "licence": "CC BY-SA 2.5",
-  "licence_url": "http://creativecommons.org/licenses/by-sa/2.5/",
-  "source_page": "https://archive.org/details/tek02",
-  "download_url": "https://archive.org/download/tek02/tek02-01-twintowerconnection-housething.mp3",
-  "format": "mp3",
-  "bitrate_kbps": 192,
-  "duration_s": 258,
-  "genre": "house",
-  "kind": "mp3",
-  "crates": [
-   "House",
-   "Old school"
-  ]
- },
- {
-  "file": "03 - Das Boogie - Formula Zero.mp3",
-  "artist": "Das Boogie",
-  "title": "Formula Zero",
-  "release": "Consoles EP",
-  "label": "Tektek",
-  "year": 2005,
-  "licence": "CC BY-SA 2.5",
-  "licence_url": "http://creativecommons.org/licenses/by-sa/2.5/",
-  "source_page": "https://archive.org/details/TEK01",
-  "download_url": "https://archive.org/download/TEK01/tek01-02-das_boogie-formula_zero.mp3",
-  "format": "mp3",
-  "bitrate_kbps": 192,
-  "duration_s": 434,
-  "genre": "techno",
-  "kind": "mp3",
-  "crates": [
-   "Techno",
-   "Old school"
-  ]
- },
- {
   "file": "04 - Derek Scott - Ultra HD.mp3",
   "artist": "Derek Scott",
   "title": "Ultra HD",
@@ -105,108 +42,6 @@
   ]
  },
  {
-  "file": "06 - Vlad Antonenko - Deep Groove.mp3",
-  "artist": "Vlad Antonenko",
-  "title": "Deep Groove",
-  "release": "Groove",
-  "label": "Gargan Records",
-  "year": null,
-  "licence": "CC BY 3.0",
-  "licence_url": "http://creativecommons.org/licenses/by/3.0/",
-  "source_page": "https://archive.org/details/gargan059VladAntonenko-Groove",
-  "download_url": "https://archive.org/download/gargan059VladAntonenko-Groove/gargan059_01_Vlad_Antonenko_-_Deep_Groove.MP3",
-  "format": "mp3",
-  "bitrate_kbps": 192,
-  "duration_s": 489,
-  "genre": "deep house",
-  "kind": "mp3",
-  "crates": [
-   "House%%Deep",
-   "Warm up"
-  ]
- },
- {
-  "file": "07 - Bist & Domino - The Sleep Of Reason (Original Version).mp3",
-  "artist": "Bist & Domino",
-  "title": "The Sleep Of Reason (Original Version)",
-  "release": "Points of View EP",
-  "label": "Noisybeat",
-  "year": null,
-  "licence": "CC BY 3.0",
-  "licence_url": "http://creativecommons.org/licenses/by/3.0/",
-  "source_page": "https://archive.org/details/BistDomino-PointsOfViewEpnoisybeat026",
-  "download_url": "https://archive.org/download/BistDomino-PointsOfViewEpnoisybeat026/2.BistDomino-TheSleepOfReasonoriginalVersionNyb026.mp3",
-  "format": "mp3",
-  "bitrate_kbps": 160,
-  "duration_s": 346,
-  "genre": "tech house",
-  "kind": "mp3",
-  "crates": [
-   "House%%Tech house"
-  ]
- },
- {
-  "file": "08 - Shopping Zombies - Frenkel.mp3",
-  "artist": "Shopping Zombies",
-  "title": "Frenkel",
-  "release": "Hallo Eva",
-  "label": "On-Mix",
-  "year": 2011,
-  "licence": "CC BY 3.0",
-  "licence_url": "http://creativecommons.org/licenses/by/3.0/",
-  "source_page": "https://archive.org/details/onmp187",
-  "download_url": "https://archive.org/download/onmp187/01_Shopping_Zombies_Frenkel.mp3",
-  "format": "mp3",
-  "bitrate_kbps": 192,
-  "duration_s": 415,
-  "genre": "tech house",
-  "kind": "mp3",
-  "crates": [
-   "House%%Tech house"
-  ]
- },
- {
-  "file": "09 - Mr.DeVo! - Insult.mp3",
-  "artist": "Mr.DeVo!",
-  "title": "Insult",
-  "release": "Smell at My Hand",
-  "label": "On-Mix",
-  "year": 2011,
-  "licence": "CC BY 3.0",
-  "licence_url": "http://creativecommons.org/licenses/by/3.0/",
-  "source_page": "https://archive.org/details/onmp176",
-  "download_url": "https://archive.org/download/onmp176/03_MrDeVo_Insult.mp3",
-  "format": "mp3",
-  "bitrate_kbps": 192,
-  "duration_s": 405,
-  "genre": "tech house",
-  "kind": "mp3",
-  "crates": [
-   "House%%Tech house",
-   "Peak time"
-  ]
- },
- {
-  "file": "10 - Tramrail - Come On.mp3",
-  "artist": "Tramrail",
-  "title": "Come On",
-  "release": "Su Mut It Mar",
-  "label": "On-Mix",
-  "year": 2010,
-  "licence": "CC BY 3.0",
-  "licence_url": "http://creativecommons.org/licenses/by/3.0/",
-  "source_page": "https://archive.org/details/onmp149",
-  "download_url": "https://archive.org/download/onmp149/02_Tramrail_Comeon.mp3",
-  "format": "mp3",
-  "bitrate_kbps": 192,
-  "duration_s": 422,
-  "genre": "tech house",
-  "kind": "mp3",
-  "crates": [
-   "House%%Tech house"
-  ]
- },
- {
   "file": "11 - Wolfgang Raspe - Living At.mp3",
   "artist": "Wolfgang Raspe",
   "title": "Living At",
@@ -228,89 +63,6 @@
   ]
  },
  {
-  "file": "12 - Genius 8 - Tot.mp3",
-  "artist": "Genius 8",
-  "title": "Tot",
-  "release": "CxzA EP",
-  "label": "Miniatura Records",
-  "year": null,
-  "licence": "CC BY 3.0",
-  "licence_url": "http://creativecommons.org/licenses/by/3.0/",
-  "source_page": "https://archive.org/details/miniatura009Genius8-CxzaEp",
-  "download_url": "https://archive.org/download/miniatura009Genius8-CxzaEp/01-genius8-Tot.mp3",
-  "format": "mp3",
-  "bitrate_kbps": 320,
-  "duration_s": 336,
-  "genre": "minimal techno",
-  "kind": "fake-320",
-  "crates": [
-   "Techno%%Minimal"
-  ]
- },
- {
-  "file": "13 - Sir Leaks - Sonidos Bajotierra.mp3",
-  "artist": "Sir Leaks",
-  "title": "Sonidos Bajotierra",
-  "release": "Sonidos Bajotierra",
-  "label": "Monofonicos",
-  "year": 2015,
-  "licence": "CC BY-SA 3.0",
-  "licence_url": "http://creativecommons.org/licenses/by-sa/3.0/",
-  "source_page": "https://archive.org/details/MNF018_Sir_Leaks--Sonidos_Bajotierra",
-  "download_url": "https://archive.org/download/MNF018_Sir_Leaks--Sonidos_Bajotierra/01_Sir_Leaks_-_Sonidos_Bajotierra.mp3",
-  "format": "mp3",
-  "bitrate_kbps": 320,
-  "duration_s": 364,
-  "genre": "deep house",
-  "kind": "mp3",
-  "crates": [
-   "House%%Deep",
-   "Warm up"
-  ]
- },
- {
-  "file": "14 - DCM - Motor City Wave.mp3",
-  "artist": "DCM",
-  "title": "Motor City Wave",
-  "release": "Tunnel EP",
-  "label": "Monofonicos",
-  "year": 2017,
-  "licence": "CC BY-SA 3.0",
-  "licence_url": "http://creativecommons.org/licenses/by-sa/3.0/",
-  "source_page": "https://archive.org/details/MNF025_DCM--Tunnel_EP",
-  "download_url": "https://archive.org/download/MNF025_DCM--Tunnel_EP/02_DCM_-_Motor_City_Wave.mp3",
-  "format": "mp3",
-  "bitrate_kbps": 320,
-  "duration_s": 395,
-  "genre": "techno",
-  "kind": "mp3",
-  "crates": [
-   "Techno",
-   "Peak time"
-  ]
- },
- {
-  "file": "15 - Dsum - Lure.mp3",
-  "artist": "Dsum",
-  "title": "Lure",
-  "release": "Intimate",
-  "label": "Monofonicos",
-  "year": null,
-  "licence": "CC BY-SA 4.0",
-  "licence_url": "http://creativecommons.org/licenses/by-sa/4.0/",
-  "source_page": "https://archive.org/details/MNF027_Dsum--Intimate",
-  "download_url": "https://archive.org/download/MNF027_Dsum--Intimate/01_Dsum_-_Lure.mp3",
-  "format": "mp3",
-  "bitrate_kbps": 320,
-  "duration_s": 347,
-  "genre": "house",
-  "kind": "mp3",
-  "crates": [
-   "House",
-   "Warm up"
-  ]
- },
- {
   "file": "16 - Codes And Notes - Plaything.mp3",
   "artist": "Codes And Notes",
   "title": "Plaything",
@@ -328,68 +80,6 @@
   "kind": "mp3",
   "crates": [
    "House"
-  ]
- },
- {
-  "file": "17 - Ivek - Morning Song (Original Version).mp3",
-  "artist": "Ivek",
-  "title": "Morning Song (Original Version)",
-  "release": "Morning Song EP",
-  "label": "Stroboskop",
-  "year": 2011,
-  "licence": "CC BY 3.0",
-  "licence_url": "http://creativecommons.org/licenses/by/3.0/",
-  "source_page": "https://archive.org/details/stroboskop018",
-  "download_url": "https://archive.org/download/stroboskop018/Stroboskop018_Ivek_-_Morning_Song_Original_Version_Master.mp3",
-  "format": "mp3",
-  "bitrate_kbps": 320,
-  "duration_s": 363,
-  "genre": "minimal house",
-  "kind": "mp3",
-  "crates": [
-   "House%%Deep",
-   "Warm up"
-  ]
- },
- {
-  "file": "18 - Max Jacobson - Robot War.mp3",
-  "artist": "Max Jacobson",
-  "title": "Robot War",
-  "release": "Voices EP",
-  "label": "Miniatura Records",
-  "year": null,
-  "licence": "CC BY 3.0",
-  "licence_url": "http://creativecommons.org/licenses/by/3.0/",
-  "source_page": "https://archive.org/details/miniatura003MaxJacobson-VoicesEp",
-  "download_url": "https://archive.org/download/miniatura003MaxJacobson-VoicesEp/02-maxJacobson-RobotWar.mp3",
-  "format": "mp3",
-  "bitrate_kbps": 160,
-  "duration_s": 281,
-  "genre": "minimal techno",
-  "kind": "mp3",
-  "crates": [
-   "Techno%%Minimal"
-  ]
- },
- {
-  "file": "19 - J.T. - Box 1.mp3",
-  "artist": "J.T.",
-  "title": "Box 1",
-  "release": "Box Moving EP",
-  "label": "20kbps",
-  "year": 2004,
-  "licence": "CC Public Domain Dedication",
-  "licence_url": "http://creativecommons.org/licenses/publicdomain/",
-  "source_page": "https://archive.org/details/20k012",
-  "download_url": "https://archive.org/download/20k012/20k012-JT-01-box-1.mp3",
-  "format": "mp3",
-  "bitrate_kbps": 20,
-  "duration_s": 335,
-  "genre": "techno",
-  "kind": "mp3",
-  "crates": [
-   "Techno",
-   "Old school"
   ]
  },
  {
@@ -414,65 +104,396 @@
   ]
  },
  {
-  "file": "22 - raymundo mendoza - Wrist Watch.flac",
-  "artist": "raymundo mendoza",
-  "title": "Wrist Watch",
-  "release": "Translations EP",
-  "label": "Unfound Sound",
-  "year": 2010,
+  "file": "30 - Pheek - No Tango.mp3",
+  "artist": "Pheek",
+  "title": "No Tango",
+  "release": "Colores Aniversario",
+  "label": "Monofonicos",
+  "year": 2018,
+  "licence": "CC BY-SA 4.0",
+  "licence_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+  "source_page": "https://archive.org/details/MNS007_VA--Colores_Aniversario",
+  "download_url": "https://archive.org/download/MNS007_VA--Colores_Aniversario/05_Pheek_-_No_Tango.mp3",
+  "format": "mp3",
+  "bitrate_kbps": 320,
+  "duration_s": 264,
+  "genre": "minimal techno",
+  "kind": "mp3",
+  "crates": [
+   "Techno%%Minimal",
+   "Warm up"
+  ]
+ },
+ {
+  "file": "31 - Gregory Teck - Patience.mp3",
+  "artist": "Gregory Teck",
+  "title": "Patience",
+  "release": "echolutionsounds10",
+  "label": "echolutionsounds",
+  "year": 2015,
   "licence": "CC BY 3.0",
   "licence_url": "http://creativecommons.org/licenses/by/3.0/",
-  "source_page": "https://archive.org/details/unfound53",
-  "download_url": "https://archive.org/download/unfound53/unfound53_01_-_raymundo_mendoza_-_wrist_watch.flac",
+  "source_page": "https://archive.org/details/va-echolutionsounds10",
+  "download_url": "https://archive.org/download/va-echolutionsounds10/echolutionsounds10%20-%2001%20gregory%20teck%20-%20patience.mp3",
+  "format": "mp3",
+  "bitrate_kbps": 320,
+  "duration_s": 418,
+  "genre": "dub techno",
+  "kind": "mp3",
+  "crates": [
+   "Techno",
+   "Warm up"
+  ]
+ },
+ {
+  "file": "32 - Unblocking - Distant Point.mp3",
+  "artist": "Unblocking",
+  "title": "Distant Point",
+  "release": "echolutionsounds10",
+  "label": "echolutionsounds",
+  "year": 2015,
+  "licence": "CC BY 3.0",
+  "licence_url": "http://creativecommons.org/licenses/by/3.0/",
+  "source_page": "https://archive.org/details/va-echolutionsounds10",
+  "download_url": "https://archive.org/download/va-echolutionsounds10/echolutionsounds10%20-%2003%20unblocking%20-%20distant%20point.mp3",
+  "format": "mp3",
+  "bitrate_kbps": 320,
+  "duration_s": 428,
+  "genre": "dub techno",
+  "kind": "mp3",
+  "crates": [
+   "Techno%%Minimal",
+   "Warm up"
+  ]
+ },
+ {
+  "file": "33 - Zambeach - Combustion Flame.flac",
+  "artist": "Zambeach",
+  "title": "Combustion Flame",
+  "release": "Smocking Mountain EP",
+  "label": "Tranzmitter",
+  "year": 2017,
+  "licence": "CC BY-SA 4.0",
+  "licence_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+  "source_page": "https://archive.org/details/tranz063Zambeach-SmockingMountainEp",
+  "download_url": "https://archive.org/download/tranz063Zambeach-SmockingMountainEp/01.Zambeach-CombustionFlame.flac",
   "format": "flac",
   "bitrate_kbps": null,
-  "duration_s": 322,
-  "genre": "tech house",
+  "duration_s": 414,
+  "genre": "minimal techno",
   "kind": "aiff",
+  "crates": [
+   "Techno%%Minimal"
+  ]
+ },
+ {
+  "file": "34 - Shango - Chimborazo Dub.flac",
+  "artist": "Shango",
+  "title": "Chimborazo Dub",
+  "release": "Deeper Shades Vol.5",
+  "label": "Noisybeat",
+  "year": 2015,
+  "licence": "CC BY 4.0",
+  "licence_url": "http://creativecommons.org/licenses/by/4.0/",
+  "source_page": "https://archive.org/details/va-deeper-shades-vol-5-nyb-053",
+  "download_url": "https://archive.org/download/va-deeper-shades-vol-5-nyb-053/03.%20Shango%20-%20Chimborazo%20Dub%20%5BNYB%20053%5D.flac",
+  "format": "flac",
+  "bitrate_kbps": null,
+  "duration_s": 456,
+  "genre": "dub techno",
+  "kind": "mp3",
+  "crates": [
+   "Techno",
+   "Warm up"
+  ]
+ },
+ {
+  "file": "35 - Hod - Liberator.mp3",
+  "artist": "Hod",
+  "title": "Liberator",
+  "release": "Reminisce EP",
+  "label": "Monofonicos",
+  "year": 2021,
+  "licence": "CC BY-SA 4.0",
+  "licence_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+  "source_page": "https://archive.org/details/MNF040_Hod--Reminisce_EP",
+  "download_url": "https://archive.org/download/MNF040_Hod--Reminisce_EP/02_Hod_-_Liberator.mp3",
+  "format": "mp3",
+  "bitrate_kbps": 320,
+  "duration_s": 369,
+  "genre": "techno",
+  "kind": "mp3",
+  "crates": [
+   "Techno"
+  ]
+ },
+ {
+  "file": "36 - Tranquilo Bobby - Out Of Sync.mp3",
+  "artist": "Tranquilo Bobby",
+  "title": "Out Of Sync",
+  "release": "Magic Tricks",
+  "label": "Monofonicos",
+  "year": 2013,
+  "licence": "CC BY-SA 3.0",
+  "licence_url": "http://creativecommons.org/licenses/by-sa/3.0/",
+  "source_page": "https://archive.org/details/MNF014_Tranquilo_Bobby--Magic_Tricks",
+  "download_url": "https://archive.org/download/MNF014_Tranquilo_Bobby--Magic_Tricks/Tranquilo%20Bobby%20-%2002%20Out%20Of%20Sync.mp3",
+  "format": "mp3",
+  "bitrate_kbps": 320,
+  "duration_s": 384,
+  "genre": "tech house",
+  "kind": "mp3",
   "crates": [
    "House%%Tech house"
   ]
  },
  {
-  "file": "23 - Sean Devine - Mount.wav",
-  "artist": "Sean Devine",
-  "title": "Mount",
-  "release": "SICMON016",
-  "label": "Sick Monkey Records",
-  "year": 2020,
-  "licence": "Public Domain Mark 1.0",
-  "licence_url": "http://creativecommons.org/publicdomain/mark/1.0/",
-  "source_page": "https://archive.org/details/sicmon016",
-  "download_url": "https://archive.org/download/sicmon016/SEAN_DEVINE_-_Mount_%5BSICMON016A%5D.wav",
-  "format": "wav",
+  "file": "38 - yoma - Box.flac",
+  "artist": "yoma",
+  "title": "Box",
+  "release": "Happy In Novi Sad",
+  "label": "Unfound Sound",
+  "year": 2016,
+  "licence": "CC BY 4.0",
+  "licence_url": "http://creativecommons.org/licenses/by/4.0/",
+  "source_page": "https://archive.org/details/unfound88",
+  "download_url": "https://archive.org/download/unfound88/unfound88_05_-_yoma_-_box.flac",
+  "format": "flac",
   "bitrate_kbps": null,
-  "duration_s": 324,
+  "duration_s": 398,
+  "genre": "minimal techno",
+  "kind": "aiff",
+  "crates": [
+   "Techno%%Minimal"
+  ]
+ },
+ {
+  "file": "39 - Callejas - Paramo 1.mp3",
+  "artist": "Callejas",
+  "title": "Páramo 1",
+  "release": "Páramo",
+  "label": "Monofonicos",
+  "year": 2021,
+  "licence": "CC BY-SA 4.0",
+  "licence_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+  "source_page": "https://archive.org/details/MNF041_Callejas--Paramo",
+  "download_url": "https://archive.org/download/MNF041_Callejas--Paramo/01_Callejas_-_P%C3%A1ramo_1.mp3",
+  "format": "mp3",
+  "bitrate_kbps": 320,
+  "duration_s": 325,
+  "genre": "deep house",
+  "kind": "mp3",
+  "crates": [
+   "House%%Deep",
+   "Warm up"
+  ]
+ },
+ {
+  "file": "40 - DIPT - Inner Circle.mp3",
+  "artist": "DIPT",
+  "title": "Inner Circle",
+  "release": "Aural Visions",
+  "label": "Monofonicos",
+  "year": 2023,
+  "licence": "CC BY-SA 4.0",
+  "licence_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+  "source_page": "https://archive.org/details/MNF046_DIPT---Aural_Visions",
+  "download_url": "https://archive.org/download/MNF046_DIPT---Aural_Visions/08_DIPT_-_Inner_Circle.mp3",
+  "format": "mp3",
+  "bitrate_kbps": 320,
+  "duration_s": 244,
   "genre": "techno",
-  "kind": "wav",
+  "kind": "mp3",
   "crates": [
    "Techno",
    "Peak time"
   ]
  },
  {
-  "file": "24 - Sean Devine - Sunburst.wav",
-  "artist": "Sean Devine",
-  "title": "Sunburst",
-  "release": "SICMON018",
-  "label": "Sick Monkey Records",
-  "year": 2021,
-  "licence": "Public Domain Mark 1.0",
-  "licence_url": "http://creativecommons.org/publicdomain/mark/1.0/",
-  "source_page": "https://archive.org/details/sicmon018",
-  "download_url": "https://archive.org/download/sicmon018/Sean_Devine_-_Sunburst_%5BSICMON018A%5D.wav",
-  "format": "wav",
-  "bitrate_kbps": null,
-  "duration_s": 254,
+  "file": "41 - Insanity Circle - Ritual Of Colors.mp3",
+  "artist": "Insanity Circle",
+  "title": "Ritual Of Colors",
+  "release": "Ritual Of Colors",
+  "label": "Monofonicos",
+  "year": 2018,
+  "licence": "CC BY-SA 4.0",
+  "licence_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+  "source_page": "https://archive.org/details/MNF029_Insanity_Circle--Ritual_Of_Colors",
+  "download_url": "https://archive.org/download/MNF029_Insanity_Circle--Ritual_Of_Colors/04_Insanity_Circle_-_Ritual_Of_Colors.mp3",
+  "format": "mp3",
+  "bitrate_kbps": 320,
+  "duration_s": 326,
   "genre": "techno",
   "kind": "mp3",
   "crates": [
    "Techno",
    "Peak time"
+  ]
+ },
+ {
+  "file": "42 - Miguel Duque - Quasar.mp3",
+  "artist": "Miguel Duque",
+  "title": "Quasar",
+  "release": "Pulsar EP",
+  "label": "Monofonicos",
+  "year": 2019,
+  "licence": "CC BY-SA 4.0",
+  "licence_url": "http://creativecommons.org/licenses/by-sa/4.0/",
+  "source_page": "https://archive.org/details/MNF031_Miguel_Duque--Pulsar_EP",
+  "download_url": "https://archive.org/download/MNF031_Miguel_Duque--Pulsar_EP/01_Miguel_Duque_-_Quasar.mp3",
+  "format": "mp3",
+  "bitrate_kbps": 320,
+  "duration_s": 412,
+  "genre": "techno",
+  "kind": "mp3",
+  "crates": [
+   "Techno",
+   "Peak time"
+  ]
+ },
+ {
+  "file": "43 - Archaic Revival - Plan V.mp3",
+  "artist": "Archaic Revival",
+  "title": "Plan V",
+  "release": "Trayectoria Sin Final EP",
+  "label": "Monofonicos",
+  "year": 2020,
+  "licence": "CC BY-SA 4.0",
+  "licence_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+  "source_page": "https://archive.org/details/MNF034_Archaic_Revival--Trayectoria_Sin_Final_EP",
+  "download_url": "https://archive.org/download/MNF034_Archaic_Revival--Trayectoria_Sin_Final_EP/04_Archaic%20Revival_-_Plan_V.mp3",
+  "format": "mp3",
+  "bitrate_kbps": 320,
+  "duration_s": 438,
+  "genre": "techno",
+  "kind": "mp3",
+  "crates": [
+   "Techno",
+   "Peak time"
+  ]
+ },
+ {
+  "file": "44 - Dadive - Indelible.flac",
+  "artist": "Dadive",
+  "title": "Indelible",
+  "release": "We Are Alive",
+  "label": "inoQuo",
+  "year": 2014,
+  "licence": "CC BY-SA 3.0",
+  "licence_url": "http://creativecommons.org/licenses/by-sa/3.0/",
+  "source_page": "https://archive.org/details/inoQuo070",
+  "download_url": "https://archive.org/download/inoQuo070/01_Dadive_-_Indelible.flac",
+  "format": "flac",
+  "bitrate_kbps": null,
+  "duration_s": 372,
+  "genre": "minimal techno",
+  "kind": "wav",
+  "crates": [
+   "Techno%%Minimal",
+   "Peak time"
+  ]
+ },
+ {
+  "file": "45 - Kanadian Pharmacy - Split Horizons.flac",
+  "artist": "Kanadian Pharmacy",
+  "title": "Split Horizons",
+  "release": "SICMON006",
+  "label": "Sick Monkey Records",
+  "year": 2011,
+  "licence": "CC0 1.0",
+  "licence_url": "http://creativecommons.org/publicdomain/zero/1.0/",
+  "source_page": "https://archive.org/details/SICMON006",
+  "download_url": "https://archive.org/download/SICMON006/2_KANADIAN_PHARMACY_-_Split_Horizons_sicmon006.flac",
+  "format": "flac",
+  "bitrate_kbps": null,
+  "duration_s": 398,
+  "genre": "techno",
+  "kind": "mp3",
+  "crates": [
+   "Techno",
+   "Peak time"
+  ]
+ },
+ {
+  "file": "46 - Mehta - Keep This Room.wav",
+  "artist": "Mehta",
+  "title": "Keep This Room",
+  "release": "Stay Like That EP",
+  "label": "Yarn Audio",
+  "year": 2018,
+  "licence": "CC BY 4.0",
+  "licence_url": "http://creativecommons.org/licenses/by/4.0/",
+  "source_page": "https://archive.org/details/yarn021",
+  "download_url": "https://archive.org/download/yarn021/02-Mehta-Keep_This_Room.wav",
+  "format": "wav",
+  "bitrate_kbps": null,
+  "duration_s": 384,
+  "genre": "house",
+  "kind": "wav",
+  "crates": [
+   "House",
+   "Warm up"
+  ]
+ },
+ {
+  "file": "47 - Chump Change feat. Deserved - East.wav",
+  "artist": "Chump Change feat. Deserved",
+  "title": "East",
+  "release": "Footage / East",
+  "label": "Yarn Audio",
+  "year": 2015,
+  "licence": "CC BY 4.0",
+  "licence_url": "http://creativecommons.org/licenses/by/4.0/",
+  "source_page": "https://archive.org/details/yarn014",
+  "download_url": "https://archive.org/download/yarn014/02-Chump_Change-East_feat._Deserved.wav",
+  "format": "wav",
+  "bitrate_kbps": null,
+  "duration_s": 244,
+  "genre": "house",
+  "kind": "aiff",
+  "crates": [
+   "House%%Deep"
+  ]
+ },
+ {
+  "file": "48 - Soma - Nubes Rojas.flac",
+  "artist": "Soma",
+  "title": "Nubes Rojas",
+  "release": "Uno",
+  "label": "monoKraK",
+  "year": 2015,
+  "licence": "CC BY-SA 3.0",
+  "licence_url": "http://creativecommons.org/licenses/by-sa/3.0/",
+  "source_page": "https://archive.org/details/MonoKraK174Soma_Uno",
+  "download_url": "https://archive.org/download/MonoKraK174Soma_Uno/%28monoKraK174%29%20Soma_Nubes_Rojas.flac",
+  "format": "flac",
+  "bitrate_kbps": null,
+  "duration_s": 324,
+  "genre": "deep minimal techno",
+  "kind": "mp3",
+  "crates": [
+   "Techno%%Minimal",
+   "House%%Deep"
+  ]
+ },
+ {
+  "file": "49 - Jaques Rios - Space.flac",
+  "artist": "Jaques Rios",
+  "title": "Space",
+  "release": "1111 EP",
+  "label": "Tranzmitter",
+  "year": 2016,
+  "licence": "CC BY-SA 4.0",
+  "licence_url": "http://creativecommons.org/licenses/by-sa/4.0/",
+  "source_page": "https://archive.org/details/tranz058JaquesRios-1111Ep",
+  "download_url": "https://archive.org/download/tranz058JaquesRios-1111Ep/JaquesRios-Spacemaster.flac",
+  "format": "flac",
+  "bitrate_kbps": null,
+  "duration_s": 346,
+  "genre": "tech house",
+  "kind": "wav",
+  "crates": [
+   "House%%Tech house"
   ]
  }
 ]

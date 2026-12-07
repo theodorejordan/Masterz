@@ -1,7 +1,6 @@
 // The welcome screen: what Masterz is for, then the one thing to do: find the Serato library.
 // Shown until a library is connected; nothing of the app (crates, Serato state) appears before that.
-import { Button } from '@beastui/preact';
-import { Steps } from './Home.tsx';
+import { DemoLink, Steps } from './Home.tsx';
 import { LibraryFinder } from './LibraryFinder.tsx';
 
 export function Welcome(props: { onUse: (path: string) => Promise<void> }) {
@@ -24,12 +23,7 @@ export function Welcome(props: { onUse: (path: string) => Promise<void> }) {
         <Steps />
         <LibraryFinder
           onUse={props.onUse}
-          extra={
-            // The public demo comes with the Fly.io site (roadmap step 10): shown now, so its place is known
-            <Button disabled title="A demo library to try without Serato, with the public site (soon)">
-              Try the demo · soon
-            </Button>
-          }
+          extra={<DemoLink />}
         />
         <p class="mz-muted mz-welcome-note">
           Read-only: Masterz looks in your Music folder and on external drives for Serato's <span class="b-keep">_Serato_</span>{' '}

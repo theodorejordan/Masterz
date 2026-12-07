@@ -3,6 +3,18 @@
 import { Button, Progress } from '@beastui/preact';
 import type { Analysis, Crate, LibraryState } from './api.ts';
 
+/** The hosted demo (Fly.io, roadmap step 10): the local app links to it, for a visit without Serato. */
+export const DEMO_URL = 'https://masterz-demo-calm-canyon-3160.fly.dev/';
+
+// A link that looks like BeastUI's secondary button (its <Button> is a <button>, not a link)
+export function DemoLink() {
+  return (
+    <a class="b-btn" data-variant="secondary" href={DEMO_URL} target="_blank" rel="noopener" title="A demo library to try without Serato, in your browser">
+      Try the demo
+    </a>
+  );
+}
+
 const n = (x: number) => x.toLocaleString('en');
 
 export const STEPS = [
@@ -87,12 +99,7 @@ export function Home(props: {
               Analyse all{left ? ` · ${n(left)}` : ''}
             </Button>
           )}
-          {/* The public demo comes with the Fly.io site (roadmap step 10): shown now, so its place is known */}
-          {!props.demo && (
-            <Button disabled title="A demo library to try without Serato, with the public site (soon)">
-              Try the demo · soon
-            </Button>
-          )}
+          {!props.demo && <DemoLink />}
         </div>
       </div>
 

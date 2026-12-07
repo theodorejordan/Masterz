@@ -16,8 +16,7 @@
   "genre": "techno",
   "kind": "mp3",
   "crates": [
-   "Techno",
-   "Old school"
+   "Techno"
   ]
  },
  {
@@ -38,7 +37,8 @@
   "kind": "fake-320",
   "crates": [
    "Techno%%Minimal",
-   "Old school"
+   "Old school",
+   "Warm up"
   ]
  },
  {
@@ -58,8 +58,7 @@
   "genre": "techno",
   "kind": "mp3",
   "crates": [
-   "Techno",
-   "Peak time"
+   "Techno"
   ]
  },
  {
@@ -100,7 +99,8 @@
   "kind": "mp3",
   "crates": [
    "House%%Tech house",
-   "Old school"
+   "Old school",
+   "Warm up"
   ]
  },
  {
@@ -120,8 +120,7 @@
   "genre": "minimal techno",
   "kind": "mp3",
   "crates": [
-   "Techno%%Minimal",
-   "Warm up"
+   "Techno%%Minimal"
   ]
  },
  {
@@ -141,8 +140,7 @@
   "genre": "dub techno",
   "kind": "mp3",
   "crates": [
-   "Techno",
-   "Warm up"
+   "Techno"
   ]
  },
  {
@@ -203,8 +201,7 @@
   "genre": "dub techno",
   "kind": "mp3",
   "crates": [
-   "Techno",
-   "Warm up"
+   "Techno"
   ]
  },
  {
@@ -264,7 +261,8 @@
   "genre": "minimal techno",
   "kind": "aiff",
   "crates": [
-   "Techno%%Minimal"
+   "Techno%%Minimal",
+   "Peak time"
   ]
  },
  {
@@ -284,8 +282,7 @@
   "genre": "deep house",
   "kind": "mp3",
   "crates": [
-   "House%%Deep",
-   "Warm up"
+   "House%%Deep"
   ]
  },
  {
@@ -305,8 +302,7 @@
   "genre": "techno",
   "kind": "mp3",
   "crates": [
-   "Techno",
-   "Peak time"
+   "Techno"
   ]
  },
  {
@@ -327,7 +323,8 @@
   "kind": "mp3",
   "crates": [
    "Techno",
-   "Peak time"
+   "Peak time",
+   "Old school"
   ]
  },
  {
@@ -347,8 +344,7 @@
   "genre": "techno",
   "kind": "mp3",
   "crates": [
-   "Techno",
-   "Peak time"
+   "Techno"
   ]
  },
  {
@@ -368,8 +364,7 @@
   "genre": "techno",
   "kind": "mp3",
   "crates": [
-   "Techno",
-   "Peak time"
+   "Techno"
   ]
  },
  {
@@ -431,8 +426,7 @@
   "genre": "house",
   "kind": "wav",
   "crates": [
-   "House",
-   "Warm up"
+   "House"
   ]
  },
  {
@@ -473,7 +467,8 @@
   "kind": "mp3",
   "crates": [
    "Techno%%Minimal",
-   "House%%Deep"
+   "House%%Deep",
+   "Warm up"
   ]
  },
  {
@@ -493,7 +488,236 @@
   "genre": "tech house",
   "kind": "wav",
   "crates": [
+   "House%%Tech house",
+   "Peak time"
+  ]
+ },
+ {
+  "file": "12 - Genius 8 - Tot.mp3",
+  "artist": "Genius 8",
+  "title": "Tot",
+  "release": "CxzA EP",
+  "label": "Miniatura Records",
+  "year": null,
+  "licence": "CC BY 3.0",
+  "licence_url": "http://creativecommons.org/licenses/by/3.0/",
+  "source_page": "https://archive.org/details/miniatura009Genius8-CxzaEp",
+  "download_url": "https://archive.org/download/miniatura009Genius8-CxzaEp/01-genius8-Tot.mp3",
+  "format": "mp3",
+  "bitrate_kbps": 320,
+  "duration_s": 336,
+  "genre": "minimal techno",
+  "kind": "fake-320",
+  "crates": [
+   "Techno%%Minimal",
+   "Old school"
+  ]
+ },
+ {
+  "file": "07 - Bist & Domino - The Sleep Of Reason (Original Version).mp3",
+  "artist": "Bist & Domino",
+  "title": "The Sleep Of Reason (Original Version)",
+  "release": "Points of View EP",
+  "label": "Noisybeat",
+  "year": null,
+  "licence": "CC BY 3.0",
+  "licence_url": "http://creativecommons.org/licenses/by/3.0/",
+  "source_page": "https://archive.org/details/BistDomino-PointsOfViewEpnoisybeat026",
+  "download_url": "https://archive.org/download/BistDomino-PointsOfViewEpnoisybeat026/2.BistDomino-TheSleepOfReasonoriginalVersionNyb026.mp3",
+  "format": "mp3",
+  "bitrate_kbps": 160,
+  "duration_s": 346,
+  "genre": "tech house",
+  "kind": "mp3",
+  "crates": [
    "House%%Tech house"
+  ]
+ },
+ {
+  "file": "18 - Max Jacobson - Robot War.mp3",
+  "artist": "Max Jacobson",
+  "title": "Robot War",
+  "release": "Voices EP",
+  "label": "Miniatura Records",
+  "year": null,
+  "licence": "CC BY 3.0",
+  "licence_url": "http://creativecommons.org/licenses/by/3.0/",
+  "source_page": "https://archive.org/details/miniatura003MaxJacobson-VoicesEp",
+  "download_url": "https://archive.org/download/miniatura003MaxJacobson-VoicesEp/02-maxJacobson-RobotWar.mp3",
+  "format": "mp3",
+  "bitrate_kbps": 160,
+  "duration_s": 281,
+  "genre": "minimal techno",
+  "kind": "mp3",
+  "crates": [
+   "Techno%%Minimal",
+   "Old school"
+  ]
+ },
+ {
+  "file": "03 - Das Boogie - Formula Zero.mp3",
+  "artist": "Das Boogie",
+  "title": "Formula Zero",
+  "release": "Consoles EP",
+  "label": "Tektek",
+  "year": 2005,
+  "licence": "CC BY-SA 2.5",
+  "licence_url": "http://creativecommons.org/licenses/by-sa/2.5/",
+  "source_page": "https://archive.org/details/TEK01",
+  "download_url": "https://archive.org/download/TEK01/tek01-02-das_boogie-formula_zero.mp3",
+  "format": "mp3",
+  "bitrate_kbps": 192,
+  "duration_s": 434,
+  "genre": "techno",
+  "kind": "mp3",
+  "crates": [
+   "Techno",
+   "Old school"
+  ]
+ },
+ {
+  "file": "13 - Sir Leaks - Sonidos Bajotierra.mp3",
+  "artist": "Sir Leaks",
+  "title": "Sonidos Bajotierra",
+  "release": "Sonidos Bajotierra",
+  "label": "Monofonicos",
+  "year": 2015,
+  "licence": "CC BY-SA 3.0",
+  "licence_url": "http://creativecommons.org/licenses/by-sa/3.0/",
+  "source_page": "https://archive.org/details/MNF018_Sir_Leaks--Sonidos_Bajotierra",
+  "download_url": "https://archive.org/download/MNF018_Sir_Leaks--Sonidos_Bajotierra/01_Sir_Leaks_-_Sonidos_Bajotierra.mp3",
+  "format": "mp3",
+  "bitrate_kbps": 320,
+  "duration_s": 364,
+  "genre": "deep house",
+  "kind": "mp3",
+  "crates": [
+   "House%%Deep",
+   "Warm up"
+  ]
+ },
+ {
+  "file": "14 - DCM - Motor City Wave.mp3",
+  "artist": "DCM",
+  "title": "Motor City Wave",
+  "release": "Tunnel EP",
+  "label": "Monofonicos",
+  "year": 2017,
+  "licence": "CC BY-SA 3.0",
+  "licence_url": "http://creativecommons.org/licenses/by-sa/3.0/",
+  "source_page": "https://archive.org/details/MNF025_DCM--Tunnel_EP",
+  "download_url": "https://archive.org/download/MNF025_DCM--Tunnel_EP/02_DCM_-_Motor_City_Wave.mp3",
+  "format": "mp3",
+  "bitrate_kbps": 320,
+  "duration_s": 395,
+  "genre": "techno",
+  "kind": "mp3",
+  "crates": [
+   "Techno",
+   "Peak time"
+  ]
+ },
+ {
+  "file": "15 - Dsum - Lure.mp3",
+  "artist": "Dsum",
+  "title": "Lure",
+  "release": "Intimate",
+  "label": "Monofonicos",
+  "year": null,
+  "licence": "CC BY-SA 4.0",
+  "licence_url": "http://creativecommons.org/licenses/by-sa/4.0/",
+  "source_page": "https://archive.org/details/MNF027_Dsum--Intimate",
+  "download_url": "https://archive.org/download/MNF027_Dsum--Intimate/01_Dsum_-_Lure.mp3",
+  "format": "mp3",
+  "bitrate_kbps": 320,
+  "duration_s": 347,
+  "genre": "house",
+  "kind": "mp3",
+  "crates": [
+   "House"
+  ]
+ },
+ {
+  "file": "17 - Ivek - Morning Song (Original Version).mp3",
+  "artist": "Ivek",
+  "title": "Morning Song (Original Version)",
+  "release": "Morning Song EP",
+  "label": "Stroboskop",
+  "year": 2011,
+  "licence": "CC BY 3.0",
+  "licence_url": "http://creativecommons.org/licenses/by/3.0/",
+  "source_page": "https://archive.org/details/stroboskop018",
+  "download_url": "https://archive.org/download/stroboskop018/Stroboskop018_Ivek_-_Morning_Song_Original_Version_Master.mp3",
+  "format": "mp3",
+  "bitrate_kbps": 320,
+  "duration_s": 363,
+  "genre": "minimal house",
+  "kind": "mp3",
+  "crates": [
+   "House%%Deep",
+   "Warm up"
+  ]
+ },
+ {
+  "file": "22 - raymundo mendoza - Wrist Watch.flac",
+  "artist": "raymundo mendoza",
+  "title": "Wrist Watch",
+  "release": "Translations EP",
+  "label": "Unfound Sound",
+  "year": 2010,
+  "licence": "CC BY 3.0",
+  "licence_url": "http://creativecommons.org/licenses/by/3.0/",
+  "source_page": "https://archive.org/details/unfound53",
+  "download_url": "https://archive.org/download/unfound53/unfound53_01_-_raymundo_mendoza_-_wrist_watch.flac",
+  "format": "flac",
+  "bitrate_kbps": null,
+  "duration_s": 322,
+  "genre": "tech house",
+  "kind": "aiff",
+  "crates": [
+   "House%%Tech house",
+   "Warm up"
+  ]
+ },
+ {
+  "file": "23 - Sean Devine - Mount.wav",
+  "artist": "Sean Devine",
+  "title": "Mount",
+  "release": "SICMON016",
+  "label": "Sick Monkey Records",
+  "year": 2020,
+  "licence": "Public Domain Mark 1.0",
+  "licence_url": "http://creativecommons.org/publicdomain/mark/1.0/",
+  "source_page": "https://archive.org/details/sicmon016",
+  "download_url": "https://archive.org/download/sicmon016/SEAN_DEVINE_-_Mount_%5BSICMON016A%5D.wav",
+  "format": "wav",
+  "bitrate_kbps": null,
+  "duration_s": 324,
+  "genre": "techno",
+  "kind": "wav",
+  "crates": [
+   "Techno"
+  ]
+ },
+ {
+  "file": "24 - Sean Devine - Sunburst.wav",
+  "artist": "Sean Devine",
+  "title": "Sunburst",
+  "release": "SICMON018",
+  "label": "Sick Monkey Records",
+  "year": 2021,
+  "licence": "Public Domain Mark 1.0",
+  "licence_url": "http://creativecommons.org/publicdomain/mark/1.0/",
+  "source_page": "https://archive.org/details/sicmon018",
+  "download_url": "https://archive.org/download/sicmon018/Sean_Devine_-_Sunburst_%5BSICMON018A%5D.wav",
+  "format": "wav",
+  "bitrate_kbps": null,
+  "duration_s": 254,
+  "genre": "techno",
+  "kind": "mp3",
+  "crates": [
+   "Techno",
+   "Peak time"
   ]
  }
 ]

@@ -1,5 +1,5 @@
 from masterz.classify import (BRING_UP, CLIPPED, FAKE_QUALITY, IN_RANGE, LOUD, LOW_BITRATE, DENSE, TURN_DOWN, Rules,
-                              classify)
+                              classify, is_stale)
 from masterz.measure import Measurement
 
 
@@ -49,3 +49,55 @@ def test_redownload_flags():
     assert classify(track(overs=20000)).redownload
 
 
+
+
+
+def test_the_minimum_quality_is_the_users_to_set():
+    from masterz.classify import LOSSLESS_ONLY_KBPS
+
+    assert LOW_BITRATE not in classify(track(bitrate=256)).flags  # default minimum: 224k
+    assert LOW_BITRATE in classify(track(bitrate=192)).flags
+    assert LOW_BITRATE not in classify(track(bitrate=192), Rules(min_bitrate_kbps=160)).flags
+    # a library of WAV files: every MP3, even a real 320k, is below the minimum; lossless files never are
+    wav_library = Rules(min_bitrate_kbps=LOSSLESS_ONLY_KBPS)
+    assert classify(track(bitrate=320), wav_library).redownload
+    assert not classify(track(bitrate=None, codec="pcm_s16le"), wav_library).redownload
+
+
+# A mastered track the settings no longer suit (owner, 2026-12-07)
+
+def info(mode, before, after, **recipe):
+    return {"v": 1, "mode": mode, "lufs_before": before, "lufs_after": after, **recipe}
+
+
+def test_same_settings_are_never_stale():
+    r = Rules()
+    assert not is_stale(info("bring-up", -19.0, -12.0, aim=-12.0, budget=4.5), r)
+    assert not is_stale(info("turn-down", -8.0, -11.0, aim=-11.0, dense=False), r)
+
+
+def test_a_new_verdict_for_the_original_is_stale():
+    assert is_stale(info("bring-up", -12.5, -12.0, aim=-12.0, budget=4.5), Rules(target_lufs=-13.0))  # now in range
+    assert is_stale(info("turn-down", -8.0, -11.0, aim=-11.0, dense=False), Rules(turn_down=False))  # loud, kept
+    assert is_stale(info("turn-down", -8.0, -11.0, aim=-11.0, dense=False), Rules(target_lufs=-6.0))  # now quieter than it
+
+
+def test_a_moved_target_leaves_a_track_still_in_range_alone():
+    turned_down = info("turn-down", -8.0, -11.0, aim=-11.0, dense=False)
+    assert not is_stale(turned_down, Rules(target_lufs=-10.0))  # −11 is within −10 ± 1
+    assert is_stale(turned_down, Rules(target_lufs=-9.0))  # −11 is now 2 LU under it
+    assert is_stale(info("turn-down", -8.0, -9.0, aim=-9.0, dense=True), Rules(target_lufs=-13.0))
+
+
+def test_a_bring_up_follows_its_aim_and_budget_not_the_target_alone():
+    brought = info("bring-up", -19.0, -12.0, aim=-12.0, budget=4.5)
+    assert not is_stale(brought, Rules(target_lufs=-10.0, punch_floor_db=11.0))  # the punch floor still caps the aim at −12
+    assert is_stale(brought, Rules(target_lufs=-10.0, punch_floor_db=9.0))  # aim −10: −12 is 2 LU under it
+    assert is_stale(info("bring-up", -19.0, -13.5, aim=-12.0, budget=4.5), Rules(limit_budget_db=6.0))  # more room now, still under
+
+
+def test_an_old_tag_without_a_recipe_is_stale_only_outside_the_range():
+    old = info("bring-up", -19.0, -12.0)
+    assert not is_stale(old, Rules())
+    assert is_stale(old, Rules(target_lufs=-8.0))
+    assert not is_stale({"v": 1}, Rules())  # nothing to go on

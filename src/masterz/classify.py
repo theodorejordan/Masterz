@@ -22,6 +22,10 @@ CLIPPED = "clipped"
 DENSE = "dense"  # dense master: little room between peaks and average (Krisp – Sunlight: 9.1 dB). Turned down less
 REDOWNLOAD_FLAGS = {LOW_BITRATE, FAKE_QUALITY, CLIPPED}
 
+LOSSLESS_ONLY_KBPS = 10_000  # a minimum no lossy file reaches: only lossless files pass (WAV, AIFF, FLAC…)
+MIN_KBPS_CHOICES = (128, 160, 192, 224, 256, 320, LOSSLESS_ONLY_KBPS)
+TARGET_FORMATS = ("mp3", "aiff", "wav")  # what a lossless download becomes when added (add.FORMATS)
+
 MIN_BRING_UP_DB = 0.5  # LU: a bring-up that gains less isn't worth a re-encode (owner, 2026-11-11)
 MP3GAIN_STEP_DB = 1.5  # an MP3's volume can be changed without re-encoding, in steps of 1.5 dB
 
@@ -35,7 +39,11 @@ class Rules:
     limit_budget_db: float = 4.5  # most limiting when bringing a track up: 3 transparent, 4-5 fine on punchy tracks, 6+ softens the kick
     punch_floor_db: float = 11.0  # a track brought up keeps at least this much punch; peaks end at the ceiling, so this
     # caps its loudness at ceiling - floor (−12 with the defaults): the bottom of the target range (owner, 2026-11-11)
-    min_bitrate_kbps: int = 224  # 192k and below go to the re-download list
+    # Quality (owner, 2026-12-07): the user says what a good file is. `target_format`: what Add makes of a lossless
+    # download; `min_bitrate_kbps`: below it a lossy file is flagged for re-download (LOSSLESS_ONLY_KBPS: every lossy
+    # file is). Defaults suit an MP3 library: MP3 320k, 192k and below flagged.
+    target_format: str = "mp3"
+    min_bitrate_kbps: int = 224
     min_cutoff_khz: float = 18.5  # a real 256-320k MP3 keeps content up to about 19-20 kHz
     max_overs_per_min: float = 5000.0  # about 0.1% of the samples above 0 dBFS once decoded
     dense_plr: float = 9.5  # below: a dense master (a third of the loud tracks of the 2027 crates)
@@ -71,25 +79,67 @@ def flags_for(m: Measurement, rules: Rules) -> list[str]:
 
 def turn_down_gain(m: Measurement, rules: Rules) -> float:
     """To the target; a dense master only to the top of the range: turned down, it sounds flatter still (owner, 2026-11-11)."""
-    aim = rules.target_lufs + (rules.tolerance_lu if m.plr < rules.dense_plr else 0)
+    aim = turn_down_aim(m.plr < rules.dense_plr, rules)
     gain = aim - m.lufs
     if m.codec == "mp3":
         return -max(1, round(-gain / MP3GAIN_STEP_DB)) * MP3GAIN_STEP_DB
     return gain
 
 
+def verdict_for(lufs: float, rules: Rules) -> str:
+    """The verdict a loudness alone gets: in range, bring up, turn down or loud. Nothing else is read."""
+    if abs(lufs - rules.target_lufs) <= rules.tolerance_lu:
+        return IN_RANGE
+    if lufs > rules.target_lufs:
+        return TURN_DOWN if rules.turn_down else LOUD
+    if bring_up_aim(rules) - lufs < MIN_BRING_UP_DB:  # just under the range, but not worth a re-encode
+        return IN_RANGE
+    return BRING_UP
+
+
 def classify(m: Measurement, rules: Rules = Rules()) -> Verdict:
     flags = flags_for(m, rules)
-    if abs(m.lufs - rules.target_lufs) <= rules.tolerance_lu:
-        return Verdict(IN_RANGE, 0.0, flags)
-    if m.lufs > rules.target_lufs:
-        if not rules.turn_down:
-            return Verdict(LOUD, 0.0, flags)
+    verdict = verdict_for(m.lufs, rules)
+    if verdict == TURN_DOWN:
         return Verdict(TURN_DOWN, round(turn_down_gain(m, rules), 2), flags)
-    gain = bring_up_aim(rules) - m.lufs
-    if gain < MIN_BRING_UP_DB:  # just under the range, but bringing it up wouldn't gain enough to be worth it
-        return Verdict(IN_RANGE, 0.0, flags)
-    return Verdict(BRING_UP, round(gain, 2), flags)
+    if verdict == BRING_UP:
+        return Verdict(BRING_UP, round(bring_up_aim(rules) - m.lufs, 2), flags)
+    return Verdict(verdict, 0.0, flags)
+
+
+def turn_down_aim(dense: bool, rules: Rules) -> float:
+    """Where a turned-down track ends: the target, or the top of the range for a dense master."""
+    return rules.target_lufs + (rules.tolerance_lu if dense else 0)
+
+
+def recipe(verdict: str, dense: bool, rules: Rules) -> dict:
+    """What a mastering was made with, kept in the file's tag, so a change of settings can be told from the file alone.
+    Only what this verdict used: a bring-up the aim and the limiting budget, a turn-down the aim."""
+    if verdict == BRING_UP:
+        return {"aim": bring_up_aim(rules), "budget": rules.limit_budget_db}
+    return {"aim": turn_down_aim(dense, rules), "dense": dense}
+
+
+def is_stale(info: dict, rules: Rules) -> bool:
+    """A mastered track (its MASTERZ tag, `info`) the current settings would not have made the same way (owner, 2026-12-07).
+    Asked of the original's loudness (`lufs_before`), as a new track would be:
+    - another verdict (now in range, the other way, or turn-down switched off): stale;
+    - the same verdict made with another aim or budget: stale only if the track now sits outside the range, so a
+      target moved a little around a track already in range doesn't send it back;
+    - an old tag without a recipe: stale only if outside the range."""
+    mode, before, after = info.get("mode"), info.get("lufs_before"), info.get("lufs_after")
+    if mode not in (BRING_UP, TURN_DOWN) or before is None or after is None:
+        return False
+    if verdict_for(before, rules) != mode:
+        return True
+    outside = abs(after - rules.target_lufs) > rules.tolerance_lu + 0.05
+    if "aim" not in info:
+        return outside
+    if mode == BRING_UP:
+        changed = abs(info["aim"] - bring_up_aim(rules)) > 0.05 or abs(info.get("budget", rules.limit_budget_db) - rules.limit_budget_db) > 0.05
+    else:
+        changed = abs(info["aim"] - turn_down_aim(bool(info.get("dense")), rules)) > 0.05
+    return changed and outside
 
 
 def bring_up_aim(rules: Rules) -> float:

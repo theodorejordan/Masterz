@@ -185,6 +185,8 @@ def test_trash_download(sandbox, monkeypatch):
     (album / "y.mp3").write_bytes(b"y1")
     (album / ".DS_Store").write_bytes(b"")
     picked.write_bytes(b"x1")
+    assert add.trash_download("x.mp3", picked) == []  # Soulseek off (the default): its folder isn't looked in
+    folders.save(soulseek=sandbox / "Soulseek Downloads" / "complete")
     assert add.trash_download("x.mp3", picked) == [str(album / "x.mp3")]  # y.mp3 is still there: folders stay
     picked.write_bytes(b"y1")
     assert add.trash_download("y.mp3", picked) == [str(album / "y.mp3"), str(album), str(album.parent)]

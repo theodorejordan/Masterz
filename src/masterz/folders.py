@@ -1,6 +1,7 @@
 """Where things are: the Serato library the app reads and the folders it uses (`reports/folders.json`, git-ignored).
 
-Nothing here is a path of the owner's machine, except the two usual defaults (Downloads, SoulseekQt's downloads).
+Nothing here is a path of the owner's machine, except the usual Downloads folder and SoulseekQt's, which is only
+offered when the user turns Soulseek on (off by default: most Serato users don't use it).
 The Serato library is not guessed at start-up: the start page scans the usual places and the user connects one,
 or points at the folder (and can change it later in the settings). The add folder has no default either.
 Backups stay in `master.BACKUP_DIR` (shown, not settable: moving them would orphan the undo of tracks already mastered).
@@ -17,7 +18,7 @@ from masterz.report import REPORTS_DIR
 FOLDERS_FILE = REPORTS_DIR / "folders.json"
 KEYS = ("serato", "add", "downloads", "soulseek")
 DEFAULT_DOWNLOADS = Path.home() / "Downloads"  # files straight in it
-DEFAULT_SOULSEEK = Path.home() / "Music" / "Soulseek Downloads" / "complete"  # SoulseekQt: complete/<user>/<folder>/<file>
+DEFAULT_SOULSEEK = Path.home() / "Music" / "Soulseek Downloads" / "complete"  # SoulseekQt: complete/<user>/<folder>/<file>; offered when turned on
 
 
 def folders_file() -> Path:
@@ -51,8 +52,9 @@ def downloads() -> Path:
     return _path("downloads") or DEFAULT_DOWNLOADS
 
 
-def soulseek() -> Path:
-    return _path("soulseek") or DEFAULT_SOULSEEK
+def soulseek() -> Path | None:
+    """Soulseek's downloads, once the user turned Soulseek on (by choosing its folder); None when off."""
+    return _path("soulseek")
 
 
 def is_default(key: str) -> bool:
@@ -60,7 +62,7 @@ def is_default(key: str) -> bool:
 
 
 def save(**changes: str | Path | None) -> None:
-    """Change some folders; None forgets one (downloads and Soulseek go back to their default). Written aside, then swapped."""
+    """Change some folders; None forgets one (downloads goes back to its default, Soulseek turns off). Written aside, then swapped."""
     unknown = set(changes) - set(KEYS)
     if unknown:
         raise KeyError(f"unknown folder setting: {', '.join(sorted(unknown))}")

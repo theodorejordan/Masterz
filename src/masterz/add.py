@@ -363,7 +363,7 @@ def find_download(filename: str, content: Path) -> Path | None:
     name = Path(filename).name
     size = content.stat().st_size
     soulseek = folders.soulseek()
-    candidates = [folders.downloads() / name] + (sorted(soulseek.rglob(name)) if soulseek.is_dir() else [])
+    candidates = [folders.downloads() / name] + (sorted(soulseek.rglob(name)) if soulseek and soulseek.is_dir() else [])
     for c in candidates:
         try:
             if c.is_file() and c.stat().st_size == size and mastering.sha256(c) == mastering.sha256(content):
@@ -384,7 +384,7 @@ def trash_download(filename: str, content: Path) -> list[str]:
     try:
         _to_trash(found)
         gone.append(str(found))
-        if found.is_relative_to(soulseek):
+        if soulseek and found.is_relative_to(soulseek):
             folder = found.parent
             while folder != soulseek and folder.is_relative_to(soulseek):
                 if any(f.name not in IGNORED for f in folder.iterdir()):
@@ -397,12 +397,13 @@ def trash_download(filename: str, content: Path) -> list[str]:
     return gone
 
 
-# Picking files: the Mac's own dialog, opened on Soulseek's downloads (owner, 2026-11-19); a browser can't choose
+# Picking files: the Mac's own dialog, opened on Soulseek's downloads when Soulseek is on, else Downloads (owner, 2026-11-19); a browser can't choose
 # where its file picker starts.
 
 def pick_files(prompt: str) -> list[Path]:
     """The files chosen in a macOS "choose file" dialog; [] if cancelled."""
-    start = folders.soulseek() if folders.soulseek().is_dir() else folders.downloads()
+    soulseek = folders.soulseek()
+    start = soulseek if soulseek and soulseek.is_dir() else folders.downloads()
     script = [
         "activate",
         f'set picked to choose file with prompt "{prompt.replace(chr(34), "")}" default location '

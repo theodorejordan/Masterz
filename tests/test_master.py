@@ -121,3 +121,99 @@ def test_loud_track_is_turned_down(tmp_path, kind):
     assert r.max_reduction_db == 0
     assert tags.frames_snapshot(f).keys() == original_tags.keys()
     master.undo(f)
+
+
+class Recorder(dict):
+    """A shared dict that keeps every value it was given, to see the steps in order."""
+
+    def __init__(self):
+        super().__init__()
+        self.seen = []
+
+    def __setitem__(self, key, value):
+        self.seen.append(value)
+        super().__setitem__(key, value)
+
+
+@pytest.mark.parametrize("kind", ["mp3-gapless", "wav16"])
+def test_master_one_reports_its_steps_in_order(tmp_path, kind):
+    f = make(tmp_path, kind)
+    m = measure(f)
+    shared = Recorder()
+    outcome, _ = master.master_one(f, m, classify(m), master.Rules(), progress=shared)
+    assert outcome == "done"
+    steps = [s for s, _ in shared.seen]
+    fractions = [x for _, x in shared.seen]
+    assert steps[0] == "decoding" and steps[-1] == "writing" and "checking timing" in steps
+    assert fractions == sorted(fractions) and all(0 < x < 1 for x in fractions)  # never back, never done before the end
+
+
+def test_turning_down_without_mp3gain_says_how_to_install_it(tmp_path, monkeypatch):
+    f = make(tmp_path, "mp3-gapless", music(level=0.45, noise=0.2))
+    m = measure(f)
+    monkeypatch.setattr(master.shutil, "which", lambda tool: None)
+    outcome, why = master.master_one(f, m, classify(m), master.Rules())
+    assert outcome == "failed" and "brew install mp3gain" in why
+
+
+# Mastered with other settings: made again from the original (owner, 2026-12-07)
+
+def test_the_tag_keeps_the_recipe(tmp_path):
+    f = make(tmp_path, "wav16")
+    m = measure(f)
+    master.master_track(f, m, classify(m))
+    info = tags.read_masterz(f)
+    assert info["aim"] == -12.0 and info["budget"] == 4.5
+
+
+@pytest.mark.parametrize("kind", ["mp3-gapless", "wav16"])
+def test_redo_makes_the_track_again_from_its_original(tmp_path, kind):
+    f = make(tmp_path, kind)
+    original = f.read_bytes()
+    m = measure(f)
+    master.master_track(f, m, classify(m))
+    rules = master.Rules(target_lufs=-9.0, punch_floor_db=6.0, limit_budget_db=6.0, min_cutoff_khz=0)  # aim −9 now, the track sits at −12
+
+    outcome, value = master.redo_one(f, rules)
+
+    assert outcome == "done"
+    assert value.lufs_before == pytest.approx(m.lufs)  # judged on the original, not on the mastered file
+    assert measure(f).lufs > -11.5  # louder than the first mastering got
+    assert tags.read_masterz(f)["aim"] == -9.0
+    assert master.backup_path(f).read_bytes() == original  # the backup is still the original, never a mastered file
+    master.undo(f)
+    assert f.read_bytes() == original
+
+
+def test_redo_puts_the_original_back_when_it_now_suits_the_settings(tmp_path):
+    f = make(tmp_path, "wav16")
+    original = f.read_bytes()
+    m = measure(f)
+    master.master_track(f, m, classify(m))
+    outcome, value = master.redo_one(f, master.Rules(target_lufs=m.lufs))  # the original is on target now
+    assert outcome == "restored"
+    assert f.read_bytes() == original and tags.read_masterz(f) is None
+
+
+def test_redo_refuses_what_is_not_stale_or_has_no_backup(tmp_path):
+    f = make(tmp_path, "wav16")
+    m = measure(f)
+    master.master_track(f, m, classify(m))
+    assert master.redo_one(f, master.Rules()) == ("failed", "its settings haven't changed")
+    master.backup_path(f).unlink()
+    outcome, why = master.redo_one(f, master.Rules(target_lufs=-9.0, punch_floor_db=6.0))
+    assert outcome == "failed" and "no backup" in why
+    assert tags.read_masterz(f)  # untouched
+
+
+def test_redo_works_when_the_original_is_read_only(tmp_path):
+    """A read-only original (the demo's hard-linked tracks) makes a read-only backup: the redo must still replace it."""
+    f = make(tmp_path, "wav16")
+    original = f.read_bytes()
+    f.chmod(0o444)
+    m = measure(f)
+    master.master_track(f, m, classify(m))
+    rules = master.Rules(target_lufs=-9.0, punch_floor_db=6.0, limit_budget_db=6.0, min_cutoff_khz=0)
+    outcome, _ = master.redo_one(f, rules)
+    assert outcome == "done"
+    assert master.backup_path(f).read_bytes() == original

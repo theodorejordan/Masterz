@@ -12,7 +12,9 @@ import shutil
 import threading
 import time
 from contextlib import asynccontextmanager
-from concurrent.futures import ProcessPoolExecutor, as_completed
+from collections.abc import MutableMapping
+from concurrent.futures import Future, ProcessPoolExecutor, as_completed
+from multiprocessing import Manager
 import uuid
 from dataclasses import asdict, replace
 from pathlib import Path
@@ -28,7 +30,7 @@ from masterz import master as mastering
 from masterz import replace as replacing
 from masterz import demo, folders, serato, tags, workdir
 from masterz.analysis import Analysis
-from masterz.classify import Rules, classify
+from masterz.classify import MIN_KBPS_CHOICES, TARGET_FORMATS, Rules, classify, is_stale
 from masterz.measure import Measurement
 from masterz.report import PROJECT_DIR, REPORTS_DIR, cache_key, load_cache, measure_all, remember
 
@@ -36,7 +38,7 @@ SETTINGS_FILE = REPORTS_DIR / "settings.json"
 WEB_DIST = PROJECT_DIR / "web" / "dist"
 DEMO = demo.enabled()
 MASTER_WORKERS = 1 if DEMO else 2  # tracks mastered at once: about 1 GB each, the Mac has 8 GB (the demo's machine: 2)
-EDITABLE = ("target_lufs", "turn_down", "limit_budget_db", "punch_floor_db")
+EDITABLE = ("target_lufs", "turn_down", "limit_budget_db", "punch_floor_db", "min_bitrate_kbps", "target_format")
 
 PENDING_POLL_S = 5  # how often tracks waiting for a crate check whether Serato was closed
 
@@ -89,15 +91,23 @@ class SettingsIn(BaseModel):
     turn_down: bool
     limit_budget_db: float
     punch_floor_db: float
+    min_bitrate_kbps: int | None = None  # the quality settings: None keeps the saved one
+    target_format: str | None = None
 
 
 @app.put("/api/settings")
 def put_settings(s: SettingsIn) -> dict:
     if not -16 <= s.target_lufs <= -6 or not 0 <= s.limit_budget_db <= 8 or not 6 <= s.punch_floor_db <= 16:
         raise HTTPException(400, "target -16 to -6 LUFS, limiting 0 to 8 dB, punch floor 6 to 16 dB")
+    if s.min_bitrate_kbps is not None and s.min_bitrate_kbps not in MIN_KBPS_CHOICES:
+        raise HTTPException(400, f"minimum quality: one of {', '.join(map(str, MIN_KBPS_CHOICES))}")
+    if s.target_format is not None and s.target_format not in TARGET_FORMATS:
+        raise HTTPException(400, f"target format: one of {', '.join(TARGET_FORMATS)}")
+    current = load_rules()
+    merged = {k: getattr(current, k) for k in EDITABLE} | {k: v for k, v in s.model_dump().items() if v is not None}
     f = settings_file()
     f.parent.mkdir(parents=True, exist_ok=True)
-    f.write_text(json.dumps(s.model_dump()))
+    f.write_text(json.dumps(merged))
     return asdict(load_rules())
 
 
@@ -126,7 +136,8 @@ def get_folders() -> dict:
         "serato": lib,
         "add": folder_dict(folders.add_folder()),
         "downloads": folder_dict(folders.downloads(), folders.is_default("downloads")),
-        "soulseek": folder_dict(folders.soulseek(), folders.is_default("soulseek")),
+        "soulseek": folder_dict(folders.soulseek()),  # None: Soulseek off
+        "soulseek_usual": folder_dict(folders.DEFAULT_SOULSEEK),  # SoulseekQt's usual folder, offered when turning it on
         "backup": folder_dict(mastering.backup_dir()),
     }
 
@@ -144,7 +155,7 @@ async def pick_folder(kind: str) -> dict:
     if kind not in folders.KEYS:
         raise HTTPException(400, "unknown folder")
     start = {"serato": Path.home() / "Music", "add": folders.add_folder(), "downloads": folders.downloads(),
-             "soulseek": folders.soulseek()}[kind]
+             "soulseek": folders.soulseek() or folders.DEFAULT_SOULSEEK}[kind]
     prompts = {"serato": "Choose the _Serato_ folder, or the folder that holds it (Music, an external drive)",
                "add": "Choose the folder added tracks go to", "downloads": "Choose your downloads folder",
                "soulseek": "Choose Soulseek's downloads folder"}
@@ -208,10 +219,29 @@ class Job:
         self.current: str | None = None
         self.results: list[dict] = []  # {path, ok, message}
         self.running = True
+        self.active: set[str] = set()  # tracks being worked on now (the app shows it on their row)
+        self.pool: list[tuple[Future, str]] = []  # mastering: the futures in the order they were sent to the pool
+        self.progress: MutableMapping = {}  # path: (step, fraction), written by the worker mastering it
+
+    def working_on(self) -> list[str]:
+        """The tracks being worked on now. In a pool, the futures marked running are the first ones sent; the pool
+        marks one more running than it has workers (its call queue), so only the first MASTER_WORKERS count."""
+        running = [path for f, path in self.pool if f.running()][:MASTER_WORKERS]
+        return sorted(self.active | set(running))
 
     def to_dict(self) -> dict:
         return {"id": self.id, "kind": self.kind, "total": len(self.paths), "done": self.done,
-                "current": self.current, "results": self.results, "running": self.running}
+                "current": self.current, "results": self.results, "running": self.running,
+                "paths": [str(p) for p in self.paths], "active": self.working_on() if self.running else [],
+                "progress": self.steps() if self.running else {}}
+
+    def steps(self) -> dict:
+        """Each active track's step and fraction done, as the worker last reported them."""
+        try:
+            seen = dict(self.progress)
+        except Exception:  # the pool's shared dict is shutting down
+            return {}
+        return {p: list(seen[p]) for p in self.working_on() if p in seen}
 
 
 jobs: dict[Path | None, Job] = {}  # by demo session (None: the app)
@@ -266,7 +296,7 @@ def get_job() -> dict | None:
 @app.get("/api/state")
 def get_state() -> dict:
     return {"serato_running": mastering.serato_running(), "serato_dir": str(serato.current_dir() or "") or None,
-            "settings": asdict(load_rules()), "backup_dir": str(mastering.backup_dir()),
+            "settings": asdict(load_rules()), "defaults": asdict(Rules()), "backup_dir": str(mastering.backup_dir()),
             "crates_version": crates_version(), "demo": DEMO}
 
 
@@ -306,10 +336,11 @@ def track_row(path: Path, cache: dict, rules: Rules, left_alone: dict, crates: d
               waiting: list[str] | None = None) -> dict:
     row = {"path": str(path), "name": path.stem, "format": path.suffix.lower().lstrip("."), "exists": path.exists(),
            "crates": (crates or {}).get(path, []), "waiting_for": waiting or [],
-           "measured": False, "masterz": None, "has_backup": False, "replaced": False, "left_alone": None}
+           "measured": False, "masterz": None, "stale": False, "has_backup": False, "replaced": False, "left_alone": None}
     if not row["exists"]:
         return row
     row["masterz"] = tags.read_masterz(path)
+    row["stale"] = bool(row["masterz"]) and is_stale(row["masterz"], rules)  # made with settings that are no longer these
     row["left_alone"] = mastering.left_alone_reason(path, rules, left_alone)
     row["has_backup"] = mastering.backup_path(path).exists()
     row["replaced"] = replacing.replaced_path(path).exists()
@@ -424,9 +455,19 @@ def master(body: PathsIn) -> dict:
         measured, errors = measure_all(paths)
         j.results += [{"path": None, "ok": False, "message": e} for e in errors]
         j.current = f"{len(measured)} tracks, {MASTER_WORKERS} at a time"
-        with ProcessPoolExecutor(MASTER_WORKERS) as pool:
-            futures = {pool.submit(workdir.call_in, workdir.session(), mastering.master_one, Path(m.path), m,
-                                   classify(m, rules), rules): m for m in measured}
+        # The workers report each track's steps into a dict this process reads (a Manager: workers are processes)
+        with Manager() as manager, ProcessPoolExecutor(MASTER_WORKERS) as pool:
+            j.progress = manager.dict()
+            futures = {}
+            for m in measured:
+                path = Path(m.path)
+                if tags.read_masterz(path):  # mastered with other settings: made again from its original
+                    f = pool.submit(workdir.call_in, workdir.session(), mastering.redo_one, path, rules, True, j.progress)
+                else:
+                    f = pool.submit(workdir.call_in, workdir.session(), mastering.master_one, path, m,
+                                    classify(m, rules), rules, True, j.progress)
+                futures[f] = m
+            j.pool = [(f, m.path) for f, m in futures.items()]  # dicts keep the order they were sent in
             for future in as_completed(futures):
                 m = futures[future]
                 path = Path(m.path)
@@ -434,6 +475,9 @@ def master(body: PathsIn) -> dict:
                 if outcome == "done":
                     remember(path, value.after)
                     message = f"{value.lufs_before:.1f} → {value.lufs_after:.1f} LUFS"
+                elif outcome == "restored":  # redo: the original suits the new settings as it is
+                    remember(path, value.to_dict())
+                    message = f"settings changed: original put back, {value.lufs:.1f} LUFS needs nothing"
                 elif outcome == "left-alone":
                     mastering.record_left_alone(path, value, rules)
                     message = f"left as is: {value}"
@@ -442,6 +486,7 @@ def master(body: PathsIn) -> dict:
                 j.results.append({"path": str(path), "ok": outcome != "failed", "message": message})
                 j.done += 1
                 j.current = path.stem
+        j.progress = {}  # the shared dict is gone with its manager
 
     return start("master", paths, work)
 
@@ -455,6 +500,7 @@ def undo(body: PathsIn) -> dict:
     def work(j: Job):
         for path in paths:
             j.current = path.stem
+            j.active = {str(path)}
             try:
                 message = replacing.undo_step(path)
                 measure_all([path])
@@ -528,6 +574,7 @@ def replace_apply(body: ReplaceIn) -> dict:
 
     def work(j: Job):
         j.current = path.stem
+        j.active = {str(path)}
         measured, errors = measure_all([path])
         if not measured:
             raise mastering.MasterzError(f"the old track can't be measured: {errors}")
@@ -550,7 +597,7 @@ def replace_apply(body: ReplaceIn) -> dict:
         elif not v.touched:
             message = f"replaced, {how}; {m.lufs:.1f} LUFS, nothing more to do"
         else:
-            outcome, value = mastering.master_one(path, m, v, rules)
+            outcome, value = mastering.master_one(path, m, v, rules, progress=j.progress)
             if outcome == "done":
                 remember(path, value.after)
                 message = f"replaced, {how}; mastered {value.lufs_before:.1f} → {value.lufs_after:.1f} LUFS"

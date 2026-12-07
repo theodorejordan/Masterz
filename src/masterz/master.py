@@ -14,6 +14,9 @@ import json
 import os
 import shutil
 import subprocess
+from collections.abc import Callable, MutableMapping
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
@@ -23,7 +26,7 @@ import pyloudnorm
 
 from masterz import audio_io, tags, workdir
 from masterz.classify import MIN_BRING_UP_DB as MIN_USEFUL_GAIN_DB
-from masterz.classify import MP3GAIN_STEP_DB, TURN_DOWN, Rules, Verdict, bring_up_aim
+from masterz.classify import MP3GAIN_STEP_DB, TURN_DOWN, Rules, Verdict, bring_up_aim, classify, is_stale, recipe
 from masterz.limiter import db, limit, true_peak_envelope
 from masterz.measure import Measurement, measure
 from masterz.report import REPORTS_DIR, cache_key
@@ -40,6 +43,40 @@ TIMING_WINDOW_S = 20
 
 class MasterzError(Exception):
     pass
+
+
+# Progress of the track being mastered, step by step (owner, 2026-12-07: a real bar on its row). The steps and the share
+# of the work each one ends at, measured roughly on a 6-minute MP3 (bring up: encoding and the timing check are the
+# long ones). A shared dict (from the server's process pool) gets `path: (step, fraction)`.
+_report: ContextVar[Callable[[str, float], None] | None] = ContextVar("masterz_progress", default=None)
+MP3GAIN_MISSING = "mp3gain isn't installed: it turns MP3s down without re-encoding. Install it with: brew install mp3gain"
+
+
+def report(step: str, fraction: float) -> None:
+    if (f := _report.get()) is not None:
+        f(step, fraction)
+
+
+@contextmanager
+def progress_into(shared: MutableMapping | None, key: str):
+    """Report this track's steps into `shared[key]` as (step, fraction), never going back."""
+    if shared is None:
+        yield
+        return
+    best = [0.0]
+
+    def put(step: str, fraction: float) -> None:
+        best[0] = max(best[0], fraction)
+        try:
+            shared[key] = (step, round(best[0], 3))
+        except Exception:  # the server's dict went away: the job ended, mastering carries on
+            pass
+
+    token = _report.set(put)
+    try:
+        yield
+    finally:
+        _report.reset(token)
 
 
 class LeftAlone(MasterzError):
@@ -121,7 +158,8 @@ def bring_up_audio(audio: np.ndarray, sample_rate: int, wish_db: float, rules: R
     if cap < MIN_USEFUL_GAIN_DB:
         raise LeftAlone(f"its peaks are already high: bringing it up would need more than {rules.limit_budget_db} dB of limiting")
     gain = min(wish_db, cap)
-    for _ in range(3):  # limiting lowers the loudness a little: aim again, within the cap
+    for i in range(3):  # limiting lowers the loudness a little: aim again, within the cap
+        report(f"limiting {i + 1}/3", 0.1 + 0.08 * i)
         g = 10 ** (gain / 20)
         out, reduction = limit(audio * g, sample_rate, ceiling_db, peaks=peaks * g)
         lufs = meter.integrated_loudness(out)
@@ -135,10 +173,12 @@ def bring_up_audio(audio: np.ndarray, sample_rate: int, wish_db: float, rules: R
 
 
 def write_bring_up(path: Path, tmp: Path, m: Measurement, v: Verdict, rules: Rules):
+    report("decoding", 0.02)
     audio, sample_rate = audio_io.decode(path)
     ceiling = LIMITER_CEILING_DB
     for _ in range(MAX_TRIES):
         out, gain, reduction = bring_up_audio(audio, sample_rate, v.gain_db, rules, ceiling)
+        report("encoding", 0.35)
         if path.suffix.lower() == ".mp3":
             layout = audio_io.mp3_layout(path)
             to_encode, header = audio_io.prepare_mp3(out, layout)
@@ -146,6 +186,7 @@ def write_bring_up(path: Path, tmp: Path, m: Measurement, v: Verdict, rules: Rul
         else:
             layout = audio_io.pcm_layout(path)
             tmp.write_bytes(audio_io.build_pcm(path.read_bytes(), layout, audio_io.to_pcm(out, layout)))
+        report("measuring", 0.6)
         after = measure(tmp)
         if after.lufs - m.lufs < MIN_USEFUL_GAIN_DB:
             raise LeftAlone(f"it would only gain {after.lufs - m.lufs:+.1f} LU with {rules.limit_budget_db} dB of "
@@ -159,14 +200,20 @@ def write_bring_up(path: Path, tmp: Path, m: Measurement, v: Verdict, rules: Rul
 def write_turn_down(path: Path, tmp: Path, m: Measurement, v: Verdict):
     """Gain down only. MP3: mp3gain changes each frame's gain field, no re-encoding (lossless, timing untouched)."""
     if path.suffix.lower() == ".mp3":
+        if shutil.which("mp3gain") is None:
+            raise MasterzError(MP3GAIN_MISSING)
+        report("turning down", 0.05)
         shutil.copyfile(path, tmp)
         steps = round(v.gain_db / MP3GAIN_STEP_DB)
         subprocess.run(["mp3gain", "-g", str(steps), "-s", "s", "-c", "-q", str(tmp)], capture_output=True, check=True)
+        report("measuring", 0.2)
         return measure(tmp), steps * MP3GAIN_STEP_DB, 0.0
+    report("decoding", 0.02)
     audio, _ = audio_io.decode(path)
     layout = audio_io.pcm_layout(path)
     out = audio * 10 ** (v.gain_db / 20)
     tmp.write_bytes(audio_io.build_pcm(path.read_bytes(), layout, audio_io.to_pcm(out, layout)))
+    report("measuring", 0.4)
     return measure(tmp), v.gain_db, 0.0
 
 
@@ -215,10 +262,13 @@ def master_track(path: Path, m: Measurement, v: Verdict, rules: Rules = Rules(),
         else:
             after, gain, reduction = write_bring_up(path, tmp, m, v, rules)
 
+        report("checking timing", 0.75)
         check_timing(path, tmp, m.sample_rate)
+        report("writing", 0.95)
         before_frames = tags.frames_snapshot(path)
         info = {"v": VERSION, "mode": v.verdict, "gain": round(gain, 2), "limit": round(reduction, 2),
-                "lufs_before": m.lufs, "lufs_after": after.lufs, "date": datetime.now().isoformat(timespec="seconds")}
+                "lufs_before": m.lufs, "lufs_after": after.lufs, "date": datetime.now().isoformat(timespec="seconds"),
+                **recipe(v.verdict, m.plr < rules.dense_plr, rules)}  # the recipe: see classify.is_stale
         tags.mark_mastered(tmp, info, after.lufs - m.lufs)
         after_frames = tags.frames_snapshot(tmp)
         changed = {k for k in before_frames if after_frames.get(k) != before_frames[k]}
@@ -227,6 +277,7 @@ def master_track(path: Path, m: Measurement, v: Verdict, rules: Rules = Rules(),
 
         backup = backup_path(path)
         backup.parent.mkdir(parents=True, exist_ok=True)
+        backup.unlink(missing_ok=True)  # an older backup of this file (a redo, or after an undo): copy2 keeps a read-only mode, which can't be overwritten
         shutil.copy2(path, backup)
         if sha256(backup) != sha256(path):
             raise MasterzError("backup copy differs from the original")
@@ -243,13 +294,45 @@ def master_track(path: Path, m: Measurement, v: Verdict, rules: Rules = Rules(),
     return result
 
 
-def master_one(path: Path, m: Measurement, v: Verdict, rules: Rules, serato_knows: bool = True) -> tuple[str, Result | str]:
-    """For a process pool: ("done", result), ("left-alone", reason) or ("failed", reason). Never raises."""
+def master_one(path: Path, m: Measurement, v: Verdict, rules: Rules, serato_knows: bool = True,
+               progress: MutableMapping | None = None) -> tuple[str, Result | str]:
+    """For a process pool: ("done", result), ("left-alone", reason) or ("failed", reason). Never raises.
+    `progress`: a dict shared with the server, where this track's steps go (`str(path)`: (step, fraction))."""
     try:
-        return "done", master_track(path, m, v, rules, serato_knows)
+        with progress_into(progress, str(path)):
+            return "done", master_track(path, m, v, rules, serato_knows)
     except LeftAlone as e:
         return "left-alone", str(e)
     except Exception as e:  # nothing was written for this track
+        return "failed", str(e)
+
+
+def redo_one(path: Path, rules: Rules, serato_knows: bool = True,
+             progress: MutableMapping | None = None) -> tuple[str, Result | Measurement | str]:
+    """A mastered track the settings no longer suit, made again from its original (owner, 2026-12-07): the original is put
+    back from the backup (`undo`), then judged and mastered like any new track. Never raises. Returns
+    ("done", result), ("restored", measurement: the original is fine as it is), ("left-alone", reason: the original
+    is back, mastering it isn't worth it) or ("failed", reason: nothing changed, or the original is back).
+    If mastering fails after the restore, the original stays: a safe state, never a half-done file."""
+    try:
+        info = tags.read_masterz(path)
+        if not info or not is_stale(info, rules):
+            return "failed", "its settings haven't changed"
+        if not backup_path(path).exists():
+            return "failed", "no backup of the original to start from"
+        with progress_into(progress, str(path)):
+            report("restoring the original", 0.02)
+            undo(path)
+            report("measuring the original", 0.04)
+            m = measure(path)
+            v = classify(m, rules)
+            if v.redownload or not v.touched:
+                return "restored", m
+            try:
+                return "done", master_track(path, m, v, rules, serato_knows)
+            except LeftAlone as e:
+                return "left-alone", str(e)
+    except Exception as e:
         return "failed", str(e)
 
 

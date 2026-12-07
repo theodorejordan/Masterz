@@ -124,6 +124,10 @@ def test_folders_scan_connect_and_change(tmp_path, monkeypatch):
     assert client.put("/api/folders", json={"add": str(new_add), "downloads": str(new_add)}).json()["add"]["path"] == str(new_add)
     after = client.put("/api/folders", json={"downloads": None}).json()
     assert after["downloads"]["default"] and after["add"]["path"] == str(new_add)
+    # Soulseek: off until its folder is chosen; its usual folder is offered
+    assert after["soulseek"] is None and after["soulseek_usual"]["path"].endswith("no-soulseek")
+    assert client.put("/api/folders", json={"soulseek": str(new_add)}).json()["soulseek"]["path"] == str(new_add)
+    assert client.put("/api/folders", json={"soulseek": None}).json()["soulseek"] is None
     assert client.put("/api/folders", json={"nope": "x"}).status_code == 400
     assert client.put("/api/folders", json={"add": 3}).status_code == 400
 
@@ -142,3 +146,59 @@ def test_the_add_folder_must_be_on_the_librarys_drive(tmp_path, monkeypatch):
     r = client.put("/api/folders", json={"add": str(other_drive)})
     assert r.status_code == 400 and "same drive" in r.json()["detail"]
     assert folders.add_folder() is None
+
+
+def test_a_job_says_which_tracks_are_worked_on():
+    """The app shows "mastering" on those rows; in a pool, only the first MASTER_WORKERS running futures count."""
+    from concurrent.futures import Future
+
+    def future(state: str) -> Future:
+        f = Future()
+        if state != "pending":
+            f.set_running_or_notify_cancel()
+        if state == "done":
+            f.set_result(None)
+        return f
+
+    job = server.Job("master", [])
+    states = ["done", "running", "running", "running", "pending"]  # the pool marks one more running than it works on
+    job.pool = [(future(s), f"/t/{i}.mp3") for i, s in enumerate(states)]
+    assert job.working_on() == ["/t/1.mp3", "/t/2.mp3"][: server.MASTER_WORKERS]
+    job.pool, job.active = [], {"/t/9.mp3"}  # undo, replace: one track at a time
+    assert job.to_dict()["active"] == ["/t/9.mp3"]
+    job.running = False
+    assert job.to_dict()["active"] == []
+
+
+def test_quality_settings_are_saved_kept_and_checked(tmp_path, monkeypatch):
+    monkeypatch.setattr(server, "SETTINGS_FILE", tmp_path / "settings.json")
+    client = TestClient(server.app)
+    base = {"target_lufs": -11, "turn_down": True, "limit_budget_db": 4.5, "punch_floor_db": 11}
+    got = client.get("/api/state").json()
+    assert (got["settings"]["min_bitrate_kbps"], got["settings"]["target_format"]) == (224, "mp3")
+    assert got["defaults"]["target_lufs"] == -11
+
+    saved = client.put("/api/settings", json=base | {"min_bitrate_kbps": 10000, "target_format": "wav"}).json()
+    assert (saved["min_bitrate_kbps"], saved["target_format"]) == (10000, "wav")
+    # the mastering values saved alone (they don't send the quality ones) leave the quality settings as they are
+    kept = client.put("/api/settings", json=base | {"target_lufs": -10}).json()
+    assert (kept["target_lufs"], kept["min_bitrate_kbps"], kept["target_format"]) == (-10, 10000, "wav")
+    assert client.put("/api/settings", json=base | {"min_bitrate_kbps": 200}).status_code == 400
+    assert client.put("/api/settings", json=base | {"target_format": "flac"}).status_code == 400
+
+
+def test_a_track_mastered_with_other_settings_is_stale(tmp_path, monkeypatch):
+    from masterz.classify import Rules, classify
+    from masterz.measure import measure
+    from tests.test_master import make
+
+    monkeypatch.setattr(master, "BACKUP_DIR", tmp_path / "backup")
+    monkeypatch.setattr(master, "LOG_FILE", tmp_path / "backup" / "log.jsonl")
+    monkeypatch.setattr(master, "serato_running", lambda: False)
+    f = make(tmp_path, "wav16")
+    m = measure(f)
+    master.master_track(f, m, classify(m))
+
+    assert server.track_row(f, {}, Rules(), {})["stale"] is False
+    row = server.track_row(f, {}, Rules(target_lufs=-9.0, punch_floor_db=6.0), {})
+    assert row["stale"] is True and row["has_backup"]  # Master can make it again from the original

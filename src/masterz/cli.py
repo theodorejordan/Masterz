@@ -155,7 +155,13 @@ def serve(port: int = 8765, open_browser: bool = typer.Option(True, "--open/--no
 
     import uvicorn
 
+    import shutil
+
     url = f"http://127.0.0.1:{port}"
+    # Required tools (README): without them, analysis or turning MP3s down fails track by track
+    missing = [tool for tool in ("ffmpeg", "mp3gain") if shutil.which(tool) is None]
+    if missing:
+        console.print(f"[yellow]Missing: {', '.join(missing)}. Install with: brew install {' '.join(missing)}[/yellow]")
     console.print(f"Masterz: {url}  (Ctrl+C to stop)")
     if open_browser:
         threading.Timer(1.0, webbrowser.open, [url]).start()

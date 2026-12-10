@@ -565,6 +565,12 @@ body {
     padding-inline: calc(var(--b-space-6) + var(--b-size-glyph) + var(--b-table-gap));
   }
 
+  /* Temporary escape hatch (BeastUI system change, to log as an issue): an open row isn't tinted like a hovered one;
+     only its detail is. Hover keeps BeastUI's tint. */
+  & tbody tr[data-open]:not([data-detail], [data-selected], :hover) {
+    background: none;
+  }
+
   & tr[data-missing] td {
     color: var(--b-color-text-muted);
   }

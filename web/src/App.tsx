@@ -571,7 +571,12 @@ export function App() {
       {/* A job's progress shows here (and on its rows), unless it veils the crate; analysis shows in the veil and the
           crate tree, never here: once done, here only if some tracks failed */}
       {job && (!job.running || !veiled) ? (
-        <JobBar job={job} onClose={() => setJob(null)} hint={isDemo ? undefined : 'Keep Serato closed until it ends.'} />
+        <JobBar
+          job={job}
+          onClose={() => setJob(null)}
+          // The demo's machine has 2 GB: one job at a time for every visitor (server.py, demo_slot)
+          hint={isDemo ? 'Shared demo: visitors take turns, one job at a time.' : 'Keep Serato closed until it ends.'}
+        />
       ) : (
         analysis &&
         !analysis.running &&

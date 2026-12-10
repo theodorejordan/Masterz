@@ -594,7 +594,7 @@ demo goes online, **lot 3** later (`v0.3.0`+, with the home dashboard).
   [contextvars](https://docs.python.org/3/library/contextvars.html)): settings, measurements, folder settings and
   backups resolve to `<session>/reports` and `<session>/backup`. It follows into job threads (`copy_context`) and
   worker processes (`workdir.call_in`). The app itself is unchanged when no session is set.
-- **A session's folder**: the demo tracks as hard links to read-only originals (instant, no disk used; mastering
+- **A session's folder**: the demo tracks as symlinks to read-only originals (instant, no disk used; mastering
   writes a new file and swaps it in, so the originals never change), crates written for that folder, the
   measurements made at build time (crates open at once). Left alone an hour → deleted; at most 40 (the one idle the
   longest goes). A visitor back later gets a fresh copy under the same id, so an open page keeps working.
@@ -631,6 +631,35 @@ demo goes online, **lot 3** later (`v0.3.0`+, with the home dashboard).
   2 GB limit: fine), **2.6 GB** on the Mac (`/usr/bin/time -l`), far above the 400–700 MB guessed. The Mac masters 2
   at a time (`MASTER_WORKERS`): up to 5 GB of 8. Lowering it (decoding fewer copies in the timing check) is an open
   point, not done.
+
+### Demo: the first visit after a wake-up (owner, 2026-12-10)
+- **Measured** (machine stopped by hand, then one visit): 72 s before the first byte. Machine started in 1 s, Python
+  in 6 s (scipy read from a cold disk), then **65 s making the visitor's session**. The next new visitors: 0.05 s.
+- **Why**: Fly's root disk is an overlayfs (the image read-only, a writable layer over it). A hard link to a file of
+  the image first copies the whole file into the writable layer ("copy up",
+  https://docs.kernel.org/filesystems/overlayfs.html): the first session copied the 820 MB library. A stop wipes the
+  writable layer, so the first visitor after every wake-up paid it again.
+- **Chosen: symlinks** instead of hard links: nothing copied. Writes never go through the link (a new file, then
+  `os.replace` swaps the link itself); the originals stay read-only (0444). The backup path now resolves the folder
+  only, not the file (`master.backup_path`, `replace.replaced_path`): resolving a link gave the original's path at
+  mastering and the session's at Undo ("no backup"). For a plain file the path is unchanged, so earlier backups
+  are still found.
+- **Not chosen**: making the session at startup (the 820 MB copy stays, a visitor arriving during it still waits); a
+  Fly volume (deploys get harder for the same result); `suspend` (needs the swap gone; worth a look later for the
+  7 s left).
+- **Job bar in the demo**: says that visitors take turns, one job at a time on the machine (2 GB).
+- **Measured after deploying the symlinks**: the page in 7.5 s, but the first opening of a crate took 19 s (House,
+  13 tracks), and the first click on a track 5.7 s (WAV) or 1.2 s (MP3) before its waveform showed. The sound itself
+  starts at once (streamed). Both were hidden before inside the 65 s copy.
+  - **Opening a crate**: `tags.read_masterz` read whole files to find a tag of a few KB. `tags.read_tag_file` reads
+    only the tag (ID3 header gives its size; in a WAV/AIFF, seeks from chunk header to chunk header). Same result as
+    reading the whole file (tested on MP3, WAV, AIFF). Helps the app on a library of WAVs too.
+  - **Waveforms made at build time** (owner's idea was loading tracks in the background, greyed until ready, with
+    the job bar showing it; not chosen: the machine has one shared CPU, every new visitor would decode 35 tracks,
+    competing with others' masters, for a result every visitor shares). `masterz demo build` writes
+    `demo/library/waveforms/<track>.json` (one per track, ~400 KB: a click reads only its own); the server serves it
+    while the track is still a link to the original (`demo.built_waveform`). A mastered track's waveform is made on
+    the click, as in the app. The computation moved to `measure.waveform` so the build can use it.
 
 ### Demo, phase 2 dropped; the demo's URL (owner, 2026-12-07)
 

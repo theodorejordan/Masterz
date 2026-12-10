@@ -1,6 +1,7 @@
 """The hosted demo: each visitor works on their own copy, the originals never change, the visitor's disk is out of reach."""
 
 import json
+from pathlib import Path
 import time
 
 from fastapi.testclient import TestClient
@@ -79,3 +80,53 @@ def test_an_expired_session_comes_back_fresh_under_the_same_id(tmp_path):
     sessions.sweep()
     assert not sessions.folder(sid).exists()
     assert client.get("/api/tracks", params={"crate": "House"}).json()[0]["path"] == path  # the open page still works
+
+
+def test_a_session_links_the_originals_and_undo_still_works(tmp_path):
+    """Symlinks, not hard links: on Fly.io's overlayfs a hard link first copies the whole file (a minute's wait for
+    the first visitor after each wake-up). Mastering swaps the link for a real file; Undo puts the original back."""
+    lib = library(tmp_path)
+    original = lib / "tracks" / "Somebody - Quiet One.wav"
+    before = original.read_bytes()
+    sessions = demo.Sessions(tmp_path / "sessions", lib)
+    client = visitor(sessions)
+    path = client.get("/api/tracks", params={"crate": "House"}).json()[0]["path"]
+    track = Path(path)
+    assert track.is_symlink() and track.resolve() == original.resolve()
+
+    def run(kind):
+        assert client.post(f"/api/{kind}", json={"paths": [path]}).status_code == 200
+        while (j := client.get("/api/job").json())["running"]:
+            time.sleep(0.2)
+        assert j["results"][-1]["ok"], j["results"]
+
+    run("master")
+    assert not track.is_symlink() and track.read_bytes() != before  # the visitor's own file now
+    assert original.read_bytes() == before
+    run("undo")
+    assert track.read_bytes() == before
+    assert original.read_bytes() == before
+    sessions.seen[client.cookies.get(demo.COOKIE)] = 0
+    sessions.sweep()  # deleting the session removes the links, never what they point to
+    assert original.read_bytes() == before
+
+
+def test_a_track_not_mastered_yet_shows_the_waveform_made_at_build_time(tmp_path, monkeypatch):
+    """No decoding on the click (5.7 s for a WAV on the demo's machine); a mastered track's is made from its file."""
+    lib = library(tmp_path)
+    built = json.loads((lib / "waveforms" / "Somebody - Quiet One.wav.json").read_text())
+    sessions = demo.Sessions(tmp_path / "sessions", lib)
+    monkeypatch.setattr(server, "sessions", sessions)
+    decoded = []
+    real = server.measure_waveform
+    monkeypatch.setattr(server, "measure_waveform", lambda f: decoded.append(f) or real(f))
+    client = visitor(sessions)
+    path = client.get("/api/tracks", params={"crate": "House"}).json()[0]["path"]
+    assert client.get("/api/waveform", params={"path": path}).json() == built
+    assert decoded == []
+    assert client.post("/api/master", json={"paths": [path]}).status_code == 200
+    while (j := client.get("/api/job").json())["running"]:
+        time.sleep(0.2)
+    assert j["results"][-1]["ok"], j["results"]
+    after = client.get("/api/waveform", params={"path": path}).json()
+    assert decoded == [Path(path)] and after["duration"] == built["duration"] and after["max"] != built["max"]

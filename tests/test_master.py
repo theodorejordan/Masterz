@@ -207,7 +207,7 @@ def test_redo_refuses_what_is_not_stale_or_has_no_backup(tmp_path):
 
 
 def test_redo_works_when_the_original_is_read_only(tmp_path):
-    """A read-only original (the demo's hard-linked tracks) makes a read-only backup: the redo must still replace it."""
+    """A read-only original (the demo's linked tracks) makes a read-only backup: the redo must still replace it."""
     f = make(tmp_path, "wav16")
     original = f.read_bytes()
     f.chmod(0o444)

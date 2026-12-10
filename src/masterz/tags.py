@@ -131,6 +131,28 @@ def read_tag(data: bytes) -> Tag | None:
     return Tag.parse(data) if data[:3] == b"ID3" else None
 
 
+def read_tag_file(path: Path) -> Tag | None:
+    """`read_tag` on a file, reading only the tag: the audio is skipped with seeks. Reading whole files made opening a
+    crate on the demo's cold disk take 19 s for 13 tracks (2026-12-10)."""
+    with path.open("rb") as f:
+        head = f.read(10)
+        if head[:4] in (b"RIFF", b"FORM"):  # walk the chunk headers, as _find_chunk does
+            order = "big" if head[:4] == b"FORM" else "little"
+            end = f.seek(0, 2)
+            i = 12
+            while i + 8 <= end:
+                f.seek(i)
+                header = f.read(8)
+                cid, size = header[:4], int.from_bytes(header[4:8], order)
+                if cid in (b"id3 ", b"ID3 "):
+                    return Tag.parse(f.read(size))
+                i += 8 + size + (size & 1)
+            return None
+        if head[:3] != b"ID3":
+            return None
+        return Tag.parse(head + f.read(syncsafe(head[6:10])))  # a cut-off header fails as in read_tag
+
+
 def write_tag(data: bytes, tag: Tag) -> bytes:
     new = tag.render()
     if data[:4] not in (b"RIFF", b"FORM"):
@@ -187,7 +209,7 @@ def mark_mastered(path: Path, info: dict, loudness_added_db: float) -> None:
 
 def read_masterz(path: Path) -> dict | None:
     try:
-        tag = read_tag(path.read_bytes())
+        tag = read_tag_file(path)
         frame = tag.get(f"TXXX:{MASTERZ_KEY}") if tag else None
         return json.loads(frame.data[1:].split(b"\x00", 1)[1].decode("latin-1")) if frame else None
     except (TagError, OSError, ValueError, IndexError):

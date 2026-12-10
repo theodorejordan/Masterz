@@ -238,7 +238,9 @@ def sha256(path: Path) -> str:
 
 
 def backup_path(path: Path) -> Path:
-    return backup_dir() / path.resolve().relative_to("/")
+    """The folder resolved, not the file: a linked track (the demo's) must keep the same backup path once mastering
+    has swapped the link for a real file. For a plain file it's the same path as resolving it whole."""
+    return backup_dir() / (path.parent.resolve() / path.name).relative_to("/")
 
 
 SUPPORTED = (".mp3", ".wav", ".aif", ".aiff")

@@ -22,10 +22,10 @@ RUN uv sync --frozen --no-dev --no-install-project
 COPY src/ src/
 RUN uv sync --frozen --no-dev
 COPY --from=web /app/web/dist web/dist
-# Sessions live next to the library (same file system): the demo tracks are hard-linked, not copied
+# Sessions link to the library's tracks (symlinks: a hard link on Fly's overlayfs would copy the whole file)
 ENV MASTERZ_DEMO=1 MASTERZ_DEMO_SESSIONS=/app/sessions PATH=/app/.venv/bin:$PATH
 RUN useradd --create-home masterz && mkdir /app/sessions && chown masterz /app/sessions
-# Owned by the server's user: Linux only hard-links files you own (fs.protected_hardlinks); still read-only (0444)
+# Read-only (0444, set by `masterz demo build`): a visitor's session can't change them
 COPY --chown=masterz demo/library/ demo/library/
 USER masterz
 EXPOSE 8080

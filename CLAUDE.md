@@ -68,7 +68,7 @@ Needs ffmpeg and mp3gain (`brew install ffmpeg mp3gain`).
   downloads, Soulseek. Nothing personal in code; no library until the user connects one.
 - `src/masterz/serato.py`: reads Serato crates (tag format, paths), finds libraries (`scan`, `inspect`). Read-only.
 - `src/masterz/measure.py`: one ffmpeg pass per track: loudness, LRA, true/sample peak (ffmpeg `ebur128`), overs,
-  treble cutoff (numpy FFT), quality label.
+  treble cutoff (numpy FFT), quality label; the player's waveform.
 - `src/masterz/classify.py`: pure rules: verdict (in range / bring up / turn down / loud), planned gain,
   re-download flags. Thresholds in `Rules`.
 - `src/masterz/limiter.py`: true-peak limiter (numpy), no added delay.

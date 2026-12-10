@@ -20,8 +20,10 @@ Details of every decision live in `docs/DECISIONS.md`; this file only says where
 | 11 | Optional: short video and case study for the resume | Planned |
 
 ## Next conversation: start here
-1. **Demo**: live at https://masterz-demo.fly.dev (deployed 2026-12-07, one machine). The old app
-   `masterz-demo-calm-canyon-3160` is deleted.
+1. **Demo**: live at https://masterz-demo.fly.dev (one machine). The old app `masterz-demo-calm-canyon-3160` is deleted.
+   **First visit after a wake-up: 72 s → 7 s** (2026-12-10, deployed): sessions link the library (symlinks), a crate
+   reads only the tags, the waveforms are made at build time. Measured cold: page 7 s, a crate 0.05–1.3 s, a click
+   0.1 s. What's left is the wake-up itself (1 s machine, 6 s Python): `suspend` would cut it, but needs the swap gone.
 2. **Step 9**: README, licence, history check, repo public, then the "Download on GitHub" link (`GITHUB_URL` in
    `web/src/Tour.tsx`, empty until the repo is public).
 3. **`v0.3.0`**: home dashboard (library-wide figures, loudness spread, quality, play counts from `SERATO_PLAYCOUNT`,

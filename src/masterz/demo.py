@@ -2,7 +2,7 @@
 
 `MASTERZ_DEMO=1` turns it on. Each visitor gets a session (a cookie) and a folder of their own:
 
-    <sessions>/<id>/Music/        the demo tracks (hard links to the read-only originals: instant, no space used;
+    <sessions>/<id>/Music/        the demo tracks (symlinks to the read-only originals: instant, no space used;
                                   mastering writes a new file and swaps it in, so the originals are never touched)
     <sessions>/<id>/_Serato_/     crates written for this folder (Serato stores paths from the drive's root)
     <sessions>/<id>/reports/      folder settings, measurements (copied from the build: crates open at once), settings
@@ -48,6 +48,16 @@ def manifest() -> dict:
     return json.loads((LIBRARY / "library.json").read_text())
 
 
+def built_waveform(f: Path, library: Path = LIBRARY) -> dict | None:
+    """The waveform made at build time, when `f` is still a link to one of the library's tracks (not mastered yet).
+    One file per track (about 400 KB): a click reads only its own."""
+    original = f.resolve()
+    if not f.is_symlink() or original.parent != (library / "tracks").resolve():
+        return None
+    built = library / "waveforms" / f"{original.name}.json"
+    return json.loads(built.read_text()) if built.exists() else None
+
+
 # Sessions
 
 class Sessions:
@@ -78,12 +88,11 @@ class Sessions:
         music = folder / "Music"
         music.mkdir(parents=True)
         for f in (self.library / "tracks").iterdir():
-            if f.name.startswith("."):
-                continue
-            try:
-                os.link(f, music / f.name)
-            except OSError:  # another file system: a real copy (keeps the date, so the measurements still match)
-                shutil.copy2(f, music / f.name)
+            if not f.name.startswith("."):
+                # A symlink, not a hard link: on Fly.io the disk is an overlayfs, where a hard link to a file of the
+                # image first copies the whole file (820 MB for the first visitor after each wake-up, about a minute).
+                # https://docs.kernel.org/filesystems/overlayfs.html
+                os.symlink(f.resolve(), music / f.name)
         subcrates = folder / "_Serato_" / "Subcrates"
         subcrates.mkdir(parents=True)
         for name, files in data["crates"].items():
@@ -220,8 +229,8 @@ def file_name(t: dict) -> str:
 
 
 def build(source_dir: Path = DEMO_DIR / "source", plan: Path = DEMO_DIR / "tracks.json", out: Path = LIBRARY) -> dict:
-    """demo/library/: the tracks (read-only), and library.json: crates, measurements, credits."""
-    from masterz.measure import measure
+    """demo/library/: the tracks (read-only), library.json (crates, measurements, credits), waveforms/."""
+    from masterz.measure import measure, waveform
 
     tracks = json.loads(plan.read_text())
     staging = out.with_name(out.name + ".new")
@@ -242,8 +251,14 @@ def build(source_dir: Path = DEMO_DIR / "source", plan: Path = DEMO_DIR / "track
                                               "source_page")} | {"file": name})
     with ProcessPoolExecutor() as pool:
         measured = dict(zip((f.name for f in files), pool.map(measure, files)))
+        waves = dict(zip((f.name for f in files), pool.map(waveform, files)))
     data = {"crates": crates, "measurements": {n: m.to_dict() for n, m in measured.items()}, "credits": credits}
     (staging / "library.json").write_text(json.dumps(data, indent=1, ensure_ascii=False))
+    # The player's waveforms, so a click shows one at once: one file per track, apart from library.json (read at
+    # every new session)
+    (staging / "waveforms").mkdir()
+    for name, wave in waves.items():
+        (staging / "waveforms" / f"{name}.json").write_text(json.dumps(wave))
     shutil.rmtree(out, ignore_errors=True)
     os.replace(staging, out)
     return data

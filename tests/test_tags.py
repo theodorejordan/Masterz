@@ -1,3 +1,4 @@
+import pytest
 from mutagen.id3 import COMM, GEOB, ID3, TXXX
 
 from masterz import tags
@@ -38,3 +39,27 @@ def test_tag_keeps_its_size_when_it_fits(tmp_path):
     size = len(f.read_bytes())
     tags.mark_mastered(f, {"x": 1}, 0.0)
     assert len(f.read_bytes()) == size  # mutagen leaves padding, the MASTERZ frame fits in it
+
+
+def test_reading_the_tag_from_the_file_skips_the_audio_and_finds_the_same_tag(tmp_path):
+    """read_tag_file reads only the tag (the demo's cold disk: 19 s to open a crate when whole files were read)."""
+    from tests.test_master import make
+
+    for kind in ("mp3-gapless", "wav16", "aiff"):
+        folder = tmp_path / kind
+        folder.mkdir()
+        f = make(folder, kind)
+        tags.mark_mastered(f, {"lufs_after": -9.0}, 1.5)
+        assert tags.read_tag_file(f) == tags.read_tag(f.read_bytes()), kind
+        assert tags.read_masterz(f) == {"lufs_after": -9.0}, kind
+    v3 = tmp_path / "v3.mp3"
+    make_mp3(v3, 3)
+    assert tags.read_tag_file(v3) == tags.read_tag(v3.read_bytes())
+    for name, data in (("none.mp3", b"\xff\xfb" + bytes(100)), ("no-id3.wav", b"RIFF" + bytes(40))):
+        (tmp_path / name).write_bytes(data)
+        assert tags.read_tag_file(tmp_path / name) is None, name
+    cut = tmp_path / "cut.mp3"
+    cut.write_bytes(b"ID3")  # a cut-off header: an error, as with read_tag, so read_masterz says "not mastered"
+    with pytest.raises(IndexError):
+        tags.read_tag_file(cut)
+    assert tags.read_masterz(cut) is None

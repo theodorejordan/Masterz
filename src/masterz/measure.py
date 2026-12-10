@@ -150,3 +150,29 @@ def measure(path: Path) -> Measurement:
         overs_per_min=round(overs / minutes, 1),
         cutoff_khz=cutoff_khz(power / max(frames, 1), sample_rate),
     )
+
+
+# The player's waveform (server.py serves it; the demo's are made at build time, demo.py)
+
+EXCERPT_S = 45
+WAVE_BUCKETS = 10000  # enough detail to zoom in (about 40 per second on a 4-minute track)
+WAVE_RATE = 8000
+
+
+def waveform(f: Path) -> dict:
+    """Peaks (min, max) per bucket on a mono 8 kHz decode, and the start of the busiest 45 s after the intro."""
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(f), "-map", "0:a:0", "-ac", "1", "-ar", str(WAVE_RATE),
+                          "-f", "f32le", "-"], capture_output=True, check=True).stdout
+    x = np.frombuffer(raw, np.float32)
+    duration = len(x) / WAVE_RATE
+    n = len(x) // WAVE_BUCKETS * WAVE_BUCKETS
+    buckets = x[:n].reshape(WAVE_BUCKETS, -1)
+    rms = np.sqrt((buckets.astype(np.float64) ** 2).mean(axis=1))
+    width = max(1, round(EXCERPT_S / duration * WAVE_BUCKETS)) if duration else 1
+    energy = np.convolve(rms, np.ones(width), mode="valid")  # loudness of each 45 s window
+    first = int(WAVE_BUCKETS * 0.2)  # skip the DJ intro
+    best = first + int(np.argmax(energy[first:])) if len(energy) > first else 0
+    return {"duration": round(duration, 2), "min": np.round(buckets.min(axis=1), 3).tolist(),
+           "max": np.round(buckets.max(axis=1), 3).tolist(),
+           "suggested_start": round(max(0.0, min(best / WAVE_BUCKETS * duration, duration - EXCERPT_S)), 1),
+           "excerpt": EXCERPT_S}

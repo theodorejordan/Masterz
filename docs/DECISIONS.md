@@ -676,3 +676,11 @@ demo goes online, **lot 3** later (`v0.3.0`+, with the home dashboard).
 - **Type scale one pixel up, rows of 35 px** (owner, 2026-12-07): the app read a little small, 110 % browser zoom looked
   right. Body 14 → 15 px, every `--b-font-size-0` to `-4` plus 1, `--b-size-row` 35. A system change kept as one block of
   token overrides at the top of `app.css`, until BeastUI's tool theme has it (issue to log, then remove the block).
+
+## Rekordbox support, a future feature (owner, 2026-12-03)
+
+- For **Rekordbox-only users** who install Masterz from GitHub, not for the owner's Serato → Rekordbox flow: one
+  library at a time, a switch between Serato and Rekordbox, each with its specifics.
+- **Writing to a playlist decides it**: test first, by hand (a scratch script on a test playlist), then build. If it
+  can't be done safely, find another way or drop Rekordbox support.
+- Research, findings and the test plan: `docs/REKORDBOX.md`.

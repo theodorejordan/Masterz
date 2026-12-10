@@ -35,6 +35,7 @@ Details of every decision live in `docs/DECISIONS.md`; this file only says where
 - The whole library isn't measured yet ("analyse all").
 - Serato's overview waveform may show the old level until re-analysed (cosmetic).
 - Memory: mastering 2 tracks at once can use up to 5 GB on the 8 GB Mac (`MASTER_WORKERS`); lowering it is open.
-- Ideas, not planned: Rekordbox support (hidden until built), FLAC and M4A, Serato manual gain reset, an overnight
+- **Rekordbox support**: future feature, researched 2026-12-03, not built: `docs/REKORDBOX.md` (goal, findings, test plan).
+- Ideas, not planned: FLAC and M4A, Serato manual gain reset, an overnight
   whole-library run, Rekordbox/USB check.
 - BeastUI issues open: #6, #11, #12, #20–#24 (system changes built locally meanwhile).

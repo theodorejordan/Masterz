@@ -439,10 +439,7 @@ export function Tracks(props: {
                 </td>
                 <td data-grow title={t.path}>
                   <div class="mz-name">
-                    {/* Open or closed, at a glance (owner, 2026-12-07); the row's click does the work */}
-                    <svg class="mz-chevron" viewBox="0 0 12 12" aria-hidden="true" data-open={open || undefined}>
-                      <path d="M4.5 3 7.5 6l-3 3" />
-                    </svg>
+                    {/* Open or closed, at a glance (owner, 2026-12-07): BeastUI's chevron on the open button (0.1.6) */}
                     <button
                       type="button"
                       class="b-table-open"

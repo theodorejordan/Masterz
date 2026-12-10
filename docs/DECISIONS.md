@@ -346,6 +346,11 @@ Decided on it:
   [#10](https://github.com/theodorejordan/BeastUI/issues/10) clickable tag,
   [#11](https://github.com/theodorejordan/BeastUI/issues/11) `--b-size-bar`,
   [#12](https://github.com/theodorejordan/BeastUI/issues/12) hover card.
+- **BeastUI 0.1.6 (2026-12-10)**: bumped. The table's open button now draws its own chevron, so Masterz's
+  (`.mz-chevron`, Tracks.tsx) is removed: there were two per row. Also in 0.1.6, **not swapped in yet** (to do once
+  the screen work in progress is committed): `unavailable` on `Button` (replaces `Unavailable.tsx`),
+  `--b-notifications-inset-block-end` (replaces `--mz-jobbar-h` in App.tsx), `--b-size-bar` (#11), the quiet tag,
+  tooltip text wrapping in a table cell.
 - **Migration step 1 (owner, 2026-12-02)**: BeastUI **0.1.3**, exact versions (updates on purpose, screenshots
   comparable). **No Masterz theme file**: plain `tool` and its colours; the file comes with the first Masterz-only
   value. **Light mode locked** (`data-mode="light"` on `<html>`) while `styles.css` is light only: without it, a Mac in

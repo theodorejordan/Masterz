@@ -223,8 +223,7 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .mz-panel,
-  .mz-panel[data-open],
-  .mz-chevron {
+  .mz-panel[data-open] {
     transition: none;
   }
 }
@@ -658,26 +657,6 @@ body {
     & > td:not(:has(.mz-working)) {
       opacity: 0.5;
     }
-  }
-}
-
-/* Open or closed: a chevron before the name, turned down when the row is open */
-.mz-chevron {
-  flex: none;
-  align-self: center;
-  width: 12px;
-  height: 12px;
-  fill: none;
-  stroke: var(--b-color-text-muted);
-  stroke-width: 1.3;
-  transition: transform var(--b-duration-1) var(--b-easing-move);
-
-  &[data-open] {
-    transform: rotate(90deg);
-  }
-
-  tr[data-working] & {
-    opacity: 0.4;
   }
 }
 

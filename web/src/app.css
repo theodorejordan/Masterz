@@ -88,6 +88,23 @@ body {
   }
 }
 
+/* The items on the right of the bar, with a discreet dot between them (smaller than Serato's
+   state dot). One gap in the group, so the space around each dot is the same on both sides. */
+.mz-top-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--b-space-3);
+}
+
+.mz-sep {
+  /* A drawn dot, not a text glyph: centred on the bar and no side bearings, so the gap on each side is the real 12px */
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  /* Lighter than muted text, in both themes */
+  background: color-mix(in srgb, var(--b-color-text-muted) 55%, transparent);
+}
+
 /* Serato's state: an outlined dot when closed, the signal colour when open (mastering waits for it to close) */
 .mz-dot {
   display: inline-flex;
@@ -1546,6 +1563,12 @@ body {
   .mz-fold-chevron {
     transition: none;
   }
+}
+
+/* The settings button takes the subtle outline of the theme switch next to it (BeastUI's secondary button uses the
+   strong one). Local override, temporary: BeastUI friction, to log if the owner agrees. */
+.mz-settings {
+  border-color: var(--b-color-border-subtle);
 }
 
 /* The theme choice in the top bar, next to the settings button */

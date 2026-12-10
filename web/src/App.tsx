@@ -348,6 +348,7 @@ export function App() {
         <button type="button" class="mz-word" onClick={home} title="Back to the start">
           masterz
         </button>
+        <div class="mz-top-tools">
         {!bare && !isDemo && (
           <span class="mz-dot" data-on={seratoOpen || undefined}>
             {seratoOpen ? 'Serato is open: close it to master' : 'Serato closed'}
@@ -358,10 +359,13 @@ export function App() {
             Demo · your own copy
           </button>
         )}
+        {(!bare || isDemo) && <span class="mz-sep" aria-hidden="true" />}
         <ThemeSwitch />
+        {!bare && <span class="mz-sep" aria-hidden="true" />}
         {/* No settings on the welcome screen: nothing to set before a library is connected */}
         {!bare && <Button
-          variant="quiet"
+          variant="secondary"
+          class="mz-settings"
           iconOnly
           aria-label="Settings, how to read, changelog"
           aria-controls={PANEL_ID}
@@ -374,6 +378,7 @@ export function App() {
             <circle cx="10" cy="17" r="2" />
           </svg>
         </Button>}
+        </div>
       </header>
 
       {!bare && (

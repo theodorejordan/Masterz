@@ -1549,9 +1549,12 @@ body {
 }
 
 /* The theme choice in the top bar, next to the settings button */
+/* Block, not inline-flex: BeastUI's option <span> is a line box, and an inline child sits on its text baseline
+   (room kept for descenders), which pushed the icons ~1px up. System change: logged as a BeastUI issue if the owner agrees. */
 .mz-theme span[title] {
-  display: inline-flex;
+  display: flex;
   align-items: center;
+  justify-content: center;
 }
 .mz-theme .b-icon {
   inline-size: 16px;

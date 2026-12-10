@@ -22,8 +22,8 @@ const OPTIONS = [
     value: 'system' as const,
     label: (
       <Icon name="System">
-        <rect x="4" y="5" width="16" height="11" rx="1.5" />
-        <path d="M9 20h6M12 16v4" />
+        <rect x="4" y="4" width="16" height="11" rx="1.5" />
+        <path d="M9 20h6M12 15v5" />
       </Icon>
     ),
   },
@@ -40,7 +40,7 @@ const OPTIONS = [
     value: 'dark' as const,
     label: (
       <Icon name="Dark">
-        <path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z" />
+        <path d="M19.4 14.9A8 8 0 0 1 8.9 4.4 8 8 0 1 0 19.4 14.9z" />
       </Icon>
     ),
   },

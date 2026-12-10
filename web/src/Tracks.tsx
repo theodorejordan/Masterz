@@ -391,7 +391,7 @@ export function Tracks(props: {
               <span>Loudness</span>
             </Tooltip>
           </SortHeader>
-          <th>
+          <th data-line>
             <span class="mz-hidden">Loudness line</span>
           </th>
           <SortHeader column="plr" sort={sort} align="end">
@@ -477,10 +477,10 @@ export function Tracks(props: {
                     <td data-align="end" class="mz-num">
                       {t.lufs !== undefined ? t.lufs.toFixed(1) : '·'}
                     </td>
-                    <td>
+                    <td data-line>
                       <Meter t={t} settings={settings} />
                     </td>
-                    <td data-align="end" class="mz-num">
+                    <td data-align="end" data-punch class="mz-num">
                       {t.plr !== undefined ? t.plr.toFixed(1) : '·'}
                     </td>
                     <td data-status>

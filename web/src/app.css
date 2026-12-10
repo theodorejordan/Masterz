@@ -604,6 +604,32 @@ body {
     padding-inline-start: 0;
   }
 
+  /* Loudness line and punch: the punch column is as wide as its header (label + sort arrow), wider than the number,
+     and the number sits at its right, so the slack piles up next to the line. Both cells give up their padding on
+     that side: the gap to punch drops from ~45 px to ~29 px, close to the 21 px between loudness and the line. */
+  & :is(th, td)[data-line] {
+    padding-inline-end: 0;
+  }
+
+  & th:nth-child(7),
+  & td[data-punch] {
+    padding-inline-start: 0;
+  }
+
+  /* The sort arrow of Punch hangs to the left of its label, over the line column's empty header, so it doesn't count
+     in the column's width: the column is as wide as the label, not label + arrow. (Temporary escape hatch: BeastUI
+     system change, to log as an issue.) */
+  & th:nth-child(7) .b-table-sort {
+    position: relative;
+
+    & .b-icon {
+      position: absolute;
+      inset-block: 0;
+      inset-inline-end: calc(100% + var(--b-space-1));
+      margin-block: auto;
+    }
+  }
+
   & td[data-file] .mz-tags {
     max-width: 100%;
     overflow: hidden;

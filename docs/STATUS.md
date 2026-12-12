@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-07 (second screen review: panel in 3 tabs, theme in the top bar, changelog folds, demo 35 tracks; not committed yet, demo not redeployed). Update this file whenever a step starts or ends, or a discussion is settled.
+Last updated: 2026-12-12 (one command to open the app: `uv run masterz` rebuilds the screens when they're out of date; README install updated). Update this file whenever a step starts or ends, or a discussion is settled.
 Details of every decision live in `docs/DECISIONS.md`; this file only says where we are and what is next.
 
 ## Roadmap
@@ -30,6 +30,12 @@ Details of every decision live in `docs/DECISIONS.md`; this file only says where
    progress by crate). Then lot 3 of the screen review (editable crate title, right-click menu, creating crates, notes).
 
 ## Open points
+- 2026-12-12: the owner's app showed no crates: no library connected since folders became settings (2026-12-03), and
+  `serve` was serving a build from 2026-12-02 without the welcome screen. Fixed by the auto-rebuild; the library is
+  still confirmed by the user once (kept), then loads at once. Later, in Settings: options to reload (rescan the
+  library, re-read crates, re-measure).
+- Step 9, decided: install with `uvx` from GitHub, screens shipped in the package (no Node), settings moved out of the
+  repo's `reports/` (e.g. `~/Library/Application Support/Masterz`, migrating the owner's `reports/`).
 - To try by hand: a WAV/FLAC add; a Replace from Soulseek; "Repair and replace" on Basement Jaxx – Fly Life, then check
   the cues in Serato; the Mac's folder dialog (Settings > Folders > Choose the folder).
 - Replace still encodes twice when the new copy needs both lining up and mastering.

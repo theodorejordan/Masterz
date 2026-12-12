@@ -12,8 +12,15 @@ from masterz import serato, tags
 from masterz.classify import Rules, classify
 from masterz.report import measure_all, remember, write_report
 
-app = typer.Typer(no_args_is_help=True, add_completion=False)
+app = typer.Typer(add_completion=False)
 console = Console()
+
+
+@app.callback(invoke_without_command=True)
+def main(ctx: typer.Context) -> None:
+    """Masterz on its own opens the app (the same as `masterz serve`); `masterz --help` lists the commands."""
+    if ctx.invoked_subcommand is None:
+        serve(port=8765, open_browser=True)
 
 
 def need_library() -> None:
@@ -157,6 +164,10 @@ def serve(port: int = 8765, open_browser: bool = typer.Option(True, "--open/--no
 
     import shutil
 
+    from masterz import webbuild
+
+    if not webbuild.ensure(console):
+        raise typer.Exit(1)
     url = f"http://127.0.0.1:{port}"
     # Required tools (README): without them, analysis or turning MP3s down fails track by track
     missing = [tool for tool in ("ffmpeg", "mp3gain") if shutil.which(tool) is None]

@@ -361,6 +361,17 @@ export function Tracks(props: {
   useEffect(() => {
     if (panel && busyRow(panel.path)) setPanel(null);
   }, [work, panel?.path]);
+  // An open track stays open only while it's on screen (owner, 2026-12-14): another crate, or the track gone from this
+  // list (another filter, or its status moved it to another one), closes it, so it doesn't come back open later.
+  const shut = () => {
+    clearTimeout(leaveTimer.current);
+    setLeaving(null);
+    setPanelNow(null);
+  };
+  useEffect(shut, [props.crate]);
+  useEffect(() => {
+    if (panel && !props.tracks.some((t) => t.path === panel.path)) shut();
+  }, [props.tracks, panel?.path]);
   const someChecked = tracks.some((t) => selected.has(t.path));
   const allChecked = tracks.length > 0 && tracks.every((t) => selected.has(t.path));
   if (tracks.length === 0)

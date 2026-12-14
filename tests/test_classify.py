@@ -101,3 +101,4 @@ def test_an_old_tag_without_a_recipe_is_stale_only_outside_the_range():
     assert not is_stale(old, Rules())
     assert is_stale(old, Rules(target_lufs=-8.0))
     assert not is_stale({"v": 1}, Rules())  # nothing to go on
+    assert not is_stale(old | {"lufs_after": -12.4, "from": "FLAC"}, Rules())  # written by an add: no recipe, no original

@@ -133,7 +133,8 @@ def is_stale(info: dict, rules: Rules) -> bool:
     - another verdict (now in range, the other way, or turn-down switched off): stale;
     - the same verdict made with another aim or budget: stale only if the track now sits outside the range, so a
       target moved a little around a track already in range doesn't send it back;
-    - an old tag without a recipe: stale only if outside the range."""
+    - an old tag without a recipe: stale only if outside the range; one written by an add (it has `from`; adds wrote
+      no recipe until 2026-12-14) never: its aim can't be told, and nothing was kept to make it again from."""
     mode, before, after = info.get("mode"), info.get("lufs_before"), info.get("lufs_after")
     if mode not in (BRING_UP, TURN_DOWN) or before is None or after is None:
         return False
@@ -141,7 +142,7 @@ def is_stale(info: dict, rules: Rules) -> bool:
         return True
     outside = abs(after - rules.target_lufs) > rules.tolerance_lu + 0.05
     if "aim" not in info:
-        return outside
+        return outside and "from" not in info
     if mode == BRING_UP:
         changed = abs(info["aim"] - bring_up_aim(rules)) > 0.05 or abs(info.get("budget", rules.limit_budget_db) - rules.limit_budget_db) > 0.05
     else:

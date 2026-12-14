@@ -46,10 +46,7 @@ Details of every decision live in `docs/DECISIONS.md`; this file only says where
 - The whole library isn't measured yet ("analyse all").
 - Serato's overview waveform may show the old level until re-analysed (cosmetic).
 - Speed (2026-12-14, measured on 6 bring-ups): 2 at a time 145 s, 3 at a time 109 s but +4.2 GB and heavy swapping
-  on the 8 GB Mac: default stays 2 (Settings > tracks mastered at once). **Open, owner to decide**: 7 of 8 bring-ups
-  go through the limiter and the encode twice (the encoded MP3 overshoots −1 dBTP from the −1.3 limiter ceiling by
-  0.3–0.6 dB, so it's redone lower): starting lower (e.g. −1.7) would cut a mastering by about 40% (Grace: 47.7 s);
-  a few tracks would end ~0.3 dB quieter. Also open: adding several files one after the other, not 2 at a time.
+  on the 8 GB Mac: default stays 2 (Settings > tracks mastered at once). Limiter ceiling now −1.7 (owner, 2026-12-14): 7 of 8 bring-ups were made twice at −1.3. Also open: adding several files one after the other, not 2 at a time.
 - Done 2026-12-14: a lossless download's original is kept (redo, undo, Before/After from it). Humble B Flat – Sweet
   Sweetness was added before: its FLAC is in the Trash; it can be attached if the owner puts it back in Downloads.
 - **Rekordbox support**: future feature, researched 2026-12-03, not built: `docs/REKORDBOX.md` (goal, findings, test plan).

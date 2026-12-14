@@ -34,7 +34,7 @@ from masterz.report import REPORTS_DIR, cache_key
 BACKUP_DIR = Path.home() / "Masterz Backup"  # outside ~/Music, so no DJ software imports it by mistake
 LOG_FILE = BACKUP_DIR / "log.jsonl"
 VERSION = 1
-LIMITER_CEILING_DB = -1.3  # before encoding; MP3 encoding adds a little overshoot, checked against Rules.ceiling_dbtp
+LIMITER_CEILING_DB = -1.7  # before encoding; MP3 encoding adds 0.3–0.6 dB of overshoot, checked against Rules.ceiling_dbtp (owner, 2026-12-14: was −1.3, 7 bring-ups of 8 were made twice)
 CEILING_STEP_DB = 0.2  # extra margin when the encoded file overshoots
 MAX_TRIES = 3
 TIMING_WINDOW_S = 20

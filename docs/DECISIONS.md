@@ -781,3 +781,8 @@ demo goes online, **lot 3** later (`v0.3.0`+, with the home dashboard).
   change, and the timing is checked against the current file before it's replaced (`master.from_lossless`).
   **Before/After** plays it. An MP3 is never encoded twice. About 30–60 MB per track. Tracks added before 2026-12-14
   have none (their download went to the Trash).
+- **Limiter ceiling −1.7 dBTP before encoding** (owner, was −1.3): on 8 of the owner's bring-ups, the MP3 encode
+  raised the peaks by 0.3–0.6 dB (−0.9 to −0.7 dBTP), so 7 of 8 went through the limiter and the encode a second
+  time, lower. Starting at −1.7 gives about what the second pass gave, in one pass. Measured on Derek Carr – Grace added
+  as MP3: 47.7 s → 22.5 s (with the measurements saved above), −13.2 → −13.3 LUFS. A track that passed at −1.3 ends ~0.3 dB quieter. The check on the finished file
+  (−1 dBTP, redone lower if over) stays.

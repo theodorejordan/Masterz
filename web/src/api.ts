@@ -92,6 +92,9 @@ export type Job = {
   paths?: string[]; // the tracks the job was given (mastering, restoring, replacing)
   active?: string[]; // the ones being worked on now
   progress?: Record<string, [string, number]>; // mastering: each active track's step and fraction done
+  crate?: string | null; // the crate it was started from
+  queue?: Job[]; // /api/job: the jobs waiting their turn, in order
+  finished?: Job[]; // /api/job: the last jobs that ended
 };
 
 /** The shared analysis queue: every crate opened and "analyse all" add to it; all of them move forward together. */
@@ -193,8 +196,9 @@ export const api = {
   analysis: () => call<Analysis>('GET', '/api/analysis'),
   analyse: (paths: string[], crate: string) => call<Analysis>('POST', '/api/analyse', { paths, crate }),
   analyseLibrary: () => call<Analysis>('POST', '/api/analyse/library'),
-  master: (paths: string[]) => call<Job>('POST', '/api/master', { paths }),
-  undo: (paths: string[]) => call<Job>('POST', '/api/undo', { paths }),
+  master: (paths: string[], crate?: string | null) => call<Job>('POST', '/api/master', { paths, crate }),
+  undo: (paths: string[], crate?: string | null) => call<Job>('POST', '/api/undo', { paths, crate }),
+  dropJob: (id: string) => call<Job | null>('DELETE', `/api/job/${id}`),
   checkReplace: async (path: string, file: File): Promise<ReplaceCheck> => {
     const res = await fetch(`/api/replace/check?path=${encodeURIComponent(path)}`, {
       method: 'POST',
@@ -218,8 +222,8 @@ export const api = {
     call<AddCheck>('POST', `/api/add/check_path?crate=${encodeURIComponent(crate)}&path=${encodeURIComponent(path)}&format=${format}`),
   add: (crate: string, items: { id: string; filename: string }[], format: AddFormat) =>
     call<Job>('POST', '/api/add', { crate, items, format }),
-  replace: (path: string, id: string, filename?: string, repair = false) =>
-    call<Job>('POST', '/api/replace', { path, id, filename, repair }),
+  replace: (path: string, id: string, filename?: string, repair = false, crate?: string | null) =>
+    call<Job>('POST', '/api/replace', { path, id, filename, repair, crate }),
   saveSettings: (s: Pick<Settings, 'target_lufs' | 'turn_down' | 'limit_budget_db' | 'punch_floor_db'> & Partial<Pick<Settings, 'min_bitrate_kbps' | 'target_format' | 'rename_added' | 'rename_format' | 'parallel_tracks'>>) =>
     call<Settings>('PUT', '/api/settings', s),
 };

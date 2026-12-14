@@ -18,7 +18,6 @@ export function AddPanel(props: {
   crate: string;
   files: Source[];
   format: AddFormat;
-  busy: boolean;
   seratoOpen: boolean;
   onAdd: (items: { id: string; filename: string }[]) => void;
   onClose: () => void;
@@ -54,13 +53,13 @@ export function AddPanel(props: {
     };
   }, [props.files]);
 
-  // Add what's queued as soon as no job runs
+  // Add what's checked: it joins the job queue at once
   const checking = rows.some((r) => !r.check && !r.error);
   useEffect(() => {
-    if (checking || props.busy || queued.current.length === 0) return;
+    if (checking || queued.current.length === 0) return;
     props.onAdd(queued.current);
     queued.current = [];
-  }, [checking, props.busy, rows]);
+  }, [checking, rows]);
 
   const decide = (row: Row, add: boolean) => {
     row.settled = true;
@@ -75,7 +74,7 @@ export function AddPanel(props: {
   // Nothing left to decide or to add: the panel goes
   useEffect(() => {
     if (!checking && open.length === 0 && rows.length > 0 && queued.current.length === 0) props.onClose();
-  }, [checking, open.length, rows.length, props.busy]);
+  }, [checking, open.length, rows.length]);
 
   return (
     <div class="mz-add" role="status">

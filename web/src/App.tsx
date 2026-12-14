@@ -36,6 +36,7 @@ export function App() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [filter, setFilter] = useState<Filter>('all');
   const [job, setJob] = useState<Job | null>(null);
+  const busy = !!job?.running || !!job?.queue?.length; // a job running, or some waiting their turn
   const [error, setError] = useState<string | null>(null);
   // The crate being opened: the current view stays, veiled, until its tracks arrive. Only the last click counts.
   const [opening, setOpening] = useState<string | null>(null);
@@ -85,7 +86,11 @@ export function App() {
   useEffect(() => {
     api.crates().then(setCrates).catch((e) => setError(e.message));
     if (location.hash.length > 1) open(decodeURIComponent(location.hash.slice(1))); // a reload keeps the crate
-    api.job().then(setJob);
+    api.job().then((j) => {
+      for (const f of j?.finished ?? []) ended.current.add(f.id); // ended before this page: not shown again
+      if (j && !j.running) ended.current.add(j.id);
+      setJob(j);
+    });
     checkAnalysis();
     const poll = () => api.state().then(setState).catch(() => setState(null));
     poll();
@@ -112,36 +117,42 @@ export function App() {
   useEffect(() => {
     const v = state?.crates_version;
     if (!v) return;
-    if (seenVersion.current && seenVersion.current !== v && !job?.running && !opening) {
+    if (seenVersion.current && seenVersion.current !== v && !busy && !opening) {
       api.crates().then(setCrates).catch(() => {});
       refreshTracks();
     }
-    if (!job?.running && !opening) seenVersion.current = v;
-  }, [state?.crates_version, job?.running, opening]);
+    if (!busy && !opening) seenVersion.current = v;
+  }, [state?.crates_version, busy, opening]);
 
-  // While a job runs, follow it; each track's result reloads the list (a track goes from to do to mastered on its own,
-  // owner 2026-12-07, not when the whole job ends); when it ends, reload the tracks.
-  const seenResults = useRef(0);
+  // While jobs run or wait their turn, follow them; each track's result reloads the list (a track goes from to do to
+  // mastered on its own, owner 2026-12-07, not when the whole job ends); each job that ends reloads the tracks and
+  // shows its failures. The server keeps the last jobs that ended, so one that ends between two looks isn't missed.
+  const seenResults = useRef<{ id: string; n: number }>({ id: '', n: 0 });
+  const ended = useRef(new Set<string>());
   useEffect(() => {
-    if (!job?.running) return;
-    seenResults.current = job.results.length;
+    if (!busy) return;
     const id = setInterval(async () => {
-      const next = await api.job();
+      const next = await api.job().catch(() => null);
+      if (!next) return;
       setJob(next);
-      if (next?.running && next.results.length !== seenResults.current) {
-        seenResults.current = next.results.length;
-        refreshTracks();
+      if (next.running && (next.id !== seenResults.current.id || next.results.length !== seenResults.current.n)) {
+        if (next.results.length) refreshTracks();
+        seenResults.current = { id: next.id, n: next.results.length };
       }
-      if (next && !next.running) {
-        notifyFailures(next);
+      const fresh = (next.finished ?? []).filter((f) => !ended.current.has(f.id));
+      for (const f of fresh) {
+        ended.current.add(f.id);
+        notifyFailures(f);
+      }
+      if (fresh.length) {
         setReloading(true);
         refreshTracks().finally(() => setReloading(false));
         checkAnalysis();
-        if (next.kind === 'add') api.crates().then(setCrates).catch(() => {});
+        if (fresh.some((f) => f.kind === 'add')) api.crates().then(setCrates).catch(() => {});
       }
     }, 1000);
     return () => clearInterval(id);
-  }, [job?.id, job?.running]);
+  }, [busy]);
 
   // While tracks are analysed, follow the queue
   useEffect(() => {
@@ -150,29 +161,13 @@ export function App() {
     return () => clearInterval(id);
   }, [analysis?.running, analysis?.run]);
 
-  // The crate a job was started from: the veil covers that crate only, the others stay open to browse.
-  // Kept for the tab's life, so a reload during the job still knows it.
-  const [jobCrate, setJobCrate] = useState<string | null>(() => {
-    try {
-      return sessionStorage.getItem('masterz.jobCrate');
-    } catch {
-      return null;
-    }
-  });
-  const run = (p: Promise<Job>) => {
-    const from = crate;
-    return p
-      .then((j) => {
-        setJob(j);
-        setJobCrate(from);
-        try {
-          from ? sessionStorage.setItem('masterz.jobCrate', from) : sessionStorage.removeItem('masterz.jobCrate');
-        } catch {
-          /* private window: a reload veils every crate until the job ends */
-        }
-      })
+  // A job joins the queue (owner, 2026-12-14): other crates can be mastered or added to meanwhile, it starts when the
+  // ones before it end. The server says which crate each job came from.
+  const run = (p: Promise<Job>) =>
+    p
+      .then(() => api.job())
+      .then(setJob)
       .catch((e) => setError(e.message));
-  };
 
   const home = () => {
     openSeq.current++;
@@ -233,24 +228,38 @@ export function App() {
   }, [tracks]);
 
   const chosen = tracks.filter((t) => selected.has(t.path));
-  const toMaster = chosen.filter(canMaster);
-  const busy = !!job?.running;
-  // Mastering, restoring, replacing: the rows being worked on say so, the rest of the list stays usable (owner,
-  // 2026-12-07: a veil over 20 tracks to master 2 made no sense). Adding still veils the crate it adds to, whose new
-  // rows aren't there yet. Every other crate can be browsed meanwhile; its buttons wait for the job.
-  const veiled = busy && job?.kind === 'add' && (!jobCrate || jobCrate === crate);
-  const work: Work | null = useMemo(() => {
-    if (!job?.running || job.kind === 'add' || job.kind === 'analyse') return null;
-    const done = new Set(job.results.map((r) => r.path));
-    const active = new Set(job.active ?? []);
-    return {
-      kind: job.kind,
-      active,
-      waiting: new Set((job.paths ?? []).filter((p) => !done.has(p) && !active.has(p))),
-      progress: job.progress ?? {},
+  // Tracks a job running or waiting will still work on: not asked for twice
+  const queued = useMemo(() => {
+    const out = new Set<string>();
+    const left = (j: Job) => {
+      if (j.kind === 'add' || j.kind === 'analyse') return;
+      const done = new Set(j.results.map((r) => r.path));
+      for (const p of j.paths ?? []) if (!done.has(p)) out.add(p);
     };
+    if (job?.running) left(job);
+    for (const q of job?.queue ?? []) left(q);
+    return out;
   }, [job]);
-  const jobPct = job?.running && jobCrate ? { crate: jobCrate, pct: percent(job) } : null;
+  const toMaster = chosen.filter((t) => canMaster(t) && !queued.has(t.path));
+  // Mastered with other settings, but nothing to start again from (a lossless download added in one pass): say so
+  const noOriginal = chosen.filter((t) => statusOf(t) === 'stale' && !t.has_backup);
+  // Mastering, restoring, replacing: the rows being worked on say so, the rest of the list stays usable (owner,
+  // 2026-12-07: a veil over 20 tracks to master 2 made no sense). Adding neither veils the crate nor shows the bottom
+  // bar (owner, 2026-12-14): the line under its crate in the tree says how far, its new rows come in one by one, and
+  // its failures come as notifications.
+  // Tracks of the jobs waiting their turn read "Waiting" too.
+  const work: Work | null = useMemo(() => {
+    if (!queued.size) return null;
+    const writing = job?.running && job.kind !== 'add' && job.kind !== 'analyse';
+    const active = new Set(writing ? job.active ?? [] : []);
+    return {
+      kind: writing ? (job.kind as Work['kind']) : 'master',
+      active,
+      waiting: new Set([...queued].filter((p) => !active.has(p))),
+      progress: (writing && job.progress) || {},
+    };
+  }, [job, queued]);
+  const jobPct = job?.running && job.crate ? { crate: job.crate, pct: percent(job) } : null;
   // What a lossless download becomes: the quality the user aims for (Settings > Quality)
   const format: AddFormat = state?.settings.target_format ?? 'mp3';
   const seratoOpen = !!state?.serato_running;
@@ -321,40 +330,26 @@ export function App() {
     setSelected(next);
   };
 
-  // What veils the crate: a job (mastering…), a crate being opened, or its tracks being analysed
-  const veil = veiled && job
-    ? {
-        title: JOB_VERBS[job.kind],
-        content: (
-          <JobVeil
-            pct={percent(job)}
-            lines={[
-              `${job.done}/${job.total} done${job.current ? ` · ${job.current}` : ''}`,
-              isDemo ? "The list updates when it's finished." : "The list updates when it's finished. Keep Serato closed until then.",
-            ]}
-          />
-        ),
-        delay: false,
-      }
-    : opening
-      ? { title: 'Opening', content: <p>{opening.split('%%').join(' / ')}</p>, delay: true } // a small crate opens in a blink: no flash
-      : waiting
-        ? {
-            title: 'Analysing',
-            content: (
-              <JobVeil
-                pct={entry ? Math.round((entry[0] / Math.max(entry[1], 1)) * 100) : 100}
-                lines={[
-                  `${entry ? `${entry[0]}/${entry[1]}` : `${pending.length}`} done${measuringHere.length ? ` · ${measuringHere[0]}` : ''}`,
-                  analysis && entry && analysis.total > entry[1]
-                    ? 'Other crates are analysed at the same time. Once only per track, then it opens instantly.'
-                    : "Tracks measured for the first time: once only, then it's instant.",
-                ]}
-              />
-            ),
-            delay: false,
-          }
-        : null;
+  // What veils the crate: a crate being opened, or its tracks being analysed
+  const veil = opening
+    ? { title: 'Opening', content: <p>{opening.split('%%').join(' / ')}</p>, delay: true } // a small crate opens in a blink: no flash
+    : waiting
+      ? {
+          title: 'Analysing',
+          content: (
+            <JobVeil
+              pct={entry ? Math.round((entry[0] / Math.max(entry[1], 1)) * 100) : 100}
+              lines={[
+                `${entry ? `${entry[0]}/${entry[1]}` : `${pending.length}`} done${measuringHere.length ? ` · ${measuringHere[0]}` : ''}`,
+                analysis && entry && analysis.total > entry[1]
+                  ? 'Other crates are analysed at the same time. Once only per track, then it opens instantly.'
+                  : "Tracks measured for the first time: once only, then it's instant.",
+              ]}
+            />
+          ),
+          delay: false,
+        }
+      : null;
 
   return (
     <div class="app" data-bare={bare || undefined}>
@@ -453,13 +448,13 @@ export function App() {
         <main
           class={dropOver ? 'main main-drop' : 'main'}
           onDragOver={(e) => {
-            if (!crate || busy || isDemo || !e.dataTransfer?.types.includes('Files')) return;
+            if (!crate || isDemo || !e.dataTransfer?.types.includes('Files')) return;
             e.preventDefault();
             setDropOver(true);
           }}
           onDragLeave={(e) => e.currentTarget === e.target && setDropOver(false)}
           onDrop={(e) => {
-            if (!crate || busy || isDemo) return;
+            if (!crate || isDemo) return;
             e.preventDefault();
             setDropOver(false);
             const files = [...(e.dataTransfer?.files ?? [])];
@@ -506,7 +501,7 @@ export function App() {
                     Add tracks
                   </UnavailableButton>
                 ) : <Button
-                  disabled={busy || !!adding || picking}
+                  disabled={!!adding || picking}
                   title="Pick downloaded tracks (or drop them on the list): title and artist in caps, mastered, put in this crate"
                   onClick={() => {
                     setPicking(true);
@@ -525,9 +520,11 @@ export function App() {
                 {/* No Undo in the toolbar (owner, 2026-12-07): it's on each row, and in the open row */}
                 <Button
                   variant="primary"
-                  disabled={busy || seratoOpen || toMaster.length === 0}
-                  title={seratoOpen ? 'Serato is open: close it first' : undefined}
-                  onClick={() => run(api.master(toMaster.map((t) => t.path)))}
+                  disabled={seratoOpen || toMaster.length === 0}
+                  title={seratoOpen ? 'Serato is open: close it first' : noOriginal.length
+                    ? `${noOriginal.length === 1 ? noOriginal[0].name : `${noOriginal.length} tracks`}: can't be made again, no original was kept (added and mastered in one pass)`
+                    : undefined}
+                  onClick={() => run(api.master(toMaster.map((t) => t.path), crate))}
                 >
                   Master{toMaster.length ? ` ${toMaster.length}` : ''}
                 </Button>
@@ -539,7 +536,6 @@ export function App() {
                   crate={crate}
                   files={adding}
                   format={format}
-                  busy={busy}
                   seratoOpen={seratoOpen}
                   onAdd={(items) => run(api.add(crate, items, format))}
                   onClose={() => setAdding(null)}
@@ -553,11 +549,11 @@ export function App() {
                   selected={selected}
                   onToggle={toggle}
                   onToggleAll={(all) => setSelected(new Set(all ? shown.map((t) => t.path) : []))}
-                  canWrite={!busy && !seratoOpen}
-                  why={seratoOpen ? 'Serato is open: close it first' : 'Wait for the job to finish'}
-                  onReplace={(path, id, filename, repair) => run(api.replace(path, id, filename, repair))}
-                  onUndo={(path) => run(api.undo([path]))}
-                  onMaster={(path) => run(api.master([path]))}
+                  canWrite={!seratoOpen}
+                  why="Serato is open: close it first"
+                  onReplace={(path, id, filename, repair) => run(api.replace(path, id, filename, repair, crate))}
+                  onUndo={(path) => run(api.undo([path], crate))}
+                  onMaster={(path) => run(api.master([path], crate))}
                   work={work}
                   demo={isDemo}
                   onOpenCrate={open}
@@ -585,7 +581,7 @@ export function App() {
       <Notifications />
       {/* A job's progress shows here (and on its rows), unless it veils the crate; analysis shows in the veil and the
           crate tree, never here: once done, here only if some tracks failed */}
-      {job && (!job.running || !veiled) ? (
+      {job && job.kind !== 'add' ? (
         <JobBar
           job={job}
           onClose={() => setJob(null)}
@@ -653,6 +649,10 @@ function JobVeil(props: { pct: number; lines: string[] }) {
   );
 }
 
+/** A job waiting its turn, in a few words: "mastering 3 in House". */
+const queuedLabel = (j: Job) =>
+  `${JOB_VERBS[j.kind].toLowerCase()} ${j.total}${j.crate ? ` in ${j.crate.split('%%').pop()}` : ''}`;
+
 function JobBar(props: { job: Job; onClose: () => void; hint?: string }) {
   const { job } = props;
   const failed = job.results.filter((r) => !r.ok);
@@ -678,6 +678,7 @@ function JobBar(props: { job: Job; onClose: () => void; hint?: string }) {
           <span>
             {JOB_VERBS[job.kind]} {Math.min(job.total, job.done + (job.kind === 'analyse' ? 0 : 1))}/{job.total}
             {job.current && <span class="mz-muted"> · {job.current}</span>}
+            {(job.queue?.length ?? 0) > 0 && <span class="mz-muted"> · then {job.queue!.map(queuedLabel).join(', ')}</span>}
             {props.hint && <span class="mz-muted"> · {props.hint}</span>}
           </span>
         ) : (

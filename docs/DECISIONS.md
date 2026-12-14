@@ -743,3 +743,34 @@ demo goes online, **lot 3** later (`v0.3.0`+, with the home dashboard).
   Older measurements get their id in the background when the app starts, if the file hasn't changed since.
 - The dialog is built by hand on BeastUI's `b-modal` classes (`web/src/SeratoGate.tsx`): BeastUI's `Modal` always
   closes. Logged as BeastUI #31 (a `dismissible={false}` option).
+
+## Job queue, adding fixes (owner, 2026-12-14)
+
+- **Jobs queue up** (owner, option A): mastering, restoring, replacing and adding are never refused because another job
+  runs; they wait their turn, one runs at a time (memory on an 8 GB Mac), the next starts as the one before ends
+  (`server.py`: `queues`, `work_through`). Other crates can be mastered or added to meanwhile; buttons are no longer
+  greyed by a job. A track a job running or waiting will still work on can't be asked for twice (409 "already in the
+  queue"); its row reads "Waiting". A job waiting can be taken out (`DELETE /api/job/<id>`, no button yet). The bar
+  at the bottom says what comes next ("then mastering 3 in House"). `/api/job` gives the job running (or the last
+  one), the queue and the last 10 that ended, so the app shows every job's failures even if two end between looks.
+  Settings are read when a job's turn comes, not when it's asked for.
+- **Serato and the queue** (agreed with the Serato-modal work): Serato opened stops the running job (as above); the
+  jobs waiting that write tracks (master, undo, replace) wait while Serato is open or the library is being read again.
+- **Adding shows only the line under its crate** (owner): no veil over the crate, no bar at the bottom; the new rows
+  come in one by one, failures come as notifications.
+- **An open track closes when it leaves the screen** (owner): another crate, another filter, or its status moved it
+  out of the list (mastered from "to do"): it doesn't come back open.
+- **A lossless download mastered in one pass read "settings changed" right away** (bug): its Masterz tag had no
+  recipe (aim, budget), so it was judged on its result alone, and a bring-up that stopped short of the range (limiting
+  budget reached: Humble B Flat – Sweet Sweetness −14.5 → −12.4) looked stale, with Master greyed (no original kept to
+  start from). The recipe is now written; tags written by an add before that (they have `from`) are never stale.
+  Master's tooltip says when checked tracks can't be made again.
+- **The download goes to the Trash, the file only** (owner): the exact file picked in the Mac's dialog, when it is in
+  Downloads (subfolders too: an album unzipped there) or Soulseek's downloads, never elsewhere (a file picked from the
+  library stays). Its folder stays in Downloads. Dropped files are still found by name and bytes, in Downloads'
+  subfolders too. (Soulseek's empty folders still go, as decided on 2026-11-19.)
+- **Add tracks opens where the last file was picked** (owner), or the nearest folder above it still there
+  (`reports/last_pick.txt`); the first time, Soulseek's downloads or Downloads.
+- **Adding measures once** (2026-12-14): the check's measurement is reused by the add, and a copied file isn't measured
+  again (tags don't change a measurement). Timed on Derek Carr – Grace (7 min): MP3 47.7 s, FLAC 77.5 s before; 5
+  measurements of 2.6 s each, 2 of them saved for each.

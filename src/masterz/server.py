@@ -275,10 +275,11 @@ def put_folders(body: dict) -> dict:
 # Jobs
 
 class Job:
-    def __init__(self, kind: str, paths: list[Path]):
+    def __init__(self, kind: str, paths: list[Path], crate: str | None = None):
         self.id = uuid.uuid4().hex[:8]
         self.kind = kind
         self.paths = paths
+        self.crate = crate  # the crate it was started from (the app shows its progress under it)
         self.done = 0
         self.current: str | None = None
         self.results: list[dict] = []  # {path, ok, message}
@@ -287,6 +288,8 @@ class Job:
         self.pool: list[tuple[Future, str]] = []  # mastering: the futures in the order they were sent to the pool
         self.progress: MutableMapping = {}  # path: (step, fraction), written by the worker mastering it
         self.workers = DEMO_WORKERS if DEMO else load_rules().parallel_tracks  # tracks mastered at once, set when it starts
+        self.work = None  # what it does, called with the job once its turn comes
+        self.context: contextvars.Context | None = None  # the session of the request that queued it
         self.stopped: str | None = None  # why the job was stopped (Serato opened)
 
     def stop(self, why: str) -> None:
@@ -302,7 +305,7 @@ class Job:
         return sorted(self.active | set(running))
 
     def to_dict(self) -> dict:
-        return {"id": self.id, "kind": self.kind, "total": len(self.paths), "done": self.done,
+        return {"id": self.id, "kind": self.kind, "crate": self.crate, "total": len(self.paths), "done": self.done,
                 "current": self.current, "results": self.results, "running": self.running,
                 "paths": [str(p) for p in self.paths], "active": self.working_on() if self.running else [],
                 "progress": self.steps() if self.running else {}}
@@ -316,51 +319,142 @@ class Job:
         return {p: list(seen[p]) for p in self.working_on() if p in seen}
 
 
-jobs: dict[Path | None, Job] = {}  # by demo session (None: the app)
+# Jobs queue up (owner, 2026-12-14): mastering, restoring, replacing, adding. One runs at a time (memory: an 8 GB Mac),
+# the next starts as it ends. A job that writes tracks waits while Serato is open or the library is being read again.
+jobs: dict[Path | None, Job] = {}  # by demo session (None: the app): the job running, or the last one that ran
+queues: dict[Path | None, list[Job]] = {}  # the jobs waiting their turn, in order
+finished: dict[Path | None, list[Job]] = {}  # the last ones that ended, for the app to show their results
+runners: set[Path | None] = set()  # sessions whose queue is being worked through
 job_lock = threading.Lock()
+FINISHED_KEPT = 10
+NEEDS_SERATO_CLOSED = {"master", "undo", "replace"}  # adding writes a new file only, and waits for Serato to fill its crate
 
 
 def running() -> bool:
-    j = jobs.get(workdir.session())
-    return bool(j and j.running)
-
-
-def start(kind: str, paths: list[Path], work) -> dict:
+    """A job running or waiting its turn."""
     session = workdir.session()
-    with job_lock:
-        if running():
-            raise HTTPException(409, "another job is running")
-        current = jobs[session] = Job(kind, paths)
-    if session is not None and sessions:
-        sessions.busy.add(session.name)
+    j = jobs.get(session)
+    return bool(j and j.running) or bool(queues.get(session))
 
-    def run():
+
+def queued_paths() -> set[Path]:
+    """Tracks a job running or waiting will still work on: not asked for twice."""
+    session = workdir.session()
+    out: set[Path] = set()
+    j = jobs.get(session)
+    if j and j.running and j.kind != "add":
+        done = {r["path"] for r in j.results}
+        out |= {p for p in j.paths if str(p) not in done}
+    for q in queues.get(session, []):
+        if q.kind != "add":
+            out |= set(q.paths)
+    return out
+
+
+def not_queued(paths: list[Path]) -> list[Path]:
+    """The tracks asked for that no job will work on yet; none left: refused."""
+    taken = queued_paths()
+    left = [p for p in paths if p not in taken]
+    if not left:
+        raise HTTPException(409, "already in the queue")
+    return left
+
+
+def wait_for_serato(j: Job) -> None:
+    """Serato open, or the library being read again after it closed: the job waits (SeratoWatch)."""
+    while not DEMO and (serato_watch.open or serato_watch.reading):
+        j.current = "waiting for Serato to close"
+        time.sleep(SERATO_POLL_S)
+    j.current = None
+
+
+def run_job(j: Job) -> None:
+    session = workdir.session()
+    try:
+        if DEMO:
+            if not demo_slot.acquire(blocking=False):
+                j.current = "waiting for another visitor's job"
+                demo_slot.acquire()
+            j.current = None
         try:
-            if DEMO:
-                if not demo_slot.acquire(blocking=False):
-                    current.current = "waiting for another visitor's job"
-                    demo_slot.acquire()
-                current.current = None
-            work(current)
+            if j.kind in NEEDS_SERATO_CLOSED:
+                wait_for_serato(j)
+            j.workers = DEMO_WORKERS if DEMO else load_rules().parallel_tracks  # as set when its turn comes
+            j.work(j)
         except Exception as e:  # a crash must end the job, not leave it "running" forever
-            current.results.append({"path": None, "ok": False, "message": str(e)})
+            j.results.append({"path": None, "ok": False, "message": str(e)})
         finally:
             if DEMO:
                 demo_slot.release()
-            if session is not None and sessions:
-                sessions.busy.discard(session.name)
-            current.current = None
-            current.running = False
+    finally:
+        j.current = None
+        j.work = None
+        with job_lock:
+            j.running = False
+            done = finished.setdefault(session, [])
+            done.append(j)
+            del done[:-FINISHED_KEPT]
+            following = queues.get(session)
+            if following:
+                jobs[session] = following.pop(0)  # at once: the app never sees a gap between two jobs
 
-    # the job's thread works in the session of the request that started it
-    threading.Thread(target=contextvars.copy_context().run, args=(run,), daemon=True).start()
-    return current.to_dict()
+
+def work_through(session: Path | None) -> None:
+    """Run the session's jobs one after the other, until none is left."""
+    while True:
+        with job_lock:
+            j = jobs.get(session)
+            if not (j and j.running and j.work):
+                runners.discard(session)  # in the lock: a job queued from now on starts a new runner
+                if session is not None and sessions:
+                    sessions.busy.discard(session.name)
+                return
+        j.context.run(run_job, j)  # never raises: run_job keeps a crash as the job's result
+
+
+def start(kind: str, paths: list[Path], work, crate: str | None = None) -> dict:
+    """Queue a job; it starts at once if nothing else runs."""
+    session = workdir.session()
+    j = Job(kind, paths, crate)
+    j.work = work
+    j.context = contextvars.copy_context()  # the job works in the session of the request that queued it
+    with job_lock:
+        current = jobs.get(session)
+        if current and current.running:
+            queues.setdefault(session, []).append(j)
+        else:
+            jobs[session] = j
+        start_runner = session not in runners
+        runners.add(session)
+        if session is not None and sessions:
+            sessions.busy.add(session.name)
+    if start_runner:
+        threading.Thread(target=work_through, args=(session,), daemon=True).start()
+    return j.to_dict()
 
 
 @app.get("/api/job")
 def get_job() -> dict | None:
-    j = jobs.get(workdir.session())
-    return j.to_dict() if j else None
+    """The job running (or the last one), the ones waiting their turn, and the last ones that ended."""
+    session = workdir.session()
+    with job_lock:
+        j = jobs.get(session)
+        queue = [q.to_dict() for q in queues.get(session, [])]
+        ended = [f.to_dict() for f in finished.get(session, [])]
+    return j.to_dict() | {"queue": queue, "finished": ended} if j else None
+
+
+@app.delete("/api/job/{job_id}")
+def drop_job(job_id: str) -> dict | None:
+    """Take a job out of the queue, before its turn."""
+    session = workdir.session()
+    with job_lock:
+        queue = queues.get(session, [])
+        kept = [q for q in queue if q.id != job_id]
+        if len(kept) == len(queue):
+            raise HTTPException(404, "not in the queue (it may have started)")
+        queues[session] = kept
+    return get_job()
 
 
 # Crates and tracks
@@ -444,6 +538,10 @@ class PathsIn(BaseModel):
     paths: list[str]
 
 
+class JobIn(PathsIn):
+    crate: str | None = None  # the crate it's started from
+
+
 class AnalyseIn(PathsIn):
     crate: str
 
@@ -521,13 +619,13 @@ def analyse_library() -> dict:
 
 
 @app.post("/api/master")
-def master(body: PathsIn) -> dict:
+def master(body: JobIn) -> dict:
     if mastering.serato_running():
         raise HTTPException(409, "Serato is open: close it first")
-    paths = [Path(p) for p in body.paths]
-    rules = load_rules()
+    paths = not_queued([Path(p) for p in body.paths])
 
     def work(j: Job):
+        rules = load_rules()  # the settings when its turn comes
         measured, errors = measure_all(paths)
         j.results += [{"path": None, "ok": False, "message": e} for e in errors]
         j.current = f"{len(measured)} tracks, {j.workers} at a time"
@@ -564,14 +662,14 @@ def master(body: PathsIn) -> dict:
                 j.current = path.stem
         j.progress = {}  # the shared dict is gone with its manager
 
-    return start("master", paths, work)
+    return start("master", paths, work, body.crate)
 
 
 @app.post("/api/undo")
-def undo(body: PathsIn) -> dict:
+def undo(body: JobIn) -> dict:
     if mastering.serato_running():
         raise HTTPException(409, "Serato is open: close it first")
-    paths = [Path(p) for p in body.paths]
+    paths = not_queued([Path(p) for p in body.paths])
 
     def work(j: Job):
         for path in paths:
@@ -589,7 +687,7 @@ def undo(body: PathsIn) -> dict:
                 j.results.append({"path": str(path), "ok": False, "message": str(e)})
             j.done += 1
 
-    return start("undo", paths, work)
+    return start("undo", paths, work, body.crate)
 
 
 # Replace a track by a better copy (dropped in the app): check first, nothing written; then replace and master
@@ -639,20 +737,21 @@ class ReplaceIn(BaseModel):
     id: str
     filename: str | None = None  # the dropped file's name: its copy in ~/Downloads goes to the Trash once replaced
     repair: bool = False  # the owner accepted the repair proposed by the check
+    crate: str | None = None  # the crate it's started from
 
 
 @app.post("/api/replace")
 def replace_apply(body: ReplaceIn) -> dict:
     if mastering.serato_running():
         raise HTTPException(409, "Serato is open: close it first")
-    path = crate_track(body.path)
+    path = not_queued([crate_track(body.path)])[0]
     found = [f for f in replacing.incoming_dir().glob(f"{body.id}.*") if body.id.isalnum()]
     if not found:
         raise HTTPException(404, "the dropped file is gone: drop it again")
     new = found[0]
-    rules = load_rules()
 
     def work(j: Job):
+        rules = load_rules()
         j.current = path.stem
         j.active = {str(path)}
         measured, errors = measure_all([path])
@@ -689,7 +788,7 @@ def replace_apply(body: ReplaceIn) -> dict:
         j.results.append({"path": str(path), "ok": True, "message": message})
         j.done = 1
 
-    return start("replace", [path], work)
+    return start("replace", [path], work, body.crate)
 
 
 # Add a downloaded track to a crate: check it first (quality, duplicate), nothing written; then add and master
@@ -725,6 +824,7 @@ async def add_check(crate: str, request: Request, format: str = "mp3") -> dict:
 
 
 picked_files: set[Path] = set()  # chosen in the Mac's dialog: the only paths check_path reads
+picked_source: dict[str, Path] = {}  # a checked file's id: where it was picked, the file that goes to the Trash once added
 
 
 @app.post("/api/add/pick")
@@ -749,6 +849,8 @@ async def add_check_path(crate: str, path: str, format: str = "mp3") -> dict:
     result = asdict(await run_in_threadpool(adding.check, new, source.name, load_rules(), None, format))
     if not result["ok"]:
         new.unlink(missing_ok=True)
+    else:
+        picked_source[drop_id] = source
     return result | {"id": drop_id if result["ok"] else None, "filename": source.name}
 
 
@@ -771,11 +873,11 @@ def add_apply(body: AddIn) -> dict:
         found = [f for f in replacing.incoming_dir().glob(f"{item.id}.*") if item.id.isalnum()]
         if not found:
             raise HTTPException(404, f"{item.filename} is gone: pick it again")
-        files.append((found[0], Path(item.filename).name))
-    rules = load_rules()
+        files.append((found[0], Path(item.filename).name, picked_source.pop(item.id, None)))
 
     def work(j: Job):
-        for incoming, filename in files:
+        rules = load_rules()
+        for incoming, filename, source in files:
             j.current = Path(filename).stem
             try:
                 added = adding.add_track(incoming, filename, rules, None, body.format)
@@ -783,7 +885,7 @@ def add_apply(body: AddIn) -> dict:
                 j.results.append({"path": None, "ok": False, "message": f"{filename}: not added: {e}"})
                 j.done += 1
                 continue
-            trashed = adding.trash_download(filename, incoming)
+            trashed = adding.trash_download(filename, incoming, source)
             incoming.unlink(missing_ok=True)
             adding.queue(body.crate, Path(added.path))
             j.results.append({"path": added.path, "ok": True,
@@ -793,7 +895,7 @@ def add_apply(body: AddIn) -> dict:
             if not item["ok"]:
                 j.results.append({"path": item["path"], "ok": False, "message": f"not put in the crate: {item['message']}"})
 
-    return start("add", [f for f, _ in files], work)
+    return start("add", [f for f, _, _ in files], work, body.crate)
 
 
 # Listening: waveform and audio of a track (the current file, or the original from the backup)

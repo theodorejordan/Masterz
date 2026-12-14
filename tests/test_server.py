@@ -248,3 +248,58 @@ def test_serato_opened_stops_the_job_and_closed_reads_the_library_again(tmp_path
     assert not state["serato_running"] and state["serato_reading"] is None
     assert measured == []  # found again by its audio, not measured
     assert report.cache_key(track) in report.load_cache()
+
+
+def test_jobs_queue_up(monkeypatch):
+    """Jobs wait their turn, one at a time (owner, 2026-12-14); a track isn't queued twice; one waiting can be dropped;
+    a job that writes tracks waits while Serato is open."""
+    import threading
+    import time
+    from pathlib import Path
+
+    from fastapi import HTTPException
+
+    for name in ("jobs", "queues", "finished"):
+        monkeypatch.setattr(server, name, {})
+    monkeypatch.setattr(server, "runners", set())
+    watch = server.SeratoWatch()
+    monkeypatch.setattr(server, "serato_watch", watch)
+    monkeypatch.setattr(server, "SERATO_POLL_S", 0.05)
+    client = TestClient(server.app)
+    gate, order = threading.Event(), []
+
+    def work(name, wait=False):
+        def run(j):
+            if wait:
+                gate.wait(5)
+            order.append(name)
+        return run
+
+    a = server.start("master", [Path("/a.mp3")], work("a", wait=True), "House")
+    b = server.start("add", [Path("/in.mp3")], work("b"), "House")
+    c = server.start("undo", [Path("/c.mp3")], work("c"))
+    j = client.get("/api/job").json()
+    assert j["id"] == a["id"] and j["running"] and j["crate"] == "House"
+    assert [q["id"] for q in j["queue"]] == [b["id"], c["id"]]
+    try:
+        server.not_queued([Path("/a.mp3"), Path("/c.mp3")])
+        raise AssertionError("queued twice")
+    except HTTPException as e:
+        assert e.status_code == 409
+    assert server.not_queued([Path("/a.mp3"), Path("/d.mp3")]) == [Path("/d.mp3")]
+    assert [q["id"] for q in client.delete(f"/api/job/{c['id']}").json()["queue"]] == [b["id"]]
+    gate.set()
+    while (j := client.get("/api/job").json())["running"]:
+        time.sleep(0.02)
+    assert order == ["a", "b"] and j["id"] == b["id"]
+    assert [f["id"] for f in j["finished"]] == [a["id"], b["id"]]
+
+    watch.open = True  # Serato open: mastering waits
+    d = server.start("master", [Path("/d.mp3")], work("d"))
+    time.sleep(0.2)
+    j = client.get("/api/job").json()
+    assert j["id"] == d["id"] and j["running"] and j["current"] == "waiting for Serato to close" and order == ["a", "b"]
+    watch.open = False
+    while client.get("/api/job").json()["running"]:
+        time.sleep(0.02)
+    assert order == ["a", "b", "d"]

@@ -27,7 +27,7 @@ from pathlib import Path
 
 from masterz import audio_io, folders, serato, tags, workdir
 from masterz import master as mastering
-from masterz.classify import TURN_DOWN, Rules, classify, recipe
+from masterz.classify import Rules, classify
 from masterz.measure import Measurement, measure
 from masterz.report import REPORTS_DIR, cache_key, remember
 
@@ -178,10 +178,6 @@ def tag_from(source: Path, work: Path) -> bytes:
         work.unlink(missing_ok=True)
 
 
-def mp3_sample_rate(rate: int) -> int:
-    return rate if rate in (44100, 48000) else 44100 if rate % 44100 == 0 else 48000
-
-
 # Checking a download (reads only)
 
 def library_names() -> dict[str, Path]:
@@ -269,41 +265,6 @@ def _master_message(outcome: str, value, dest: Path, rules: Rules) -> str:
     return f"mastering failed: {value}"
 
 
-def encode_once(source: Path, m: Measurement, rules: Rules, tmp: Path) -> tuple[dict | None, str, Measurement | None]:
-    """A non-MP3 download written as MP3 320k with its mastering applied first: one encode only (owner, 2026-11-19).
-    (Masterz mark or None, what was done, the MP3's measurement when it was made). `tmp` gets the MP3, without tags."""
-    v = classify(m, rules)
-    rate = mp3_sample_rate(m.sample_rate)
-    audio, _ = audio_io.decode(source, rate)
-    work = tmp.with_name(tmp.name + ".lame")
-    if v.redownload or not v.touched:
-        tmp.write_bytes(audio_io.encode_mp3(audio, rate, True, work))
-        return None, "on the re-download list, not mastered" if v.redownload else f"{m.lufs:.1f} LUFS: nothing to do", None
-    if v.verdict == TURN_DOWN:
-        gain, reduction = v.gain_db, 0.0
-        tmp.write_bytes(audio_io.encode_mp3(audio * 10 ** (gain / 20), rate, True, work))
-        after = measure(tmp)
-    else:
-        ceiling = mastering.LIMITER_CEILING_DB
-        for _ in range(mastering.MAX_TRIES):
-            try:
-                out, gain, reduction = mastering.bring_up_audio(audio, rate, v.gain_db, rules, ceiling)
-            except mastering.LeftAlone as e:
-                tmp.write_bytes(audio_io.encode_mp3(audio, rate, True, work))
-                return None, f"left as is: {e}", None
-            tmp.write_bytes(audio_io.encode_mp3(out, rate, True, work))
-            after = measure(tmp)
-            if after.true_peak <= rules.ceiling_dbtp:
-                break
-            ceiling -= after.true_peak - rules.ceiling_dbtp + mastering.CEILING_STEP_DB
-        else:
-            raise AddError(f"true peak {after.true_peak} dBTP stays above {rules.ceiling_dbtp}")
-    info = {"v": mastering.VERSION, "mode": v.verdict, "gain": round(gain, 2), "limit": round(reduction, 2),
-            "lufs_before": m.lufs, "lufs_after": after.lufs, "date": datetime.now().isoformat(timespec="seconds"),
-            "from": m.quality, **recipe(v.verdict, m.plr < rules.dense_plr, rules)}  # the recipe: see classify.is_stale
-    return info, f"mastered {m.lufs:.1f} → {after.lufs:.1f} LUFS", after
-
-
 def to_pcm(source: Path, m: Measurement, tmp: Path, suffix: str) -> None:
     """A lossless download as WAV or AIFF (16-bit stays 16, the rest 24-bit), its tags in the file's ID3 chunk."""
     bits = "16" if m.codec.endswith("16le") or m.codec.endswith("16be") else "24"
@@ -330,7 +291,7 @@ def add_track(incoming: Path, filename: str, rules: Rules = Rules(), folder: Pat
         if dest.suffix.lower() == source_suffix:
             shutil.copyfile(incoming, tmp)  # mastered in place below, like any track
         elif dest.suffix == ".mp3":
-            info, done, after = encode_once(incoming, m, rules, tmp)
+            info, done, after = mastering.encode_once(incoming, m, rules, tmp)
             tag = tag_from(incoming, tmp.with_name(tmp.name + ".tag"))
             tmp.write_bytes(tag + tmp.read_bytes())
         else:
@@ -342,6 +303,8 @@ def add_track(incoming: Path, filename: str, rules: Rules = Rules(), folder: Pat
         os.replace(tmp, dest)
     finally:
         tmp.unlink(missing_ok=True)
+    if info and is_lossless(m.codec):  # mastered in one pass: its lossless original is kept, to redo or undo from
+        mastering.keep_lossless(dest, incoming)
     with open(mastering.log_file(), "a") as f:
         f.write(json.dumps({"action": "add", "path": str(dest), "from": filename, "mastered": info,
                             "date": datetime.now().isoformat(timespec="seconds")}) + "\n")

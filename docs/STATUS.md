@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-14 (Serato open blocks the app, closed reads the library again; a track Serato only retagged isn't measured again; jobs queue up; adding fixes: no veil, the file only to the Trash, the dialog opens on the last folder, measured once). Update this file whenever a step starts or ends, or a discussion is settled.
+Last updated: 2026-12-14 (Serato open blocks the app, closed reads the library again; a track Serato only retagged isn't measured again; jobs queue up; adding fixes: no veil, the file only to the Trash, the dialog opens on the last folder, measured once; a lossless download's original is kept). Update this file whenever a step starts or ends, or a discussion is settled.
 Details of every decision live in `docs/DECISIONS.md`; this file only says where we are and what is next.
 
 ## Roadmap
@@ -50,8 +50,8 @@ Details of every decision live in `docs/DECISIONS.md`; this file only says where
   go through the limiter and the encode twice (the encoded MP3 overshoots −1 dBTP from the −1.3 limiter ceiling by
   0.3–0.6 dB, so it's redone lower): starting lower (e.g. −1.7) would cut a mastering by about 40% (Grace: 47.7 s);
   a few tracks would end ~0.3 dB quieter. Also open: adding several files one after the other, not 2 at a time.
-- Open, owner to decide: keep the original of a lossless download added and mastered in one pass (a FLAC), so it can
-  be made again and undone; today none is kept (the download goes to the Trash).
+- Done 2026-12-14: a lossless download's original is kept (redo, undo, Before/After from it). Humble B Flat – Sweet
+  Sweetness was added before: its FLAC is in the Trash; it can be attached if the owner puts it back in Downloads.
 - **Rekordbox support**: future feature, researched 2026-12-03, not built: `docs/REKORDBOX.md` (goal, findings, test plan).
 - Ideas, not planned: FLAC and M4A, Serato manual gain reset, an overnight
   whole-library run, Rekordbox/USB check.

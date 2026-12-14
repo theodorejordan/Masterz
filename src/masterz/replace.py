@@ -299,7 +299,7 @@ def undo_step(path: Path) -> str:
     if mastering.serato_running():
         raise mastering.MasterzError("Serato is open: close it first")
     backup = replaced_path(path)
-    if mastering.backup_path(path).exists() and (tags.read_masterz(path) or not backup.exists()):
+    if mastering.has_original(path) and (tags.read_masterz(path) or not backup.exists()):
         mastering.undo(path)
         return "original restored" if not backup.exists() else "new copy restored, not mastered"
     if not backup.exists():

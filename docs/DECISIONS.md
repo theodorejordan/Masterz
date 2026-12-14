@@ -774,3 +774,10 @@ demo goes online, **lot 3** later (`v0.3.0`+, with the home dashboard).
 - **Adding measures once** (2026-12-14): the check's measurement is reused by the add, and a copied file isn't measured
   again (tags don't change a measurement). Timed on Derek Carr – Grace (7 min): MP3 47.7 s, FLAC 77.5 s before; 5
   measurements of 2.6 s each, 2 of them saved for each.
+- **The lossless original is kept** (owner, option A): a lossless download (FLAC, WAV, ALAC) added as MP3 and mastered
+  in one pass is kept in the backup folder, beside where an MP3's backup would be (`X.mp3.flac`). **Redo** (settings
+  changed) decodes it, masters with the new settings and encodes once; **Undo** encodes it again without mastering.
+  Either way the MP3's tag is kept byte for byte (cues, play count…), only the Masterz mark and Serato's auto-gain
+  change, and the timing is checked against the current file before it's replaced (`master.from_lossless`).
+  **Before/After** plays it. An MP3 is never encoded twice. About 30–60 MB per track. Tracks added before 2026-12-14
+  have none (their download went to the Trash).

@@ -509,7 +509,7 @@ def track_row(path: Path, cache: dict, rules: Rules, left_alone: dict, crates: d
     row["masterz"] = tags.read_masterz(path)
     row["stale"] = bool(row["masterz"]) and is_stale(row["masterz"], rules)  # made with settings that are no longer these
     row["left_alone"] = mastering.left_alone_reason(path, rules, left_alone)
-    row["has_backup"] = mastering.backup_path(path).exists()
+    row["has_backup"] = mastering.has_original(path)
     row["replaced"] = replacing.replaced_path(path).exists()
     cached = cache.get(cache_key(path))
     if cached:
@@ -913,7 +913,8 @@ def audio_file(path: str, source: str) -> Path:
     p = Path(path)
     if p not in crate_track_set():
         raise HTTPException(404, "not a track of a Serato crate")
-    f = mastering.backup_path(p) if source == "before" else p
+    # before: the backup, or the lossless original an MP3 was made from in one pass
+    f = (mastering.backup_path(p) if mastering.backup_path(p).exists() else mastering.lossless_backup(p) or mastering.backup_path(p)) if source == "before" else p
     if not f.exists():
         raise HTTPException(404, "no such file" if source != "before" else "no backup for this track")
     return f

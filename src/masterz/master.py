@@ -17,7 +17,7 @@ import subprocess
 from collections.abc import Callable, MutableMapping
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime
 from pathlib import Path
 
@@ -311,6 +311,131 @@ def master_one(path: Path, m: Measurement, v: Verdict, rules: Rules, serato_know
         return "failed", str(e)
 
 
+def mp3_sample_rate(rate: int) -> int:
+    return rate if rate in (44100, 48000) else 44100 if rate % 44100 == 0 else 48000
+
+
+def encode_once(source: Path, m: Measurement, rules: Rules, tmp: Path) -> tuple[dict | None, str, Measurement | None]:
+    """A lossless file written as MP3 320k with its mastering applied first: one encode only (owner, 2026-11-19): a
+    download added, or a track made again from its lossless original (`from_lossless`).
+    (Masterz mark or None, what was done, the MP3's measurement when it was made). `tmp` gets the MP3, without tags."""
+    v = classify(m, rules)
+    rate = mp3_sample_rate(m.sample_rate)
+    audio, _ = audio_io.decode(source, rate)
+    work = tmp.with_name(tmp.name + ".lame")
+    if v.redownload or not v.touched:
+        tmp.write_bytes(audio_io.encode_mp3(audio, rate, True, work))
+        return None, "on the re-download list, not mastered" if v.redownload else f"{m.lufs:.1f} LUFS: nothing to do", None
+    if v.verdict == TURN_DOWN:
+        gain, reduction = v.gain_db, 0.0
+        tmp.write_bytes(audio_io.encode_mp3(audio * 10 ** (gain / 20), rate, True, work))
+        after = measure(tmp)
+    else:
+        ceiling = LIMITER_CEILING_DB
+        for _ in range(MAX_TRIES):
+            try:
+                out, gain, reduction = bring_up_audio(audio, rate, v.gain_db, rules, ceiling)
+            except LeftAlone as e:
+                tmp.write_bytes(audio_io.encode_mp3(audio, rate, True, work))
+                return None, f"left as is: {e}", None
+            tmp.write_bytes(audio_io.encode_mp3(out, rate, True, work))
+            after = measure(tmp)
+            if after.true_peak <= rules.ceiling_dbtp:
+                break
+            ceiling -= after.true_peak - rules.ceiling_dbtp + CEILING_STEP_DB
+        else:
+            raise MasterzError(f"true peak {after.true_peak} dBTP stays above {rules.ceiling_dbtp}")
+    info = {"v": VERSION, "mode": v.verdict, "gain": round(gain, 2), "limit": round(reduction, 2),
+            "lufs_before": m.lufs, "lufs_after": after.lufs, "date": datetime.now().isoformat(timespec="seconds"),
+            "from": m.quality, **recipe(v.verdict, m.plr < rules.dense_plr, rules)}  # the recipe: see classify.is_stale
+    return info, f"mastered {m.lufs:.1f} → {after.lufs:.1f} LUFS", after
+
+
+# A lossless original (owner, 2026-12-14): a FLAC (or WAV, ALAC…) download added as MP3 and mastered in one pass is
+# kept in the backup folder, beside where an MP3's backup would be ("X.mp3.flac"). Redo and undo make the MP3 again
+# from it, in one encode: an MP3 is never encoded twice.
+
+LOSSLESS_SUFFIXES = (".flac", ".wav", ".aif", ".aiff", ".m4a", ".mp4", ".alac")
+
+
+def lossless_backup_path(path: Path, suffix: str) -> Path:
+    b = backup_path(path)
+    return b.with_name(b.name + suffix.lower())
+
+
+def lossless_backup(path: Path) -> Path | None:
+    """The lossless original `path` was made from, if one was kept."""
+    for suffix in LOSSLESS_SUFFIXES:
+        if (c := lossless_backup_path(path, suffix)).exists():
+            return c
+    return None
+
+
+def keep_lossless(path: Path, original: Path) -> Path:
+    """Keep the lossless file an MP3 was just made from (checked byte for byte)."""
+    backup = lossless_backup_path(path, original.suffix)
+    backup.parent.mkdir(parents=True, exist_ok=True)
+    backup.unlink(missing_ok=True)
+    shutil.copyfile(original, backup)
+    if sha256(backup) != sha256(original):
+        backup.unlink()
+        raise MasterzError("the lossless original's copy differs")
+    return backup
+
+
+def has_original(path: Path) -> bool:
+    """Something to undo from or make again from: a backup of the file, or its lossless original."""
+    return backup_path(path).exists() or lossless_backup(path) is not None
+
+
+def from_lossless(path: Path, rules: Rules, mastered: bool, serato_knows: bool = True) -> tuple[dict | None, str, Measurement]:
+    """The MP3 made again from its lossless original, one encode: mastered with `rules` (a redo) or not (an undo).
+    Its tag is kept byte for byte (cues, play count…), the Masterz mark set or removed, Serato's auto-gain moved by the
+    change in loudness; the timing is checked against the current file before it's replaced.
+    (Masterz mark or None, what was done, the new file's measurement)."""
+    if serato_knows and serato_running():
+        raise MasterzError("Serato is open: close it first")
+    original = lossless_backup(path)
+    if original is None:
+        raise MasterzError("no lossless original for this file")
+    report("measuring", 0.03)
+    now, m = measure(path), measure(original)
+    tmp = path.with_name(f".{path.name}.masterz-tmp")
+    try:
+        report("encoding", 0.1)
+        if mastered:
+            info, done, after = encode_once(original, m, rules, tmp)
+        else:
+            rate = mp3_sample_rate(m.sample_rate)
+            audio, _ = audio_io.decode(original, rate)
+            tmp.write_bytes(audio_io.encode_mp3(audio, rate, True, tmp.with_name(tmp.name + ".lame")))
+            info, done, after = None, "original put back", None
+        after = after or measure(tmp)
+        report("checking timing", 0.75)
+        check_timing(path, tmp, now.sample_rate)
+        report("writing", 0.95)
+        tag = tags.read_tag(path.read_bytes())
+        if tag:
+            tmp.write_bytes(tags.write_tag(tmp.read_bytes(), tag))
+        before_frames = tags.frames_snapshot(path)
+        tags.rewrite_tag(tmp, after.lufs - now.lufs, info)
+        changed = {k for k, f in before_frames.items() if tags.frames_snapshot(tmp).get(k) != f}
+        if changed - {f"GEOB:{tags.AUTOTAGS}"}:
+            raise MasterzError(f"tags changed by mistake: {sorted(changed)}")
+        if serato_knows and serato_running():  # opened meanwhile: nothing written
+            raise MasterzError("stopped: Serato was opened")
+        shutil.copymode(path, tmp)
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+    backup_dir().mkdir(parents=True, exist_ok=True)
+    with open(log_file(), "a") as f:
+        f.write(json.dumps({"action": "redo-lossless" if mastered else "undo-lossless", "path": str(path),
+                            "from": str(original), "mastered": info,
+                            "date": datetime.now().isoformat(timespec="seconds")}) + "\n")
+    return info, done, replace(after, path=str(path))
+
+
 def redo_one(path: Path, rules: Rules, serato_knows: bool = True,
              progress: MutableMapping | None = None) -> tuple[str, Result | Measurement | str]:
     """A mastered track the settings no longer suit, made again from its original (owner, 2026-12-07): the original is put
@@ -322,6 +447,14 @@ def redo_one(path: Path, rules: Rules, serato_knows: bool = True,
         info = tags.read_masterz(path)
         if not info or not is_stale(info, rules):
             return "failed", "its settings haven't changed"
+        if not backup_path(path).exists() and lossless_backup(path):
+            with progress_into(progress, str(path)):
+                info, done, after = from_lossless(path, rules, True, serato_knows)
+            if info:
+                return "done", Result(str(path), info["mode"], info["gain"], info["limit"], info["lufs_before"],
+                                      after.lufs, 0.0, after.true_peak, str(lossless_backup(path)), info["date"],
+                                      after.to_dict())
+            return ("left-alone", done.removeprefix("left as is: ")) if done.startswith("left as is") else ("restored", after)
         if not backup_path(path).exists():
             return "failed", "no backup of the original to start from"
         with progress_into(progress, str(path)):
@@ -345,6 +478,9 @@ def undo(path: Path) -> None:
     if serato_running():
         raise MasterzError("Serato is open: close it first")
     backup = backup_path(path)
+    if not backup.exists() and lossless_backup(path):  # made in one pass from a lossless file: made again, not mastered
+        from_lossless(path, Rules(), False)
+        return
     if not backup.exists():
         raise MasterzError("no backup for this file")
     tmp = path.with_name(f".{path.name}.masterz-tmp")

@@ -253,3 +253,38 @@ def test_api_check_then_add_into_crate(sandbox, monkeypatch):
     assert str(ID3(dest)["TIT2"]) == "MMMM"
     assert serato.crate_tracks(serato.list_crates(lib)[0], lib) == [dest]  # Serato closed: straight into the crate
     assert not list(replace.incoming_dir().glob(f"{r['id']}.*"))
+
+
+def test_a_flac_added_is_kept_to_redo_and_undo_from(sandbox, monkeypatch):
+    """Owner, 2026-12-14: the FLAC an MP3 was made from in one pass is kept; redo and undo make the MP3 again from it,
+    one encode, the tag kept (only the Masterz mark and Serato's auto-gain change)."""
+    monkeypatch.setattr(serato, "list_crates", lambda *a: [])
+    from tests.test_master import ffmpeg_write
+
+    src = sandbox / "dl.flac"
+    ffmpeg_write(music(), src, "-c:a", "flac", "-metadata", "title=Bé", "-metadata", "artist=Aa")
+    folder = sandbox / "out"
+    rules = Rules(min_cutoff_khz=0)
+    add.add_track(src, src.name, rules, folder=folder)
+    dest = folder / "Aa - Bé.mp3"
+    kept = master.lossless_backup(dest)
+    assert kept and kept.name == "Aa - Bé.mp3.flac" and kept.read_bytes() == src.read_bytes()
+    assert master.has_original(dest) and not master.backup_path(dest).exists()
+    title = tags.read_tag(dest.read_bytes()).get("TIT2")
+    first = tags.read_masterz(dest)
+
+    louder = Rules(min_cutoff_khz=0, target_lufs=-9.0, punch_floor_db=8.0)
+    outcome, result = master.redo_one(dest, louder, serato_knows=False)
+    assert outcome == "done", result
+    again = tags.read_masterz(dest)
+    assert again["aim"] != first["aim"] and not is_stale(again, louder)
+    assert result.lufs_after > first["lufs_after"]
+    assert tags.read_tag(dest.read_bytes()).get("TIT2").data == title.data  # tag kept
+    assert measure(dest).true_peak <= -1.0
+
+    master.undo(dest)
+    assert tags.read_masterz(dest) is None
+    # not mastered: the FLAC's own loudness (a real track: −14.9 both; this white noise loses its top band in the MP3)
+    assert abs(measure(dest).lufs - measure(master.lossless_backup(dest)).lufs) < 0.6
+    assert tags.read_tag(dest.read_bytes()).get("TIT2").data == title.data
+    assert master.lossless_backup(dest)  # still there

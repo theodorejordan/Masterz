@@ -1,6 +1,7 @@
 """Measure many tracks (in parallel, cached) and write a Markdown + CSV report."""
 
 import csv
+import hashlib
 import json
 import os
 import threading
@@ -24,6 +25,73 @@ def cache_key(path: Path) -> str:
     return f"{path}|{st.st_size}|{int(st.st_mtime)}"
 
 
+# Serato rewrites a track's tags (cues, play count, analysis), mostly when it quits: its date changes, not its audio.
+# Each measurement also keeps an id of the audio alone (tags left out), so such a file is recognised without being
+# measured again (owner, 2026-12-14): `heal` gives it its new cache key.
+AUDIO_ID_SAMPLES = 8  # pieces of the audio read, spread over it
+AUDIO_ID_PIECE = 8192  # bytes each: a mastered file differs everywhere, a piece is plenty
+
+
+def audio_region(path: Path) -> tuple[int, int] | None:
+    """Where the audio bytes are (start, end), tags left out; None for a format we can't tell (FLAC, M4A)."""
+    suffix = path.suffix.lower()
+    size = path.stat().st_size
+    with open(path, "rb") as f:
+        if suffix == ".mp3":
+            head = f.read(10)
+            start = 10 + ((head[6] << 21) | (head[7] << 14) | (head[8] << 7) | head[9]) + (10 if head[5] & 0x10 else 0) \
+                if head[:3] == b"ID3" else 0
+            end = size
+            f.seek(max(0, end - 128))
+            if f.read(3) == b"TAG":  # ID3v1 at the end
+                end -= 128
+            f.seek(max(0, end - 32))
+            footer = f.read(32)
+            if footer[:8] == b"APETAGEX":  # APEv2 at the end: its size counts the footer, not the header
+                end -= int.from_bytes(footer[12:16], "little") + (32 if footer[23] & 0x80 else 0)
+            return (start, end) if start < end else None
+        if suffix in (".wav", ".aif", ".aiff"):
+            head = f.read(12)
+            big = head[:4] == b"FORM"
+            wanted = b"SSND" if big else b"data"
+            i = 12
+            while i + 8 <= size:
+                f.seek(i)
+                chunk = f.read(8)
+                n = int.from_bytes(chunk[4:8], "big" if big else "little")
+                if chunk[:4] == wanted:
+                    return i + 8, min(size, i + 8 + n)
+                i += 8 + n + (n & 1)
+    return None
+
+
+def audio_id(path: Path) -> str | None:
+    """An id of the audio alone: its length and pieces spread over it. The same whatever the tags say."""
+    try:
+        region = audio_region(path)
+    except (OSError, IndexError):
+        return None
+    if not region:
+        return None
+    start, end = region
+    h = hashlib.sha1(str(end - start).encode())
+    with open(path, "rb") as f:
+        for i in range(AUDIO_ID_SAMPLES):
+            f.seek(start + (end - start - AUDIO_ID_PIECE) * i // (AUDIO_ID_SAMPLES - 1) if end - start > AUDIO_ID_PIECE else start)
+            h.update(f.read(min(AUDIO_ID_PIECE, end - start)))
+    return h.hexdigest()[:20]
+
+
+_ids: dict[str, str | None] = {}  # audio ids by cache key: a file is read once while its date doesn't change
+
+
+def audio_id_cached(path: Path) -> str | None:
+    key = cache_key(path)
+    if key not in _ids:
+        _ids[key] = audio_id(path)
+    return _ids[key]
+
+
 CACHE_LOCK = threading.Lock()  # the app's analysis queue and its jobs write the cache from several threads
 
 
@@ -40,6 +108,11 @@ def save_measurements(new: dict[str, dict]) -> None:
     """Add measurements (by cache key) to the cache file, keeping what others wrote meanwhile."""
     if not new:
         return
+    for key, entry in new.items():  # the audio's id, read from the file the measurement was made from
+        if "audio" not in entry:
+            p = Path(key.rsplit("|", 2)[0])
+            if p.exists() and cache_key(p) == key:
+                entry["audio"] = audio_id_cached(p)
     with CACHE_LOCK:
         cache = load_cache()
         cache.update(new)
@@ -50,8 +123,46 @@ def save_measurements(new: dict[str, dict]) -> None:
         os.replace(tmp, f)
 
 
+def heal(paths, on_progress=lambda done, total: None) -> list[Path]:
+    """Tracks not found in the cache under their current key whose audio was measured before (Serato rewrote their
+    tags, or the file was moved): their measurement is copied to the new key. Returns the tracks still unmeasured."""
+    cache = load_cache()
+    missing = [p for p in paths if p.exists() and cache_key(p) not in cache]
+    if not missing:
+        return []
+    by_audio = {v["audio"]: v for v in cache.values() if v.get("audio")}
+    found, left = {}, []
+    for i, p in enumerate(missing):
+        known = by_audio.get(audio_id_cached(p)) if by_audio else None
+        if known:
+            found[cache_key(p)] = known | {"path": str(p)}
+        else:
+            left.append(p)
+        on_progress(i + 1, len(missing))
+    save_measurements(found)
+    return left
+
+
+def backfill_audio_ids() -> int:
+    """Measurements made before audio ids existed get one, from the file if it hasn't changed since. Once."""
+    cache = load_cache()
+    new = {}
+    for key, entry in cache.items():
+        if "audio" in entry:
+            continue
+        p = Path(key.rsplit("|", 2)[0])
+        try:
+            if p.exists() and cache_key(p) == key:
+                new[key] = entry | {"audio": audio_id_cached(p)}
+        except OSError:
+            pass
+    save_measurements(new)
+    return len(new)
+
+
 def measure_all(paths: list[Path], on_progress=lambda done, total, path: None) -> tuple[list[Measurement], list[str]]:
-    """Measurements (cached by path, size and modification time) and the errors."""
+    """Measurements (cached by path, size and modification time, or found by their audio) and the errors."""
+    heal(paths)
     cache = load_cache()
     results: dict[Path, Measurement] = {}
     errors = []

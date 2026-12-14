@@ -21,6 +21,8 @@ export const LOSSLESS_ONLY = 10000;
 
 export type State = {
   serato_running: boolean;
+  // Serato was just closed: the library is read again (the app stays blocked meanwhile); null otherwise
+  serato_reading: { step: 'finding' | 'measuring'; done: number; total: number } | null;
   serato_dir: string | null; // the connected library; null until one is connected
   settings: Settings;
   defaults: Settings; // the recommended values

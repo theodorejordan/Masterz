@@ -266,6 +266,8 @@ def master_track(path: Path, m: Measurement, v: Verdict, rules: Rules = Rules(),
 
         report("checking timing", 0.75)
         check_timing(path, tmp, m.sample_rate)
+        if serato_knows and serato_running():  # opened while this track was made: it stops here, nothing written
+            raise MasterzError("stopped: Serato was opened")
         report("writing", 0.95)
         before_frames = tags.frames_snapshot(path)
         info = {"v": VERSION, "mode": v.verdict, "gain": round(gain, 2), "limit": round(reduction, 2),

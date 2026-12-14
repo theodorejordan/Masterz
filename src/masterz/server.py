@@ -33,7 +33,8 @@ from masterz.analysis import Analysis
 from masterz.classify import MIN_KBPS_CHOICES, PARALLEL_CHOICES, RENAME_FORMATS, TARGET_FORMATS, Rules, classify, is_stale
 from masterz.measure import Measurement
 from masterz.measure import waveform as measure_waveform
-from masterz.report import PROJECT_DIR, REPORTS_DIR, cache_key, load_cache, measure_all, remember
+from masterz.report import (PROJECT_DIR, REPORTS_DIR, backfill_audio_ids, cache_key, heal, load_cache, measure_all,
+                            remember)
 
 SETTINGS_FILE = REPORTS_DIR / "settings.json"
 WEB_DIST = PROJECT_DIR / "web" / "dist"
@@ -55,6 +56,58 @@ def watch_pending() -> None:
         time.sleep(PENDING_POLL_S)
 
 
+SERATO_POLL_S = 1  # how often the app checks whether Serato was opened or closed
+
+
+class SeratoWatch:
+    """Serato open: the app is blocked (it rewrites crates and tags when it quits) and a mastering job stops. Closed
+    again: the library is read again before the app comes back (owner, 2026-12-14): crates, and the tracks Serato
+    rewrote, found again by their audio (report.heal) or measured again if their audio really changed."""
+
+    def __init__(self):
+        self.open = False
+        self.reading: dict | None = None  # {"step": "finding"|"measuring", "done", "total"} while reading again
+
+    def check(self) -> None:
+        now = mastering.serato_running()
+        if now and not self.open:
+            self.open = True
+            j = jobs.get(None)
+            if j and j.running:
+                j.stop("Serato was opened")
+        elif self.open and not now:
+            self.reading = {"step": "finding", "done": 0, "total": 0}  # before open turns off: no gap in between
+            self.open = False
+            self.read_again()
+
+    def read_again(self) -> None:
+        try:
+            cache = load_cache()
+            known = {k.rsplit("|", 2)[0] for k in cache}  # measured before: never-measured tracks wait for their crate
+            changed = [p for p in crate_track_set() if str(p) in known and p.exists() and cache_key(p) not in cache]
+
+            def found(done, total):
+                self.reading = {"step": "finding", "done": done, "total": total}
+
+            left = heal(changed, found)
+            if left:
+                def measured(done, total, _path):
+                    self.reading = {"step": "measuring", "done": done, "total": total}
+                measured(0, len(left), None)
+                measure_all(left, measured)
+        finally:
+            self.reading = None
+
+    def watch(self) -> None:
+        while True:
+            try:
+                self.check()
+            except Exception:  # never stop watching
+                self.reading = None
+            time.sleep(SERATO_POLL_S)
+
+
+serato_watch = SeratoWatch()
 sessions = demo.Sessions() if DEMO else None
 demo_slot = threading.Lock()  # the demo's machine works on one visitor's job at a time; the others wait their turn
 
@@ -66,6 +119,8 @@ async def lifespan(_app):
         threading.Thread(target=sessions.sweep_forever, daemon=True).start()
     else:  # tracks waiting for a crate: not in the demo (no adding there)
         threading.Thread(target=watch_pending, daemon=True).start()
+        threading.Thread(target=serato_watch.watch, daemon=True).start()
+        threading.Thread(target=backfill_audio_ids, daemon=True).start()  # measurements from before audio ids
     yield
 
 
@@ -232,6 +287,13 @@ class Job:
         self.pool: list[tuple[Future, str]] = []  # mastering: the futures in the order they were sent to the pool
         self.progress: MutableMapping = {}  # path: (step, fraction), written by the worker mastering it
         self.workers = DEMO_WORKERS if DEMO else load_rules().parallel_tracks  # tracks mastered at once, set when it starts
+        self.stopped: str | None = None  # why the job was stopped (Serato opened)
+
+    def stop(self, why: str) -> None:
+        """Tracks not started are dropped; a track being made stops before it writes (master.master_track)."""
+        self.stopped = why
+        for f, _ in self.pool:
+            f.cancel()
 
     def working_on(self) -> list[str]:
         """The tracks being worked on now. In a pool, the futures marked running are the first ones sent; the pool
@@ -305,7 +367,8 @@ def get_job() -> dict | None:
 
 @app.get("/api/state")
 def get_state() -> dict:
-    return {"serato_running": mastering.serato_running(), "serato_dir": str(serato.current_dir() or "") or None,
+    # what the watcher saw (not asked again here): Serato closed shows the reading at once, never the app in between
+    return {"serato_running": serato_watch.open, "serato_reading": serato_watch.reading, "serato_dir": str(serato.current_dir() or "") or None,
             "settings": asdict(load_rules()), "defaults": asdict(Rules()), "backup_dir": str(mastering.backup_dir()),
             "crates_version": crates_version(), "demo": DEMO}
 
@@ -371,6 +434,7 @@ def get_tracks(crate: str) -> list[dict]:
     for item in adding.load_pending():
         waiting.setdefault(Path(item["path"]), []).append(item["crate"])
     paths += [p for p in adding.pending_under(crate) if p not in paths]
+    heal(paths)  # tracks Serato rewrote the tags of: found by their audio, not measured again
     cache, rules, left_alone = load_cache(), load_rules(), mastering._load_left_alone()
     crates = crates_by_track()
     return [track_row(p, cache, rules, left_alone, crates, waiting.get(p)) for p in paths]
@@ -399,6 +463,7 @@ def current_analysis() -> Analysis:
 
 def unmeasured() -> list[Path]:
     """Every track of every crate not measured yet (2,219 tracks: under 0.1 s)."""
+    heal(crate_track_set())
     cache = load_cache()
     return sorted(p for p in crate_track_set() if p.exists() and cache_key(p) not in cache)
 
@@ -442,6 +507,7 @@ def get_analysis() -> dict:
 @app.post("/api/analyse")
 def analyse(body: AnalyseIn) -> dict:
     """Add a crate's tracks to the queue (those already measured or asked for are skipped)."""
+    heal(map(Path, body.paths))
     cache = load_cache()
     current_analysis().add([p for p in map(Path, body.paths) if p.exists() and cache_key(p) not in cache], body.crate)
     return get_analysis()
@@ -481,7 +547,7 @@ def master(body: PathsIn) -> dict:
             for future in as_completed(futures):
                 m = futures[future]
                 path = Path(m.path)
-                outcome, value = future.result()
+                outcome, value = ("failed", f"stopped: {j.stopped}") if future.cancelled() else future.result()
                 if outcome == "done":
                     remember(path, value.after)
                     message = f"{value.lufs_before:.1f} → {value.lufs_after:.1f} LUFS"
@@ -511,6 +577,10 @@ def undo(body: PathsIn) -> dict:
         for path in paths:
             j.current = path.stem
             j.active = {str(path)}
+            if j.stopped:
+                j.results.append({"path": str(path), "ok": False, "message": f"stopped: {j.stopped}"})
+                j.done += 1
+                continue
             try:
                 message = replacing.undo_step(path)
                 measure_all([path])

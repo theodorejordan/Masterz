@@ -11,6 +11,7 @@ import { Home } from './Home.tsx';
 import type { PanelTab } from './Panel.tsx';
 import { ThemeSwitch } from './ThemeSwitch.tsx';
 import { PANEL_ID, SidePanel } from './Panel.tsx';
+import { SeratoGate } from './SeratoGate.tsx';
 import { DemoIntro, demoIntroSeen, markDemoIntroSeen, markSeen, newToShow, WhatsNew } from './Tour.tsx';
 import { UnavailableButton } from './Unavailable.tsx';
 import type { Work } from './Tracks.tsx';
@@ -91,6 +92,19 @@ export function App() {
     const id = setInterval(poll, 3000);
     return () => clearInterval(id);
   }, []);
+
+  // While Serato blocks the app, its state is asked every second: the dialog follows the reading, then lets go at once
+  const gated = !!state?.serato_running || !!state?.serato_reading;
+  useEffect(() => {
+    if (!gated) return;
+    const id = setInterval(() => api.state().then(setState).catch(() => {}), 1000);
+    return () => clearInterval(id);
+  }, [gated]);
+  const libraryRead = () => {
+    api.crates().then(setCrates).catch(() => {});
+    refreshTracks();
+    checkAnalysis();
+  };
 
   // Crates changed in Serato (a track removed, a crate added…) or by Masterz: reload them and the open list.
   // Not while a job runs or a crate opens: the job reloads at its end, opening fetches fresh anyway.
@@ -567,6 +581,7 @@ export function App() {
       />
       <DemoIntro open={tour === 'demo'} onClose={closeTour} />
       {tour && tour !== 'demo' && <WhatsNew version={tour} onClose={closeTour} />}
+      {!bare && !isDemo && <SeratoGate state={state} onRead={libraryRead} />}
       <Notifications />
       {/* A job's progress shows here (and on its rows), unless it veils the crate; analysis shows in the veil and the
           crate tree, never here: once done, here only if some tracks failed */}

@@ -213,3 +213,38 @@ def test_a_track_mastered_with_other_settings_is_stale(tmp_path, monkeypatch):
     assert server.track_row(f, {}, Rules(), {})["stale"] is False
     row = server.track_row(f, {}, Rules(target_lufs=-9.0, punch_floor_db=6.0), {})
     assert row["stale"] is True and row["has_backup"]  # Master can make it again from the original
+
+
+def test_serato_opened_stops_the_job_and_closed_reads_the_library_again(tmp_path, monkeypatch):
+    from concurrent.futures import Future
+    from tests.test_master import make
+    from tests.test_report import retag
+
+    track = make(tmp_path, "mp3-gapless")
+    lib = make_library(tmp_path, {"House": [str(track).lstrip("/")]})
+    folders.save(serato=lib)
+    monkeypatch.setattr(report, "CACHE_FILE", tmp_path / "cache.json")
+    monkeypatch.setattr(report, "_ids", {})
+    report.measure_all([track])
+    client = TestClient(server.app)
+    watch = server.SeratoWatch()
+    monkeypatch.setattr(server, "serato_watch", watch)
+
+    waiting = Future()  # a track not started yet
+    job = server.Job("master", [track])
+    job.pool = [(waiting, str(track))]
+    monkeypatch.setitem(server.jobs, None, job)
+    monkeypatch.setattr(master, "serato_running", lambda: True)
+    watch.check()
+    assert client.get("/api/state").json()["serato_running"]
+    assert job.stopped and waiting.cancelled()
+
+    retag(track)  # Serato rewrites the track's tags when it quits
+    measured = []
+    monkeypatch.setattr(server, "measure_all", lambda paths, *a: measured.extend(paths))
+    monkeypatch.setattr(master, "serato_running", lambda: False)
+    watch.check()
+    state = client.get("/api/state").json()
+    assert not state["serato_running"] and state["serato_reading"] is None
+    assert measured == []  # found again by its audio, not measured
+    assert report.cache_key(track) in report.load_cache()

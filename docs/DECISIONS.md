@@ -69,6 +69,7 @@ Log of technical and design decisions. Newest entries at the bottom of each sect
   Later: FastAPI for the local server, mutagen for tags.
 - **Frontend** (step 4): Vite + Preact + TypeScript, outline / abstract / clean style like AttaqueDéfense, on localhost only.
 - Measurements are cached in `reports/measurements.json` by path, size and modification time.
+  Each measurement also keeps an id of its audio alone (owner, 2026-12-14): see "Serato open, Serato closed".
 
 ## Processing, as built in step 3 (2026-11-10)
 
@@ -718,3 +719,27 @@ demo goes online, **lot 3** later (`v0.3.0`+, with the home dashboard).
 - **Writing to a playlist decides it**: test first, by hand (a scratch script on a test playlist), then build. If it
   can't be done safely, find another way or drop Rekordbox support.
 - Research, findings and the test plan: `docs/REKORDBOX.md`.
+
+## Serato open, Serato closed (owner, 2026-12-14)
+
+- **Serato open blocks the app**: a dialog that can't be closed (no button; Escape and the backdrop do nothing) over
+  the whole app: "Serato is open: close it to use Masterz". The server checks every second (`SeratoWatch` in
+  `server.py`); `/api/state` says what it saw, so there is never a moment with the app between Serato closed and the
+  reading. Not on the welcome screen, not in the demo. Adding tracks with Serato open is no longer possible (it used
+  to wait for "when Serato closes"; tracks already waiting go into their crate once it's closed).
+- **A mastering job stops at once** when Serato opens (owner): tracks not started are dropped, a track being made
+  stops just before it writes (nothing written, `master_track` checks again), an undo stops before the next track.
+  The stopped tracks show "stopped: Serato was opened".
+- **Serato closed: the library is read again** before the app comes back: the dialog says "Reading the library
+  again" with a bar. Only tracks measured before whose file changed: found again by their audio, or measured again if
+  their audio really changed. Then the crates and the open list are reloaded.
+- **Moving a track between crates doesn't measure it again** (owner): Serato rewrites a track's tags (cues, play
+  count, analysis), mostly when it quits; its date changed, so the cache (path, size, date) missed it and ffmpeg ran
+  again: 92 of 1,806 tracks had been measured twice with the same result. Each measurement now keeps an **audio id**
+  (`report.audio_id`): the audio's length and 8 pieces of 8 KB spread over it, tags left out (ID3v2 at the start,
+  ID3v1 and APE at the end; the `data`/`SSND` chunk of a WAV/AIFF). 2.3 ms a file. A track missing from the cache
+  under its new key is looked for by its audio id (`report.heal`) when a crate opens, before analysis, and after
+  Serato closes. A mastered or replaced file has new audio: measured again. FLAC/M4A have no id (measured as before).
+  Older measurements get their id in the background when the app starts, if the file hasn't changed since.
+- The dialog is built by hand on BeastUI's `b-modal` classes (`web/src/SeratoGate.tsx`): BeastUI's `Modal` always
+  closes. Logged as BeastUI #31 (a `dismissible={false}` option).

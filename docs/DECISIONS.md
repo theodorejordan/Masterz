@@ -436,7 +436,7 @@ Decided on it:
 ## Screen review before v0.2.0 (owner, 2026-12-07)
 
 The owner's review of the screens, split in three lots (owner): **lot 1** in `v0.2.0` (screen fixes), **lot 2** before the
-demo goes online, **lot 3** later (`v0.3.0`+, with the home dashboard).
+demo goes online, **lot 3** later (`v0.4.0`+, with the home dashboard).
 
 - **Lot 1, built (2026-12-07)**:
   - **No veil while mastering, restoring or replacing** (reverses round 1's "the veil covers the whole crate"): a veil
@@ -786,3 +786,12 @@ demo goes online, **lot 3** later (`v0.3.0`+, with the home dashboard).
   time, lower. Starting at −1.7 gives about what the second pass gave, in one pass. Measured on Derek Carr – Grace added
   as MP3: 47.7 s → 22.5 s (with the measurements saved above), −13.2 → −13.3 LUFS. A track that passed at −1.3 ends ~0.3 dB quieter. The check on the finished file
   (−1 dBTP, redone lower if over) stays.
+
+## Release v0.3.0 (owner, 2026-12-14)
+
+- **v0.3.0, not v0.2.1**: the work since v0.2.0 adds features, so SemVer makes it a minor. The home dashboard, planned
+  as v0.3.0, moves to **v0.4.0**.
+- **Released before the Serato test** of the Serato gate (owner): it stays an open point in STATUS.
+- **What's new**: text only, no pictures (four notes: Serato gate, queue, lossless original, one pass).
+- The changelog gets a **Speed** section, between Interface and Fixes (the app's changelog tab shows it).
+- A **GitHub release** for v0.3.0, with its changelog entry (v0.2.0 has none, left as is).

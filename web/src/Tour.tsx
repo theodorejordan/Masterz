@@ -41,6 +41,34 @@ type Release = { title: string; lead: string; notes: Note[]; also: string[] };
 
 /** What's new, by version. A version without an entry shows nothing. */
 export const WHATS_NEW: Record<string, Release> = {
+  '0.3.0': {
+    title: "What's new in Masterz 0.3.0",
+    lead: 'Masterz now steps aside while Serato is open, and masters faster.',
+    notes: [
+      {
+        title: 'Serato open? Masterz waits',
+        text: 'Serato and Masterz should never write to the same files at once. Open Serato while the app is open, and a window covers it until you quit Serato; a mastering job stops before writing the track it was making. Quit Serato, and Masterz reads the library again before coming back. A track Serato only retagged (cues, play count, a move between crates) is not measured again.',
+      },
+      {
+        title: 'Jobs queue up',
+        text: 'Start a mastering while another runs, and it waits its turn instead of being refused. In Settings, choose how many tracks are mastered at once: 2 is the default, more is faster on a Mac with plenty of memory.',
+      },
+      {
+        title: 'Lossless downloads keep their original',
+        text: 'Add a FLAC, WAV or ALAC download, and Masterz keeps that original in its backup folder, while Serato gets an MP3. Redo, Undo and Before / After all start from the lossless file, so nothing is encoded twice.',
+      },
+      {
+        title: 'Most tracks in one pass',
+        text: 'The limiter now leaves a little more room under 0 dB before encoding, so the MP3 rarely goes over and needs making again. Most bring-ups take one pass instead of two.',
+      },
+    ],
+    also: [
+      'The masterz command on its own opens the app, and rebuilds its screens when they are out of date.',
+      'Choose how added files are named, in Settings.',
+      'The side panel has three tabs, the light / dark switch moved to the top bar, the text is a little bigger.',
+      'Adding a track: only the picked file goes to the Trash, and the dialog opens on the last folder.',
+    ],
+  },
   '0.2.0': {
     title: "What's new in Masterz 0.2.0",
     lead: 'Masterz now tells you what it is doing, and what your settings change.',
@@ -167,10 +195,10 @@ function inline(s: string): ComponentChildren[] {
   );
 }
 
-const SECTIONS = ['Features', 'Interface', 'Fixes'];
+const SECTIONS = ['Features', 'Interface', 'Speed', 'Fixes'];
 
 /** One version per fold (owner, 2026-12-07): the newest open, the others closed, each with its date. Inside, what
- * you gain first (Features), then how it looks (Interface), then Fixes. */
+ * you gain first (Features), then how it looks (Interface), how fast (Speed), then Fixes. */
 export function Changelog() {
   type Block = { name: string; date: string; lead: string; groups: Record<string, string[]> };
   const blocks: Block[] = [];

@@ -21,19 +21,20 @@ import shutil
 import subprocess
 import threading
 import unicodedata
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
 
 from masterz import audio_io, folders, serato, tags, workdir
 from masterz import master as mastering
-from masterz.classify import TURN_DOWN, Rules, classify
+from masterz.classify import TURN_DOWN, Rules, classify, recipe
 from masterz.measure import Measurement, measure
-from masterz.report import REPORTS_DIR, remember
+from masterz.report import REPORTS_DIR, cache_key, remember
 
 KEPT = (".mp3", ".wav", ".aif", ".aiff")  # added as they are
 CONVERTED = (".flac", ".m4a", ".mp4", ".aac", ".alac", ".ogg", ".opus")  # to MP3 320k: what Serato, Rekordbox and CDJs read best
 PENDING_FILE = REPORTS_DIR / "pending_crates.json"
+LAST_PICK_FILE = REPORTS_DIR / "last_pick.txt"  # the folder of the last file picked in the Mac's dialog
 PENDING_LOCK = threading.Lock()
 
 
@@ -203,13 +204,26 @@ class AddCheck:
     cutoff_khz: float = 0.0  # how high the treble goes: the real quality measure
 
 
+_measured: dict[str, Measurement] = {}  # incoming files, by cache key: checked, then added, measured once (2026-12-14)
+
+
+def measure_incoming(incoming: Path) -> Measurement:
+    """A dropped or picked file's measurement, kept while the file doesn't change: the check made it, the add reuses it."""
+    key = cache_key(incoming)
+    if key not in _measured:
+        if len(_measured) > 200:
+            _measured.clear()
+        _measured[key] = measure(incoming)
+    return _measured[key]
+
+
 def plan(incoming: Path, filename: str, fmt: str, folder: Path | None = None,
          rename: bool = True) -> tuple[Path, Measurement]:
     """(where it goes, its measurement). `rename` off: the file keeps the name it came with."""
     p = Path(nfc(filename))
     if p.suffix.lower() not in KEPT + CONVERTED:
         raise AddError(f"{p.suffix or 'this file'} isn't an audio format Masterz handles")
-    m = measure(incoming)
+    m = measure_incoming(incoming)
     artist, title = clean_names(*read_names(incoming, p.stem))
     name = file_name(artist, title) if rename else file_name("", p.stem)
     if not name:
@@ -255,16 +269,16 @@ def _master_message(outcome: str, value, dest: Path, rules: Rules) -> str:
     return f"mastering failed: {value}"
 
 
-def encode_once(source: Path, m: Measurement, rules: Rules, tmp: Path) -> tuple[dict | None, str]:
+def encode_once(source: Path, m: Measurement, rules: Rules, tmp: Path) -> tuple[dict | None, str, Measurement | None]:
     """A non-MP3 download written as MP3 320k with its mastering applied first: one encode only (owner, 2026-11-19).
-    (Masterz mark or None, what was done.) `tmp` gets the MP3, without tags."""
+    (Masterz mark or None, what was done, the MP3's measurement when it was made). `tmp` gets the MP3, without tags."""
     v = classify(m, rules)
     rate = mp3_sample_rate(m.sample_rate)
     audio, _ = audio_io.decode(source, rate)
     work = tmp.with_name(tmp.name + ".lame")
     if v.redownload or not v.touched:
         tmp.write_bytes(audio_io.encode_mp3(audio, rate, True, work))
-        return None, "on the re-download list, not mastered" if v.redownload else f"{m.lufs:.1f} LUFS: nothing to do"
+        return None, "on the re-download list, not mastered" if v.redownload else f"{m.lufs:.1f} LUFS: nothing to do", None
     if v.verdict == TURN_DOWN:
         gain, reduction = v.gain_db, 0.0
         tmp.write_bytes(audio_io.encode_mp3(audio * 10 ** (gain / 20), rate, True, work))
@@ -276,7 +290,7 @@ def encode_once(source: Path, m: Measurement, rules: Rules, tmp: Path) -> tuple[
                 out, gain, reduction = mastering.bring_up_audio(audio, rate, v.gain_db, rules, ceiling)
             except mastering.LeftAlone as e:
                 tmp.write_bytes(audio_io.encode_mp3(audio, rate, True, work))
-                return None, f"left as is: {e}"
+                return None, f"left as is: {e}", None
             tmp.write_bytes(audio_io.encode_mp3(out, rate, True, work))
             after = measure(tmp)
             if after.true_peak <= rules.ceiling_dbtp:
@@ -286,8 +300,8 @@ def encode_once(source: Path, m: Measurement, rules: Rules, tmp: Path) -> tuple[
             raise AddError(f"true peak {after.true_peak} dBTP stays above {rules.ceiling_dbtp}")
     info = {"v": mastering.VERSION, "mode": v.verdict, "gain": round(gain, 2), "limit": round(reduction, 2),
             "lufs_before": m.lufs, "lufs_after": after.lufs, "date": datetime.now().isoformat(timespec="seconds"),
-            "from": m.quality}
-    return info, f"mastered {m.lufs:.1f} → {after.lufs:.1f} LUFS"
+            "from": m.quality, **recipe(v.verdict, m.plr < rules.dense_plr, rules)}  # the recipe: see classify.is_stale
+    return info, f"mastered {m.lufs:.1f} → {after.lufs:.1f} LUFS", after
 
 
 def to_pcm(source: Path, m: Measurement, tmp: Path, suffix: str) -> None:
@@ -311,12 +325,12 @@ def add_track(incoming: Path, filename: str, rules: Rules = Rules(), folder: Pat
     source_suffix = Path(filename).suffix.lower()
 
     tmp = dest.with_name(f".{dest.name}.masterz-tmp")
-    info, done = None, None
+    info, done, after = None, None, None
     try:
         if dest.suffix.lower() == source_suffix:
             shutil.copyfile(incoming, tmp)  # mastered in place below, like any track
         elif dest.suffix == ".mp3":
-            info, done = encode_once(incoming, m, rules, tmp)
+            info, done, after = encode_once(incoming, m, rules, tmp)
             tag = tag_from(incoming, tmp.with_name(tmp.name + ".tag"))
             tmp.write_bytes(tag + tmp.read_bytes())
         else:
@@ -332,10 +346,11 @@ def add_track(incoming: Path, filename: str, rules: Rules = Rules(), folder: Pat
         f.write(json.dumps({"action": "add", "path": str(dest), "from": filename, "mastered": info,
                             "date": datetime.now().isoformat(timespec="seconds")}) + "\n")
 
+    # Measured again only when the audio isn't one already measured: tags don't change a measurement
     if done:  # converted to MP3 and mastered in the same pass
-        remember(dest, measure(dest).to_dict())
+        remember(dest, (replace(after, path=str(dest)) if after else measure(dest)).to_dict())
         return Added(str(dest), artist, title, f"added as MP3 320k, {done}")
-    m = measure(dest)
+    m = replace(m, path=str(dest)) if dest.suffix.lower() == source_suffix else measure(dest)  # copied as it is: same audio
     remember(dest, m.to_dict())
     v = classify(m, rules)
     if v.redownload:
@@ -360,12 +375,22 @@ def _to_trash(p: Path) -> Path:
     return target
 
 
-def find_download(filename: str, content: Path) -> Path | None:
-    """The picked file on disk: same name, same bytes, in ~/Downloads or in Soulseek's downloads."""
+def _within(p: Path, folder: Path | None) -> bool:
+    return bool(folder) and p.is_relative_to(folder)
+
+
+def find_download(filename: str, content: Path, source: Path | None = None) -> Path | None:
+    """The picked file on disk, same bytes: `source` when the Mac's dialog gave its path, else found by name in
+    Downloads (its subfolders too: an album unzipped there) or in Soulseek's downloads. Never anywhere else, so a
+    file picked from the library itself is never taken (owner, 2026-12-14)."""
     name = Path(filename).name
     size = content.stat().st_size
-    soulseek = folders.soulseek()
-    candidates = [folders.downloads() / name] + (sorted(soulseek.rglob(name)) if soulseek and soulseek.is_dir() else [])
+    downloads, soulseek = folders.downloads(), folders.soulseek()
+    if source is not None:
+        candidates = [source] if _within(source, downloads) or _within(source, soulseek) else []
+    else:
+        candidates = [downloads / name] + (sorted(downloads.rglob(name)) if downloads.is_dir() else []) + (
+            sorted(soulseek.rglob(name)) if soulseek and soulseek.is_dir() else [])
     for c in candidates:
         try:
             if c.is_file() and c.stat().st_size == size and mastering.sha256(c) == mastering.sha256(content):
@@ -375,10 +400,11 @@ def find_download(filename: str, content: Path) -> Path | None:
     return None
 
 
-def trash_download(filename: str, content: Path) -> list[str]:
-    """Move the download to the Trash; from Soulseek, also its folders up to the user's one, once nothing else is in
-    them (another track of the same user stays, with its folders). What went to the Trash."""
-    found = find_download(filename, content)
+def trash_download(filename: str, content: Path, source: Path | None = None) -> list[str]:
+    """Move the download to the Trash, the file only (owner, 2026-12-14: an album's folder in Downloads stays); from
+    Soulseek, also its folders up to the user's one, once nothing else is in them (another track of the same user
+    stays, with its folders). What went to the Trash."""
+    found = find_download(filename, content, source)
     if not found:
         return []
     gone = []
@@ -402,10 +428,28 @@ def trash_download(filename: str, content: Path) -> list[str]:
 # Picking files: the Mac's own dialog, opened on Soulseek's downloads when Soulseek is on, else Downloads (owner, 2026-11-19); a browser can't choose
 # where its file picker starts.
 
-def pick_files(prompt: str) -> list[Path]:
-    """The files chosen in a macOS "choose file" dialog; [] if cancelled."""
+def last_pick_file() -> Path:
+    return workdir.in_session("reports/last_pick.txt", LAST_PICK_FILE)
+
+
+def pick_start() -> Path:
+    """Where the dialog opens: the folder of the last file picked (owner, 2026-12-14), or the nearest one above it
+    still there; the first time, Soulseek's downloads when Soulseek is on, else Downloads."""
+    try:
+        last = Path(last_pick_file().read_text().strip())
+    except OSError:
+        last = None
+    while last and last != last.parent and not last.is_dir():
+        last = last.parent
+    if last and last.is_dir() and last != last.parent:
+        return last
     soulseek = folders.soulseek()
-    start = soulseek if soulseek and soulseek.is_dir() else folders.downloads()
+    return soulseek if soulseek and soulseek.is_dir() else folders.downloads()
+
+
+def pick_files(prompt: str) -> list[Path]:
+    """The files chosen in a macOS "choose file" dialog; [] if cancelled. Their folder is where the next one opens."""
+    start = pick_start()
     script = [
         "activate",
         f'set picked to choose file with prompt "{prompt.replace(chr(34), "")}" default location '
@@ -419,7 +463,12 @@ def pick_files(prompt: str) -> list[Path]:
     r = subprocess.run(["osascript", *[x for line in script for x in ("-e", line)]], capture_output=True, text=True)
     if r.returncode != 0:  # cancelled
         return []
-    return [Path(line) for line in r.stdout.splitlines() if line.strip()]
+    picked = [Path(line) for line in r.stdout.splitlines() if line.strip()]
+    if picked:
+        f = last_pick_file()
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(str(picked[0].parent))
+    return picked
 
 
 # Serato's crates: one entry appended at the end, nothing else changed

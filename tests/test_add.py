@@ -4,7 +4,7 @@ import pytest
 from mutagen.id3 import ID3, TALB, TIT2, TPE1
 
 from masterz import add, folders, master, report, serato, tags
-from masterz.classify import Rules
+from masterz.classify import Rules, is_stale
 from masterz.measure import measure
 from tests.test_master import make, music
 from tests.test_serato import make_library
@@ -164,6 +164,7 @@ def test_flac_becomes_the_format_chosen(sandbox, monkeypatch, fmt, suffix):
     if fmt == "mp3":
         assert m.codec == "mp3" and m.bitrate_kbps == 320
         assert not master.backup_path(dest).exists()  # one encode: no unmastered MP3 ever existed
+        assert "aim" in tags.read_masterz(dest) and not is_stale(tags.read_masterz(dest), rules)  # not "settings changed" at once
 
 
 def test_trash_download(sandbox, monkeypatch):
@@ -193,6 +194,34 @@ def test_trash_download(sandbox, monkeypatch):
     picked.write_bytes(b"y1")
     assert add.trash_download("y.mp3", picked) == [str(album / "y.mp3"), str(album), str(album.parent)]
     assert (sandbox / "Soulseek Downloads" / "complete").is_dir()  # Soulseek's own folder stays
+
+    # Downloads: an album unzipped in it; the file goes, its folder stays (owner, 2026-12-14)
+    unzipped = sandbox / "Downloads" / "Album"
+    unzipped.mkdir()
+    (unzipped / "01 b.mp3").write_bytes(b"b1")
+    picked.write_bytes(b"b1")
+    assert add.trash_download("01 b.mp3", picked) == [str(unzipped / "01 b.mp3")]
+    assert unzipped.is_dir()
+    # the path the dialog gave: taken as it is, but only in Downloads or Soulseek, never from the library
+    (unzipped / "02 c.mp3").write_bytes(b"c1")
+    elsewhere = sandbox / "Music" / "02 c.mp3"
+    elsewhere.parent.mkdir()
+    elsewhere.write_bytes(b"c1")
+    picked.write_bytes(b"c1")
+    assert add.trash_download("02 c.mp3", picked, elsewhere) == [] and elsewhere.exists()
+    assert add.trash_download("02 c.mp3", picked, unzipped / "02 c.mp3") == [str(unzipped / "02 c.mp3")]
+
+
+def test_the_dialog_opens_where_the_last_file_was_picked(sandbox, monkeypatch):
+    monkeypatch.setattr(folders, "DEFAULT_DOWNLOADS", sandbox / "Downloads")
+    assert add.pick_start() == sandbox / "Downloads"  # the first time
+    album = sandbox / "Downloads" / "Album" / "CD1"
+    album.mkdir(parents=True)
+    add.last_pick_file().parent.mkdir(parents=True, exist_ok=True)
+    add.last_pick_file().write_text(str(album))
+    assert add.pick_start() == album
+    album.rmdir()
+    assert add.pick_start() == album.parent  # gone: the nearest folder above it
 
 
 def test_api_check_then_add_into_crate(sandbox, monkeypatch):

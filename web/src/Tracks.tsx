@@ -218,8 +218,10 @@ function Status(props: { t: Track; work: Work | null }) {
       <svg viewBox="0 0 12 12" aria-hidden="true">
         {GLYPHS[glyph]}
       </svg>
-      {label}
-      {after && <span class="after">{after}</span>}
+      <span class="text">
+        {label}
+        {after && <span class="after">{after}</span>}
+      </span>
       {(why ?? (t.left_alone && !t.masterz ? t.left_alone : null)) && (
         <Tooltip content={why ?? t.left_alone!}>
           <button type="button" class="mz-info" aria-label="Why" onClick={(e) => e.stopPropagation()}>
@@ -312,10 +314,11 @@ const COMPARE = {
   status: (a: Track, b: Track) => statusRank(a) - statusRank(b),
 };
 
-const COLUMNS = 9;
+const COLUMNS = 8;
 
-/** A poor file: its bitrate is under the user's minimum, or its treble is missing. The only ones Replace is for. */
-const poor = (t: Track) => (t.flags ?? []).some((f) => f === 'low-bitrate' || f === 'fake-quality');
+/** A file to re-download (low bitrate, missing treble or clipped): exactly the rows whose status says "re-download", the
+ * ones Replace is for (owner, 2026-12-18: clipped too, a new copy is wanted whenever the status asks for one). */
+const poor = (t: Track) => statusOf(t) === 'redownload';
 
 export function Tracks(props: {
   crate: string;
@@ -413,9 +416,6 @@ export function Tracks(props: {
           <SortHeader column="status" sort={sort}>
             Status
           </SortHeader>
-          <th>
-            <span class="mz-hidden">Actions</span>
-          </th>
         </tr>
       </thead>
       <tbody>
@@ -465,7 +465,7 @@ export function Tracks(props: {
                     </button>
                   </div>
                 </td>
-                <td>
+                <td data-crates>
                   {also.length > 0 && <OtherCrates others={also} onOpen={props.onOpenCrate} />}
                   {t.waiting_for.length > 0 && t.crates.length === 0 && (
                     <span class="mz-waiting" title={`Goes into ${t.waiting_for.map(crateLabel).join(', ')} once Serato is closed`}>
@@ -482,7 +482,7 @@ export function Tracks(props: {
                   </td>
                 ) : (
                   <>
-                    <td data-align="end" class="mz-num">
+                    <td data-align="end" data-lufs class="mz-num">
                       {t.lufs !== undefined ? t.lufs.toFixed(1) : '·'}
                     </td>
                     <td data-line>
@@ -491,60 +491,58 @@ export function Tracks(props: {
                     <td data-align="end" data-punch class="mz-num">
                       {t.plr !== undefined ? t.plr.toFixed(1) : '·'}
                     </td>
-                    <td data-status>
+                    <td data-status data-action={(!busy && !open && canUndo(t)) || (poor(t) && t.exists && !busy) || undefined}>
                       <Status t={t} work={work} />
+                    {canUndo(t) && !busy && !open && (
+                      // (an open row has its own Undo in the player)
+                      // One track back one step, from its row (owner, 2026-12-07); the toolbar's Undo does a selection
+                      <Button
+                        variant="secondary"
+                        class="mz-row-action"
+                        disabled={!props.canWrite}
+                        title={props.canWrite ? (t.masterz ? 'Back to the original' : 'Back to the file it replaced') : props.why}
+                        aria-label={`Undo ${t.name}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          props.onUndo(t.path);
+                        }}
+                      >
+                        Undo
+                      </Button>
+                    )}
+                    {/* Replace only where the file is poor (owner, 2026-12-07): low bitrate or missing treble */}
+                    {poor(t) && t.exists && !busy && (props.demo || !REPLACEABLE.includes(t.format)) && (
+                      // Shown, greyed, with its reason: in the demo, so a visitor sees it exists; on a WAV or AIFF, until supported
+                      <UnavailableButton
+                        variant="danger"
+                        class="mz-row-action"
+                        aria-label={`Replace ${t.name} with a better copy, not available`}
+                        why={
+                          props.demo
+                            ? 'Replace swaps in a better copy of the track from your disk, keeping its Serato data. Not in the demo: it is in the app you download.'
+                            : 'Replace works on MP3 only for now: WAV and AIFF are planned.'
+                        }
+                      >
+                        Replace
+                      </UnavailableButton>
+                    )}
+                    {poor(t) && !props.demo && t.exists && !busy && REPLACEABLE.includes(t.format) && (
+                      <Button
+                        variant="danger"
+                        class="mz-row-action"
+                        aria-expanded={replacing}
+                        aria-label={`Replace ${t.name} with a better copy`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setPanel(replacing ? null : { path: t.path, what: 'replace' });
+                        }}
+                      >
+                        Replace
+                      </Button>
+                    )}
                     </td>
                   </>
                 )}
-                <td data-align="end" class="mz-actions">
-                  {canUndo(t) && !busy && !open && (
-                    // (an open row has its own Undo in the player)
-                    // One track back one step, from its row (owner, 2026-12-07); the toolbar's Undo does a selection
-                    <Button
-                      variant="quiet"
-                      class="mz-on-hover"
-                      disabled={!props.canWrite}
-                      title={props.canWrite ? (t.masterz ? 'Back to the original' : 'Back to the file it replaced') : props.why}
-                      aria-label={`Undo ${t.name}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        props.onUndo(t.path);
-                      }}
-                    >
-                      Undo
-                    </Button>
-                  )}
-                  {/* Replace only where the file is poor (owner, 2026-12-07): low bitrate or missing treble */}
-                  {poor(t) && t.exists && !busy && (props.demo || !REPLACEABLE.includes(t.format)) && (
-                    // Shown, greyed, with its reason: in the demo, so a visitor sees it exists; on a WAV or AIFF, until supported
-                    <UnavailableButton
-                      variant="danger"
-
-                      aria-label={`Replace ${t.name} with a better copy, not available`}
-                      why={
-                        props.demo
-                          ? 'Replace swaps in a better copy of the track from your disk, keeping its Serato data. Not in the demo: it is in the app you download.'
-                          : 'Replace works on MP3 only for now: WAV and AIFF are planned.'
-                      }
-                    >
-                      Replace
-                    </UnavailableButton>
-                  )}
-                  {poor(t) && !props.demo && t.exists && !busy && REPLACEABLE.includes(t.format) && (
-                    <Button
-                      variant="danger"
-
-                      aria-expanded={replacing}
-                      aria-label={`Replace ${t.name} with a better copy`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setPanel(replacing ? null : { path: t.path, what: 'replace' });
-                      }}
-                    >
-                      Replace
-                    </Button>
-                  )}
-                </td>
               </tr>
               {shown && (
                 <tr data-detail>

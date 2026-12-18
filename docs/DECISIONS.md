@@ -816,3 +816,19 @@ demo goes online, **lot 3** later (`v0.4.0`+, with the home dashboard).
 - **What's new**: text only, no pictures (four notes: Serato gate, queue, lossless original, one pass).
 - The changelog gets a **Speed** section, between Interface and Fixes (the app's changelog tab shows it).
 - A **GitHub release** for v0.3.0, with its changelog entry (v0.2.0 has none, left as is).
+
+## Row action in the status cell (owner, 2026-12-18, issues #3 and #5)
+
+- **One place for Replace and Undo**: a button over the end of the status cell, shown on the row's hover **and** on
+  keyboard focus, the same drawing for both. Replace for a file to re-download (`low-bitrate`, `fake-quality`), Undo
+  for a mastered or replaced one; a file is one or the other, never both. The status stays visible under it (red
+  diamond, "re-download"). **Reverses "Replace always visible" (2026-12-07)**.
+- The actions column is gone: its width depended on what the rows held, so it moved the columns (and the Track
+  column that takes the room left) with every filter. **Every column has its own fixed width** (owner, 2026-12-18),
+  measured in Chrome over the demo's crates (identical in all): select 48 px, Crates 76, File 168, Loudness 92, line 106,
+  Punch 48, Status 224; Track alone takes the room left.
+- BeastUI's table has no per-column width (only `data-grow`): widths are set here in `app.css`. Owner (2026-12-18): no
+  BeastUI issue for it.
+- **Replace on every "re-download" row**, `clipped` included (owner, 2026-12-18): the button follows the status, so a
+  row that asks for a new copy always offers to put it in. Reverses "not on `clipped` or `dense`" (2026-12-07); `dense`
+  is not a re-download flag, so it still has none.

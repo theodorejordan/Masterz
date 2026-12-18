@@ -588,6 +588,19 @@ demo goes online, **lot 3** later (`v0.4.0`+, with the home dashboard).
   Serato data are kept, link to the demo), a licence (MIT unless the owner prefers otherwise), and a check of the git
   history for anything personal (if needed, a clean copy without history, decided with the owner). Installing stays
   a developer job (brew, uv, npm) for now; a release with the app prebuilt can come later.
+- **Done (2026-12-10)**: licence **MIT** (owner). History checked: no audio, no secrets, no local paths; commits
+  keep the personal author email (owner: fine for now, no history rewrite). Crate names removed from README and
+  CLAUDE.md examples. **Install script** `install.sh` (owner chose it over a prebuilt release or a .app): one line
+  `curl … | bash`, checks Homebrew, installs uv/ffmpeg/mp3gain/node/git, clones to `~/Masterz` (`MASTERZ_DIR`),
+  builds the web app, adds a `masterz` launcher in `~/.local/bin` (no argument = `serve`); run again to update
+  (`git pull --ff-only`). Never touches music or Serato. A prebuilt web app in a GitHub Release (no node) can come later.
+  **Confirmed (owner, 2026-12-17)**: `install.sh` over `uvx` from GitHub, which would only save node and the clone, since
+  ffmpeg and mp3gain need brew anyway.
+- **README media (owner, 2026-12-17)**: an animated tour, not a real video. `docs/media/record.py` plays a scenario in the
+  demo (free-licence tracks, never the owner's library) in a headless browser, zooms on each feature and writes
+  `docs/media/tour.webp` (960×540, 12 fps, about 2.8 MB, kept small because it stays in the git history) and
+  `docs/media/screenshot.png`. Run: `uv run --with playwright --with pillow --with numpy python docs/media/record.py`
+  (needs `python -m playwright install chromium` once, ffmpeg and a built `web/dist`).
 - **Order**: the BeastUI redesign (step 8) first, so the demo shows the new look.
 - **Order changed (owner, 2026-12-04)**: the demo is built now, alongside the end of step 8; the screens are checked
   by eye and `v0.2.0` released **before** the site goes public. The repo doesn't need to be public for the demo.

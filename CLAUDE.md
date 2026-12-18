@@ -43,7 +43,7 @@ Once migrated:
 ## Safety with the music library
 - The owner's music and Serato folder (`~/Music/_Serato_`) are real data. Analysis is read-only.
 - Never write to a music file outside the in-place mastering flow (backup first, Serato closed), or the add flow
-  (a new file in `new folder 2027`). Never touch Serato's database. Crates: only append a new track at the end
+  (a new file in the add folder). Never touch Serato's database. Crates: only append a new track at the end
   (backup first, Serato closed); never change or remove anything in them.
 - Music files and `reports/` are git-ignored: never commit them.
 
@@ -53,7 +53,7 @@ uv sync
 uv run pytest
 uv run masterz connect                     # connect the Serato library (or give its folder); the app's welcome screen does the same
 uv run masterz crates                      # Serato crates with track counts
-uv run masterz report 2027 "2027 reste"    # measure crates (subcrates included) → reports/<name>.md and .csv
+uv run masterz report "my crate" "other crate"  # measure crates (subcrates included) → reports/<name>.md and .csv
 uv run masterz master "<crate>"            # master in place (asks first; Serato must be closed)
 uv run masterz undo "<crate>"              # restore the originals from ~/Masterz Backup
 uv run masterz                             # the app on http://127.0.0.1:8765 (= `masterz serve`; rebuilds web/dist first if web/src is newer)

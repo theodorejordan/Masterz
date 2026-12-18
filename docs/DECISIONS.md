@@ -601,6 +601,14 @@ demo goes online, **lot 3** later (`v0.4.0`+, with the home dashboard).
   `docs/media/tour.webp` (960×540, 12 fps, about 2.8 MB, kept small because it stays in the git history) and
   `docs/media/screenshot.png`. Run: `uv run --with playwright --with pillow --with numpy python docs/media/record.py`
   (needs `python -m playwright install chromium` once, ffmpeg and a built `web/dist`).
+- **History rewritten (owner, 2026-12-18)**, replacing "fine for now, no history rewrite" above: a public repo would
+  expose the personal email to scrapers (spam, targeted phishing). All commits, the three tags and `pyproject.toml`
+  (`authors`, present in every version) now use GitHub's noreply address; the repo's git identity is set to it
+  (`git config --local`). Done with `git filter-repo` (mailmap + replace-text), checked (no trace left, only that
+  line differs), then `push --force` of `main` and the tags `v0.1.0` to `v0.3.0` (all commit ids changed; the releases
+  stay). The old state is kept in a mirror backup outside the repo (`Masterz-backup-before-rewrite.git`): delete it
+  later, never publish it. Old commits stay reachable by id on GitHub until it purges them: ask GitHub support before
+  going public if that matters.
 - **Order**: the BeastUI redesign (step 8) first, so the demo shows the new look.
 - **Order changed (owner, 2026-12-04)**: the demo is built now, alongside the end of step 8; the screens are checked
   by eye and `v0.2.0` released **before** the site goes public. The repo doesn't need to be public for the demo.

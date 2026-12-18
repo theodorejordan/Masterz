@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-14 (`v0.3.0` released and the demo deployed; Serato open blocks the app, closed reads the library again; a track Serato only retagged isn't measured again; jobs queue up; adding fixes: no veil, the file only to the Trash, the dialog opens on the last folder, measured once; a lossless download's original is kept; step 9 started 2026-12-10, not committed yet: MIT licence, install.sh, README rewritten). Update this file whenever a step starts or ends, or a discussion is settled.
+Last updated: 2026-12-14 (`v0.3.0` released and the demo deployed; Serato open blocks the app, closed reads the library again; a track Serato only retagged isn't measured again; jobs queue up; adding fixes: no veil, the file only to the Trash, the dialog opens on the last folder, measured once; a lossless download's original is kept; step 9 started 2026-12-10, MIT licence, install.sh, README rewritten, history rewritten to the noreply email 2026-12-18). Update this file whenever a step starts or ends, or a discussion is settled.
 Details of every decision live in `docs/DECISIONS.md`; this file only says where we are and what is next.
 
 ## Roadmap

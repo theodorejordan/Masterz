@@ -20,16 +20,13 @@ Details of every decision live in `docs/DECISIONS.md`; this file only says where
 | 10 | Public demo on Fly.io | Phase 1 live (2026-12-07), https://masterz-demo.fly.dev. **Phase 2 (drop a track) dropped** (owner, 2026-12-07): Add, Replace and Folders stay visible in the demo, greyed, each with a tooltip saying what it does |
 | 11 | Optional: short video and case study for the resume | Planned |
 
-## Next conversation: start here
-1. **Demo**: live at https://masterz-demo.fly.dev (one machine). The old app `masterz-demo-calm-canyon-3160` is deleted.
-   **First visit after a wake-up: 72 s → 7 s** (2026-12-10, deployed): sessions link the library (symlinks), a crate
-   reads only the tags, the waveforms are made at build time. Measured cold: page 7 s, a crate 0.05–1.3 s, a click
-   0.1 s. What's left is the wake-up itself (1 s machine, 6 s Python): `suspend` would cut it, but needs the swap gone.
-2. **Step 9**, what's left: make the repo public,
-   test `install.sh` from a clean folder (`MASTERZ_DIR=/tmp/mz-test`), set `GITHUB_URL` in `web/src/Tour.tsx`,
-   redeploy the demo if needed (last deployed with `v0.3.0`, 2026-12-14).
-3. **`v0.4.0`** (was `v0.3.0`, moved when 0.3.0 shipped the 2026-12-14 work, owner): home dashboard (library-wide figures, loudness spread, quality, play counts from `SERATO_PLAYCOUNT`,
-   progress by crate). Then lot 3 of the screen review (editable crate title, right-click menu, creating crates, notes).
+## What's next
+The roadmap lives in GitHub Issues: https://github.com/theodorejordan/Masterz/issues
+Labels `now` (being worked on), `next` (queue, no Serato test needed), `later` (parked); `serato-test` (writes to Serato
+data), `rekordbox`, `beastui` (system change), `polish` (quick visual detail). Versions are decided at release time.
+Issues say what and why in short; the full reasoning stays in `docs/DECISIONS.md`.
+
+Demo: live at https://masterz-demo.fly.dev (last deployed with `v0.3.0`, 2026-12-14).
 
 ## Open points
 - 2026-12-14, built and released in `v0.3.0` without a Serato test (owner), still to try with Serato: open Serato with the app open (dialog, a mastering job stops), close it

@@ -105,7 +105,7 @@ export function AddPanel(props: {
             ) : (
               c && (
                 <>
-                  <QualityText quality={c.quality} flags={c.flags} cutoff={c.cutoff_khz} />
+                  <QualityText quality={c.quality} flags={c.flags} cutoff={c.cutoff_khz} redownload={c.redownload} />
                   <span class="mz-danger">
                     {c.redownload ? `· ${whyBad(c.flags)}: look for another copy` : `· already in the library: ${c.duplicate!.split('/').pop()}`}
                   </span>

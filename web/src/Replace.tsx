@@ -64,9 +64,9 @@ export function ReplacePanel(props: { track: Track; canWrite: boolean; why: stri
         <div class="mz-verdict">
           <p class="mz-verdict-label">Quality</p>
           <p>
-            <QualityText quality={track.quality ?? track.format.toUpperCase()} flags={track.flags ?? []} cutoff={track.cutoff_khz} />
+            <QualityText quality={track.quality ?? track.format.toUpperCase()} flags={track.flags ?? []} cutoff={track.cutoff_khz} redownload={track.redownload} />
             <span class="mz-arrow"> → </span>
-            <QualityText quality={result.quality} flags={result.flags} cutoff={result.new.cutoff_khz} />
+            <QualityText quality={result.quality} flags={result.flags} cutoff={result.new.cutoff_khz} redownload={result.redownload} />
           </p>
           <p class="mz-verdict-label">Replace</p>
           <p class="mz-verdict-main mz-danger">✗ Can't replace: {result.problem}. Nothing was changed.</p>
@@ -97,9 +97,9 @@ function Verdict(props: { track: Track; result: ReplaceCheck; canWrite: boolean;
       <p class="mz-verdict-label">Quality</p>
       <div>
         <p>
-          <QualityText quality={t.quality ?? t.format.toUpperCase()} flags={t.flags ?? []} cutoff={t.cutoff_khz} />
+          <QualityText quality={t.quality ?? t.format.toUpperCase()} flags={t.flags ?? []} cutoff={t.cutoff_khz} redownload={t.redownload} />
           <span class="mz-arrow"> → </span>
-          <QualityText quality={r.quality} flags={r.flags} cutoff={r.new.cutoff_khz} />
+          <QualityText quality={r.quality} flags={r.flags} cutoff={r.new.cutoff_khz} redownload={r.redownload} />
         </p>
         <p class={better ? 'mz-verdict-main' : sameQuality ? 'mz-verdict-main' : 'mz-verdict-main mz-danger'}>
           {better ? '✓ Better copy' : sameQuality ? '= Same quality as the old file' : `✗ Not better: ${whyBad(r.flags)}. Look for another one.`}

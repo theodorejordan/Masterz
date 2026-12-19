@@ -33,6 +33,8 @@ Issues say what and why in short; the full reasoning stays in `docs/DECISIONS.md
 Demo: live at https://masterz-demo.fly.dev (last deployed with `v0.3.0`, 2026-12-14).
 
 ## Open points
+- 2026-12-19, PR #23 (with the delay-0 fix): a loud MP3 flagged clipped is turned down instead of sent to
+  re-download; **Master anyway** in the open row of a flagged track. To try in the app before merging.
 - 2026-12-14, built and released in `v0.3.0` without a Serato test (owner), still to try with Serato: open Serato with the app open (dialog, a mastering job stops), close it
   ("Reading the library again", then the app comes back); move a track between crates, then quit Serato: not
   measured again. "Left as is" decisions are still keyed by the file's date (a retagged track can be tried again).

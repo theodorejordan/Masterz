@@ -273,6 +273,8 @@ def master_track(path: Path, m: Measurement, v: Verdict, rules: Rules = Rules(),
         info = {"v": VERSION, "mode": v.verdict, "gain": round(gain, 2), "limit": round(reduction, 2),
                 "lufs_before": m.lufs, "lufs_after": after.lufs, "date": datetime.now().isoformat(timespec="seconds"),
                 **recipe(v.verdict, m.plr < rules.dense_plr, rules)}  # the recipe: see classify.is_stale
+        if v.redownload:  # on the re-download list, mastered anyway (owner, 2026-12-19): a redo masters it again too
+            info["forced"] = True
         tags.mark_mastered(tmp, info, after.lufs - m.lufs)
         after_frames = tags.frames_snapshot(tmp)
         changed = {k for k in before_frames if after_frames.get(k) != before_frames[k]}
@@ -463,7 +465,7 @@ def redo_one(path: Path, rules: Rules, serato_knows: bool = True,
             report("measuring the original", 0.04)
             m = measure(path)
             v = classify(m, rules)
-            if v.redownload or not v.touched:
+            if (v.redownload and not info.get("forced")) or not v.touched:
                 return "restored", m
             try:
                 return "done", master_track(path, m, v, rules, serato_knows)

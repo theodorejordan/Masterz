@@ -185,6 +185,22 @@ def test_redo_makes_the_track_again_from_its_original(tmp_path, kind):
     assert f.read_bytes() == original
 
 
+def test_a_track_mastered_anyway_is_mastered_again_by_a_redo(tmp_path):
+    """On the re-download list but mastered anyway (owner, 2026-12-19): a change of settings makes it again, it doesn't
+    just put the original back."""
+    f = make(tmp_path, "mp3-gapless")
+    flagged = master.Rules(min_bitrate_kbps=10_000, min_cutoff_khz=0)  # "lossless only": every MP3 is flagged
+    m = measure(f)
+    v = classify(m, flagged)
+    assert v.redownload and v.touched
+    master.master_track(f, m, v, flagged)
+    assert tags.read_masterz(f)["forced"] is True
+
+    outcome, _ = master.redo_one(f, master.Rules(min_bitrate_kbps=10_000, min_cutoff_khz=0, target_lufs=-9.0,
+                                                 punch_floor_db=6.0, limit_budget_db=6.0))
+    assert outcome == "done" and tags.read_masterz(f)["forced"] is True
+
+
 def test_redo_puts_the_original_back_when_it_now_suits_the_settings(tmp_path):
     f = make(tmp_path, "wav16")
     original = f.read_bytes()

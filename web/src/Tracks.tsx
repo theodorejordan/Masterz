@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Settings, Track } from './api.ts';
 import { canMaster, canUndo, LOSSLESS_ONLY, MASTERABLE, REPLACEABLE, statusOf } from './api.ts';
 import { Player } from './Player.tsx';
+import { whyBad } from './Quality.tsx';
 import { ReplacePanel } from './Replace.tsx';
 import { UnavailableButton } from './Unavailable.tsx';
 
@@ -57,7 +58,11 @@ function Reveal(props: { kind: 'player' | 'replace'; closing?: boolean; children
 }
 
 /** What a flag says: "low quality" names the user's own minimum (Settings > Quality). */
-export function flagInfo(key: string, settings?: Settings) {
+// A loud MP3 "clipped" once decoded: turning it down brings its peaks back under 0 dB, nothing re-encoded (2026-12-19)
+const CLIPPED_FIXED = { label: 'Clipped', warn: false, title: 'Peaks over 0 dB once decoded, not in the file: turning it down brings them back under, without re-encoding' };
+
+export function flagInfo(key: string, settings?: Settings, t?: Track) {
+  if (key === 'clipped' && t && t.redownload === false) return CLIPPED_FIXED;
   const f = FLAG_LABELS[key];
   if (key !== 'low-bitrate' || !settings) return f;
   const min = settings.min_bitrate_kbps >= LOSSLESS_ONLY ? 'lossless only' : `${settings.min_bitrate_kbps} kbps`;
@@ -68,7 +73,7 @@ function FileTags(props: { t: Track; settings: Settings }) {
   const { t } = props;
   const keys = [...(t.flags ?? []).filter((f) => FLAG_LABELS[f]), ...(t.replaced ? ['replaced'] : [])];
   keys.sort((a, b) => TAG_ORDER.indexOf(a) - TAG_ORDER.indexOf(b));
-  const info = (k: string) => (k === 'replaced' ? REPLACED : flagInfo(k, props.settings)!);
+  const info = (k: string) => (k === 'replaced' ? REPLACED : flagInfo(k, props.settings, t)!);
   const first = keys.length > 0 ? info(keys[0]) : null;
   return (
     <span class="mz-tags">
@@ -563,6 +568,14 @@ export function Tracks(props: {
                               <Button disabled={!props.canWrite} title={props.canWrite ? undefined : props.why} onClick={() => props.onMaster(t.path)}>
                                 {statusOf(t) === 'stale' ? 'Make again with the new settings' : 'Master this track'}
                               </Button>
+                            )}
+                            {/* On the re-download list, mastered anyway: the owner's call, one track at a time (2026-12-19) */}
+                            {statusOf(t) === 'redownload' && MASTERABLE.includes(t.format) && (t.verdict === 'bring-up' || t.verdict === 'turn-down') && (
+                              <Tooltip content={`On the re-download list: ${whyBad(t.flags ?? [])}. Masters it as it is; a better copy is still worth finding.`}>
+                                <Button disabled={!props.canWrite} onClick={() => props.onMaster(t.path)}>
+                                  Master anyway
+                                </Button>
+                              </Tooltip>
                             )}
                           </>
                         }

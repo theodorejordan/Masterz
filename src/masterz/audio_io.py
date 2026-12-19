@@ -7,6 +7,10 @@ header ("gapless" info) and players that read it skip them; players that don't r
   and its header. Both kinds of players see the same timing as before.
 - source without the header: nobody skips anything. Drop the first 1105 decoded samples and encode without the
   header: LAME's 1105 silent samples take their place, so the timing is the same for everyone.
+- source with the header saying 0 (an MP3 without header copied as is by ffmpeg, `-c copy`): players that read the
+  header skip 529 samples, the others none, so the source already plays 529 samples apart. Same as 576: the timing of
+  players that read the header is kept; players that don't get 576 samples later (~12 ms) (owner's choice, 2026-12-19).
+  The timing checks expect exactly that shift (`gapless_skip`).
 - any other value: not handled (`UnsupportedFile`).
 The ID3 tag (Serato's cues, beatgrid, play count…) is copied byte for byte from the source.
 
@@ -22,6 +26,7 @@ import numpy as np
 
 LAME_DELAY = 576
 LAME_TOTAL_DELAY = 1105  # encoder delay 576 + decoder delay 529
+DECODER_DELAY = 529
 
 
 class UnsupportedFile(Exception):
@@ -61,6 +66,11 @@ def mp3_layout(path: Path) -> Mp3Layout:
     return Mp3Layout(data[:start], id3v1, delay)
 
 
+def gapless_skip(layout: Mp3Layout) -> int:
+    """Samples that players reading the gapless header skip at the start (players that don't skip none)."""
+    return 0 if layout.delay is None else layout.delay + DECODER_DELAY
+
+
 def decode(path: Path, sample_rate: int | None = None) -> tuple[np.ndarray, int]:
     """(float32 audio (samples, 2), sample rate), as players that read gapless info hear it.
     `sample_rate`: resample to it (to compare a file with another one at another rate)."""
@@ -86,11 +96,11 @@ def decode_raw(path: Path) -> np.ndarray:
 
 def prepare_mp3(audio: np.ndarray, layout: Mp3Layout) -> tuple[np.ndarray, bool]:
     """(audio to give LAME, write the gapless header?) so the new file keeps the source's timing."""
-    if layout.delay == LAME_DELAY:
+    if layout.delay in (LAME_DELAY, 0):
         return audio, True
     if layout.delay is None:
         return audio[LAME_TOTAL_DELAY:], False
-    raise UnsupportedFile(f"MP3 encoder delay {layout.delay} (only {LAME_DELAY} or none are handled)")
+    raise UnsupportedFile(f"MP3 encoder delay {layout.delay} (only {LAME_DELAY}, 0 or none are handled)")
 
 
 def encode_mp3(audio: np.ndarray, sample_rate: int, gapless_header: bool, work: Path) -> bytes:
@@ -106,6 +116,12 @@ def encode_mp3(audio: np.ndarray, sample_rate: int, gapless_header: bool, work: 
         return work.read_bytes()
     finally:
         work.unlink(missing_ok=True)
+
+
+def raw_shift(original: Path, new: Path) -> int:
+    """The `offset` expected between the two files decoded by `decode_raw`, when they line up for players that read
+    the gapless header: 0, except for a source with a delay of 0 (−576: the new file's audio comes 576 samples later)."""
+    return gapless_skip(mp3_layout(original)) - gapless_skip(mp3_layout(new))
 
 
 def build_mp3(frames: bytes, layout: Mp3Layout) -> bytes:

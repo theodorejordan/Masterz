@@ -20,6 +20,10 @@ Details of every decision live in `docs/DECISIONS.md`; this file only says where
 | 10 | Public demo on Fly.io | Phase 1 live (2026-12-07), https://masterz-demo.fly.dev. **Phase 2 (drop a track) dropped** (owner, 2026-12-07): Add, Replace and Folders stay visible in the demo, greyed, each with a tooltip saying what it does |
 | 11 | Optional: short video and case study for the resume | Planned |
 
+## Workflow
+Since 2026-12-21: branch + draft PR, squash merge, ruleset on `main` requiring the `checks` CI job, GitHub release from a
+tag. How it works: `CLAUDE.md` > Git workflow, CI and release; why: `docs/DECISIONS.md`. The repo goes public with it.
+
 ## What's next
 The roadmap lives in GitHub Issues: https://github.com/theodorejordan/Masterz/issues
 Labels `now` (being worked on), `next` (queue, no Serato test needed), `later` (parked); `serato-test` (writes to Serato

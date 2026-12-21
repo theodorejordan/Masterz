@@ -1,0 +1,30 @@
+# A tag `vX.Y.Z` makes the GitHub release, with the matching section of CHANGELOG.md as its notes.
+# The tag is pushed by hand once the release PR is merged (CLAUDE.md > Release). The version in
+# pyproject.toml must match the tag, so a forgotten bump stops here instead of shipping.
+# Actions are pinned by commit SHA; the comment names the release.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions: {}
+
+jobs:
+  github-release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # the GitHub release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the tag against pyproject.toml and the changelog
+        run: scripts/release-notes.sh "$GITHUB_REF_NAME" > release-notes.md
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file release-notes.md --verify-tag

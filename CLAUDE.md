@@ -17,6 +17,24 @@ Keep them up to date: when a decision is made or a step ends, update the right f
 - Never commit or push without the owner's explicit go-ahead for that specific change. No AI attribution in commits.
 - Commits follow [Conventional Commits](https://www.conventionalcommits.org/); releases are tagged with [SemVer](https://semver.org/).
 
+## Git workflow, CI and release
+Same setup as BeastUI (decision in `docs/DECISIONS.md` > Git workflow, CI and release).
+- **Never on `main`.** Work on a branch `type/slug` (`feat/serato-open`, `fix/queue-order`, `ci/...`), open a **draft PR**.
+  A ruleset on `main` requires a PR and a green `checks` job; no force-push, no deletion.
+- **Go before every `git commit`, every `git push`, and the merge**, even on a PR branch.
+- **The PR title is the commit message** (squash merge, the only mode allowed, branch deleted after): Conventional
+  Commits, and the PR number is added by GitHub. "go merge" = mark the PR ready and turn on auto-merge.
+- **CI** (`.github/workflows/ci.yml`, job `checks`, every push): `uv run pytest`, then `npm run build` in `web/`
+  (types + build). Locally, while iterating, run only the tests of what you touched (`uv run pytest tests/test_x.py`);
+  the whole suite takes about 2 minutes and runs in CI on every push.
+- **Release** (versions are decided at release time, never bumped without the owner's order), one small PR
+  `chore: release vX.Y.Z`:
+  1. `version` in `pyproject.toml` and `web/package.json` (and `uv lock` for `uv.lock`);
+  2. the `## vX.Y.Z (date)` section of `CHANGELOG.md`, written for users, in the style of the previous ones;
+  3. after the merge, tag the merge commit `vX.Y.Z` and push the tag: `release.yml` makes the GitHub release from the
+     changelog section (and fails if `pyproject.toml` doesn't match the tag);
+  4. deploy the demo (`fly deploy`) and update `docs/STATUS.md`.
+
 ## UI changes and BeastUI
 The UI is moving to **BeastUI**, the owner's own UI system, kept in a separate repo: `../BeastUI`
 (github.com/theodorejordan/BeastUI). Its brief and audit are in `../BeastUI/docs/ui-system/`.
@@ -64,6 +82,8 @@ MASTERZ_DEMO=1 uv run masterz serve        # the app in demo mode, as on Fly.io 
 Needs ffmpeg and mp3gain (`brew install ffmpeg mp3gain`).
 
 ## Code map
+- `.github/workflows/`: `ci.yml` (tests and web build), `release.yml` (GitHub release from a tag); `scripts/release-notes.sh`
+  prints a version's changelog section and checks it against `pyproject.toml`.
 - `src/masterz/folders.py`: where things are (settings in `reports/folders.json`): the connected Serato library, add folder,
   downloads, Soulseek. Nothing personal in code; no library until the user connects one.
 - `src/masterz/serato.py`: reads Serato crates (tag format, paths), finds libraries (`scan`, `inspect`). Read-only.

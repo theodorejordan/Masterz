@@ -61,18 +61,34 @@ def mp3_layout(path: Path) -> Mp3Layout:
     return Mp3Layout(data[:start], id3v1, delay)
 
 
+def to_stereo(channels: int) -> str | None:
+    """The ffmpeg filter that plays a mono file on both sides at its own level, as a DJ mixer does; None for the others.
+    ffmpeg's own `-ac 2` lowers it by 3 dB: its peaks would read 3 dB under what's in the file."""
+    return "pan=stereo|c0=c0|c1=c0" if channels == 1 else None
+
+
+def _stereo_args(channels: int) -> list[str]:
+    f = to_stereo(channels)
+    return ["-af", f] if f else ["-ac", "2"]
+
+
+def _stream(path: Path) -> tuple[int, int]:
+    """(sample rate, channels)"""
+    out = subprocess.run(
+        ["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=sample_rate,channels",
+         "-of", "csv=p=0", str(path)], capture_output=True, text=True, check=True).stdout.strip().split(",")
+    return int(out[0]), int(out[1])
+
+
 def decode(path: Path, sample_rate: int | None = None) -> tuple[np.ndarray, int]:
     """(float32 audio (samples, 2), sample rate), as players that read gapless info hear it.
     `sample_rate`: resample to it (to compare a file with another one at another rate)."""
-    info = subprocess.run(
-        ["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=sample_rate,channels",
-         "-of", "csv=p=0", str(path)], capture_output=True, text=True, check=True).stdout.strip().split(",")
-    channels = int(info[1])
+    own_rate, channels = _stream(path)
     if channels > 2:
         raise UnsupportedFile(f"{channels} channels")
-    resample = ["-ar", str(sample_rate)] if sample_rate and sample_rate != int(info[0]) else []
-    sample_rate = sample_rate or int(info[0])
-    out = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-map", "0:a:0", "-ac", "2", *resample,
+    resample = ["-ar", str(sample_rate)] if sample_rate and sample_rate != own_rate else []
+    sample_rate = sample_rate or own_rate
+    out = subprocess.run(["ffmpeg", "-v", "error", "-i", str(path), "-map", "0:a:0", *_stereo_args(channels), *resample,
                           "-f", "f32le", "-"], capture_output=True, check=True).stdout
     return np.frombuffer(out, np.float32).reshape(-1, 2), sample_rate
 
@@ -80,7 +96,7 @@ def decode(path: Path, sample_rate: int | None = None) -> tuple[np.ndarray, int]
 def decode_raw(path: Path) -> np.ndarray:
     """Audio as players that ignore gapless info hear it (the encoder's silent samples kept)."""
     out = subprocess.run(["ffmpeg", "-v", "error", "-flags2", "+skip_manual", "-i", str(path), "-map", "0:a:0",
-                          "-ac", "2", "-f", "f32le", "-"], capture_output=True, check=True).stdout
+                          *_stereo_args(_stream(path)[1]), "-f", "f32le", "-"], capture_output=True, check=True).stdout
     return np.frombuffer(out, np.float32).reshape(-1, 2)
 
 
@@ -121,6 +137,7 @@ class PcmLayout:
     bits: int
     big_endian: bool
     float: bool
+    channels: int = 2
 
 
 def pcm_layout(path: Path) -> PcmLayout:
@@ -155,31 +172,34 @@ def _riff_layout(data: bytes) -> PcmLayout:
     if not fmt or not layout:
         raise UnsupportedFile("WAV without fmt or data chunk")
     tag, bits, channels = fmt
-    if channels != 2 or tag not in (1, 3) or bits not in (16, 24, 32):
+    if channels not in (1, 2) or tag not in (1, 3) or bits not in (16, 24, 32):
         raise UnsupportedFile(f"WAV format {tag}, {bits}-bit, {channels} channels")
-    return PcmLayout(layout[0], layout[1], bits, False, tag == 3)
+    return PcmLayout(layout[0], layout[1], bits, False, tag == 3, channels)
 
 
 def _aiff_layout(data: bytes) -> PcmLayout:
     bits = channels = None
-    layout = None
+    layout, little = None, False
     aifc = data[8:12] == b"AIFC"
     for cid, off, size in _chunks(data, 12, True):
         if cid == b"COMM":
             channels = int.from_bytes(data[off : off + 2], "big")
             bits = int.from_bytes(data[off + 6 : off + 8], "big")
-            if aifc and data[off + 18 : off + 22] not in (b"NONE", b"twos"):
+            little = aifc and data[off + 18 : off + 22] == b"sowt"  # "twos" backwards: the samples as in a WAV
+            if aifc and not little and data[off + 18 : off + 22] not in (b"NONE", b"twos"):
                 raise UnsupportedFile(f"AIFC compression {data[off + 18 : off + 22]!r}")
         elif cid == b"SSND":
             sample_offset = int.from_bytes(data[off : off + 4], "big")
             layout = (off + 8 + sample_offset, size - 8 - sample_offset)
-    if channels != 2 or bits not in (16, 24, 32) or not layout:
+    if channels not in (1, 2) or bits not in (16, 24, 32) or not layout:
         raise UnsupportedFile(f"AIFF {bits}-bit, {channels} channels")
-    return PcmLayout(layout[0], layout[1], bits, True, False)
+    return PcmLayout(layout[0], layout[1], bits, not little, False, channels)
 
 
 def to_pcm(audio: np.ndarray, layout: PcmLayout, rng: np.random.Generator | None = None) -> bytes:
     """Float audio → the file's sample format. Integer formats get TPDF dither (rounding noise without distortion)."""
+    if layout.channels == 1:  # a mono file, decoded on both sides: one of them back
+        audio = audio[:, :1]
     if layout.float:
         return audio.astype("<f4").tobytes()
     full = 2 ** (layout.bits - 1)

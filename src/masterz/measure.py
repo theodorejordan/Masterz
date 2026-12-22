@@ -13,6 +13,8 @@ from pathlib import Path
 
 import numpy as np
 
+from masterz.audio_io import to_stereo
+
 CHUNK_SECONDS = 1
 FFT_SIZE = 8192
 
@@ -64,7 +66,7 @@ def quality_label(codec: str, bitrate_kbps: int | None) -> str:
 def probe(path: Path) -> dict:
     out = subprocess.run(
         ["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries",
-         "stream=codec_name,bit_rate,sample_rate:format=duration,bit_rate", "-of", "json", str(path)],
+         "stream=codec_name,bit_rate,sample_rate,channels:format=duration,bit_rate", "-of", "json", str(path)],
         capture_output=True, text=True, check=True,
     )
     return json.loads(out.stdout)
@@ -109,7 +111,7 @@ def measure(path: Path) -> Measurement:
 
     proc = subprocess.Popen(
         ["ffmpeg", "-hide_banner", "-nostats", "-i", str(path), "-map", "0:a:0", "-ac", "2",
-         "-af", "ebur128=peak=true+sample", "-f", "f32le", "-"],
+         "-af", ",".join(f for f in (to_stereo(stream.get("channels", 2)), "ebur128=peak=true+sample") if f), "-f", "f32le", "-"],
         stdout=subprocess.PIPE, stderr=subprocess.PIPE,
     )
     stderr_lines: list[bytes] = []

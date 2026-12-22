@@ -101,6 +101,18 @@ def _text_frame(fid: str, text: str) -> tags.Frame:
     return tags.Frame(fid, b"\x00\x00", b"\x01" + text.encode("utf-16") + b"\x00\x00")  # UTF-16 with BOM: v2.3 and v2.4
 
 
+def probe_tags(path: Path) -> tuple[dict[str, str], bool]:
+    """(the tags ffmpeg finds, by lowercase name, are they on the audio stream?). Ogg and Opus keep them on the stream,
+    the other formats on the file."""
+    out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries", "format_tags:stream_tags",
+                          "-of", "json", str(path)], capture_output=True, text=True)
+    info = json.loads(out.stdout or "{}")
+    on_file = {k.lower(): v for k, v in info.get("format", {}).get("tags", {}).items()}
+    on_stream = {k.lower(): v for s in info.get("streams", []) for k, v in s.get("tags", {}).items()}
+    names = {"title", "artist", "album"}
+    return (on_stream, True) if not names & on_file.keys() and names & on_stream.keys() else (on_file, False)
+
+
 def read_names(path: Path, stem: str | None = None) -> tuple[str, str]:
     """(artist, title) from the tag, or from the file name (`stem`, else the path's) where the tag has none."""
     try:
@@ -115,6 +127,9 @@ def read_names(path: Path, stem: str | None = None) -> tuple[str, str]:
         f = File(path, easy=True)
         if f and f.tags:
             artist, title = ", ".join(f.tags.get("artist", [])), " ".join(f.tags.get("title", []))
+    if not (artist and title):  # a WAV's own tags (its INFO chunk): ffmpeg reads them
+        known = probe_tags(path)[0]
+        artist, title = artist or known.get("artist", ""), title or known.get("title", "")
     name_artist, name_title = split_name(TRACK_NUMBER.sub("", stem or path.stem))
     return artist or name_artist, title or name_title
 
@@ -169,8 +184,8 @@ def target_suffix(source_suffix: str, codec: str, fmt: str) -> str:
 def tag_from(source: Path, work: Path) -> bytes:
     """The download's tags (and cover art) as an ID3v2.3 tag, made by ffmpeg from whatever the source holds."""
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(source), "-map", "0:a:0", "-map", "0:v?", "-c:v", "copy",
-                    "-disposition:v", "attached_pic", "-t", "0.05", "-c:a", "libmp3lame", "-map_metadata", "0",
-                    "-id3v2_version", "3", "-write_xing", "0", "-f", "mp3", str(work)], check=True, capture_output=True)
+                    "-disposition:v", "attached_pic", "-t", "0.05", "-c:a", "libmp3lame", "-map_metadata",
+                    "0:s:a:0" if probe_tags(source)[1] else "0", "-id3v2_version", "3", "-write_xing", "0", "-f", "mp3", str(work)], check=True, capture_output=True)
     try:
         data = work.read_bytes()
         return data[: audio_io.id3v2_size(data)]
@@ -265,14 +280,32 @@ def _master_message(outcome: str, value, dest: Path, rules: Rules) -> str:
     return f"mastering failed: {value}"
 
 
-def to_pcm(source: Path, m: Measurement, tmp: Path, suffix: str) -> None:
+def source_bits(source: Path) -> int:
+    """Bits per sample of a lossless file. FLAC and ALAC say it in `bits_per_raw_sample`, PCM in `bits_per_sample`."""
+    out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries",
+                          "stream=bits_per_raw_sample,bits_per_sample", "-of", "json", str(source)],
+                         capture_output=True, text=True, check=True)
+    s = json.loads(out.stdout)["streams"][0]
+    return int(s.get("bits_per_raw_sample") or 0) or int(s.get("bits_per_sample") or 0) or 24
+
+
+def to_pcm(source: Path, tmp: Path, suffix: str) -> None:
     """A lossless download as WAV or AIFF (16-bit stays 16, the rest 24-bit), its tags in the file's ID3 chunk."""
-    bits = "16" if m.codec.endswith("16le") or m.codec.endswith("16be") else "24"
+    bits = "16" if source_bits(source) <= 16 else "24"
     codec = f"pcm_s{bits}{'be' if suffix in ('.aif', '.aiff') else 'le'}"
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(source), "-map", "0:a:0", "-c:a", codec, "-map_metadata",
                     "-1", "-f", "aiff" if suffix in (".aif", ".aiff") else "wav", str(tmp)], check=True, capture_output=True)
     tag = tags.Tag.parse(tag_from(source, tmp.with_name(tmp.name + ".tag")))
     tmp.write_bytes(tags.write_tag(tmp.read_bytes(), tag))
+
+
+def carry_info_tags(source: Path, tmp: Path) -> None:
+    """A WAV tagged only in its INFO chunk gets the same tags as ID3, which is what Serato and Rekordbox read."""
+    data = tmp.read_bytes()
+    if data[:4] != b"RIFF" or tags._find_chunk(data) or not probe_tags(source)[0].keys() & {"title", "artist", "album"}:
+        return
+    tag = tags.Tag.parse(tag_from(source, tmp.with_name(tmp.name + ".tag")))
+    tmp.write_bytes(tags.write_tag(data, tag))
 
 
 def add_track(incoming: Path, filename: str, rules: Rules = Rules(), folder: Path | None = None,
@@ -290,12 +323,13 @@ def add_track(incoming: Path, filename: str, rules: Rules = Rules(), folder: Pat
     try:
         if dest.suffix.lower() == source_suffix:
             shutil.copyfile(incoming, tmp)  # mastered in place below, like any track
+            carry_info_tags(incoming, tmp)
         elif dest.suffix == ".mp3":
             info, done, after = mastering.encode_once(incoming, m, rules, tmp)
             tag = tag_from(incoming, tmp.with_name(tmp.name + ".tag"))
             tmp.write_bytes(tag + tmp.read_bytes())
         else:
-            to_pcm(incoming, m, tmp, dest.suffix)
+            to_pcm(incoming, tmp, dest.suffix)
         # Renaming on: name and tags in capitals. Off: the tags stay as the download has them.
         artist, title = caps(tmp, names=names) if rules.rename_added else names
         if info:

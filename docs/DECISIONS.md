@@ -90,7 +90,7 @@ Log of technical and design decisions. Newest entries at the bottom of each sect
 - **Tags**: the ID3 tag is copied byte for byte (MP3) or the audio chunk alone is replaced (WAV/AIFF, same size);
   then `TXXX:MASTERZ` records what was done, and Serato's auto-gain is lowered by the loudness added.
   `RVA2:SeratoGain` (65 of the crates' MP3s, e.g. +2.1 dB) is left as is for now: to discuss.
-- **Not handled yet**: FLAC (16 tracks in the library), M4A/MP4 (5), mono WAV/AIFF, MP3 with unusual delay.
+- **Not handled yet**: FLAC (16 tracks in the library), M4A/MP4 (5), MP3 with unusual delay. (Mono WAV/AIFF: since 2026-12-22.)
 - **Skipped by default**: tracks on the re-download list (`--include-flagged` to master them anyway); in the app, **Master anyway** in the track's open row (2026-12-19, see below).
 
 ## Target revised: −11 LUFS, loud tracks turned down (owner, 2026-11-11)
@@ -876,3 +876,17 @@ Copied from BeastUI (its ruleset, its CI, its PR habits), adapted to a Python ap
   section (`release.yml`), and fails if `pyproject.toml` has another version. The checklist is in `CLAUDE.md`.
   - **Set aside: Changesets** (made for npm packages; Masterz publishes nothing) and **release-please** (changelog
     generated from commit messages, which are written for history, not for users; doesn't update `uv.lock`).
+
+## Formats audit (2026-12-22)
+
+Every format was run through Add, Master and Replace on synthetic files, ahead of #19 and #21. Fixed:
+- **AIFF tags nobody could read**: the ID3 chunk of an AIFF is named `ID3 `, in capitals
+  ([mutagen](https://mutagen.readthedocs.io/en/latest/api/aiff.html) and ffmpeg look for exactly that); Masterz wrote
+  `id3 `, the WAV spelling, when the file had none (every FLAC/WAV/ALAC added as AIFF). An older file is repaired the
+  next time Masterz writes its tag. Not checked in Serato.
+- **Tags lost on Add**: a WAV tagged only in its INFO chunk (now copied to ID3 too), the album of an Ogg or Opus file.
+- **16-bit stays 16-bit** when a FLAC or ALAC becomes WAV/AIFF (was 24-bit: 50% bigger for nothing).
+- **Mono WAV/AIFF and little-endian AIFF** (AIFC "sowt") are mastered, in the format they came in.
+- **A mono file is read at its own level**: ffmpeg's `-ac 2` lowers mono by 3 dB, so its loudness and peaks read 3 dB
+  low. It's now copied to both sides, as a mixer plays it. Mono tracks already measured keep their old value until
+  they are measured again; mastering one decodes it at the right level, so its ceiling is right either way.

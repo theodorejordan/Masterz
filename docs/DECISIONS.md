@@ -832,3 +832,24 @@ demo goes online, **lot 3** later (`v0.4.0`+, with the home dashboard).
 - **Replace on every "re-download" row**, `clipped` included (owner, 2026-12-18): the button follows the status, so a
   row that asks for a new copy always offers to put it in. Reverses "not on `clipped` or `dense`" (2026-12-07); `dense`
   is not a re-download flag, so it still has none.
+
+## Git workflow, CI and release (owner, 2026-12-21)
+
+Copied from BeastUI (its ruleset, its CI, its PR habits), adapted to a Python app that isn't published to a registry.
+
+- **Repo public** (step 9): a ruleset on `main` is free only on a public repo (GitHub answered 403 on the private one).
+- **Ruleset "Protect main"**, as BeastUI: PR required (0 approvals: solo), required check `checks`, no force-push, no
+  deletion, repository admin can bypass. **Squash merge only**, PR title as the commit message, branch deleted after
+  merge, auto-merge allowed.
+- **Branches and PRs**: branch `type/slug`, draft PR. Since 2026-12-22 (owner) the agent handles commits, pushes, PRs, CI
+  and merges alone once the plan is approved; it still asks for design decisions, Serato tests, releases, deploys and
+  deletions. Replaces "owner's go before every commit, push and merge" (2026-12-21).
+- **CI**: one workflow, one job `checks`, on every push: pytest (ffmpeg and mp3gain installed, as in the Dockerfile),
+  then the web's `tsc` + build. Actions pinned by commit SHA, `contents: read`, newer push cancels the older run.
+  Not copied from BeastUI: axe, contrast, screenshots and size budgets (they test a component library); lint (BeastUI
+  put it off too, and nobody asked).
+- **Release**: kept by hand, as in `v0.1.0`–`v0.3.0`: `CHANGELOG.md` is written for users, which is what Changesets
+  would give, without a Node tool in a Python repo. Added: a tag `vX.Y.Z` makes the GitHub release from the changelog
+  section (`release.yml`), and fails if `pyproject.toml` has another version. The checklist is in `CLAUDE.md`.
+  - **Set aside: Changesets** (made for npm packages; Masterz publishes nothing) and **release-please** (changelog
+    generated from commit messages, which are written for history, not for users; doesn't update `uv.lock`).

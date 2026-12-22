@@ -1,0 +1,48 @@
+# The quality gates, on every push: Python tests (pytest, with ffmpeg and mp3gain as on a Mac),
+# then the web app's types and build. The job is named `checks`: it is the check the ruleset
+# on main requires. Actions are pinned by commit SHA; the comment names the release.
+name: ci
+
+on:
+  push:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Python's version comes from .python-version, uv's lock from uv.lock.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26 # the Dockerfile's version
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install ffmpeg and mp3gain
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg mp3gain
+
+      - name: Install the Python dependencies
+        run: uv sync --locked
+
+      - name: Python tests
+        run: uv run pytest
+
+      - name: Install the web dependencies
+        run: npm ci
+        working-directory: web
+
+      # `npm run build` is `tsc --noEmit && vite build`: types first, then the build.
+      - name: Web types and build
+        run: npm run build
+        working-directory: web

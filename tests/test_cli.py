@@ -16,7 +16,8 @@ def test_connect_a_folder_then_list_crates(tmp_path):
     lib = make_library(tmp_path, {"House": ["a.mp3"]})
     assert runner.invoke(app, ["connect", str(tmp_path / "elsewhere")]).exit_code == 1
     result = runner.invoke(app, ["connect", str(tmp_path)])  # the folder holding _Serato_ is enough
-    assert result.exit_code == 0 and "1 crates, 1 tracks" in result.output
+    # rich wraps the line at 80 columns, and a long temp path (CI) moves the break into the phrase
+    assert result.exit_code == 0 and "1 crates, 1 tracks" in " ".join(result.output.split())
     assert folders.serato_dir() == lib
     assert "House" in runner.invoke(app, ["crates"]).output
 

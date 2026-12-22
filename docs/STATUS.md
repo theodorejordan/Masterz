@@ -30,7 +30,7 @@ Labels `now` (being worked on), `next` (queue, no Serato test needed), `later` (
 data), `rekordbox`, `beastui` (system change), `polish` (quick visual detail). Versions are decided at release time.
 Issues say what and why in short; the full reasoning stays in `docs/DECISIONS.md`.
 
-Demo: live at https://masterz-demo.fly.dev (last deployed from `main`, 2026-12-22, after `v0.3.0`).
+Demo: live at https://masterz-demo.fly.dev (last deployed from `main`, 2026-12-22, up to #34: crate subtitles, tags popover, readable failures).
 
 ## Open points
 - 2026-12-14, built and released in `v0.3.0` without a Serato test (owner), still to try with Serato: open Serato with the app open (dialog, a mastering job stops), close it

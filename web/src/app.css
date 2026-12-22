@@ -574,13 +574,33 @@ body {
     color: var(--b-color-text-muted);
   }
 
-  /* Replace on a track that doesn't need it: there, but only on the row's hover or focus */
-  & .mz-on-hover {
-    opacity: 0;
+  /* One row action (Replace on a file to re-download, Undo on a mastered or replaced one, never both), over the end of
+     the status cell, on the row's hover and on keyboard focus, the same drawing for both (owner, 2026-12-18). The status
+     stays visible under it; the button sits on the row's tint so it covers the status's end cleanly. */
+  & td[data-status] {
+    position: relative;
   }
 
-  & tr:is(:hover, :focus-within, [data-open]) .mz-on-hover {
+  & .mz-row-action {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: var(--b-space-2);
+    margin-block: auto;
+    opacity: 0;
+
+    &:focus-visible {
+      opacity: 1;
+    }
+  }
+
+  & tr:is(:hover, :focus-within, [data-open]) .mz-row-action {
     opacity: 1;
+  }
+
+  /* The status shortens with "…" only where the button would cover it (owner, 2026-12-18): the room is the button's
+     own width (~66 px; Replace and Undo are the same drawing) + its 8 px inset + 8 px of air. Text that fits is left alone. */
+  & tr:is(:hover, :focus-within, [data-open]) td[data-action] .mz-status {
+    max-width: calc(100% - 5.5rem);
   }
 
   /* Status and file: one width whatever the rows shown, so the columns don't move with a filter or a job (owner,
@@ -588,19 +608,46 @@ body {
      one flag, the others behind "+n" */
   & th:nth-child(8),
   & td[data-status] {
-    width: 11rem;
-    min-width: 11rem;
-    max-width: 11rem;
+    width: 14rem;
+    min-width: 14rem;
+    max-width: 14rem;
   }
 
   /* 11rem: the widest in the demo is "MP3 320k" + "dense master" (164 px), and the cell keeps its 8 px at the end only,
      so the tags start 8 px after the crates' tag. 160 px (10rem) would cut it. */
   & th:nth-child(4),
   & td[data-file] {
-    width: 11rem;
-    min-width: 11rem;
-    max-width: 11rem;
+    width: 10.5rem;
+    min-width: 10.5rem;
+    max-width: 10.5rem;
     padding-inline-start: 0;
+  }
+
+  /* Every other column has its own width too (owner, 2026-12-18), measured in the browser: the width of its header (label
+     + sort arrow) or of its widest cell, whichever is larger. Crates fits a tag up to two digits; the line is the
+     loudness line's drawing; Punch and Loudness are their headers'. Track alone takes the room left. */
+  & :is(th:nth-child(3), td[data-crates]) {
+    width: 4.75rem;
+    min-width: 4.75rem;
+    max-width: 4.75rem;
+  }
+
+  & :is(th:nth-child(5), td[data-lufs]) {
+    width: 5.75rem;
+    min-width: 5.75rem;
+    max-width: 5.75rem;
+  }
+
+  & :is(th:nth-child(6), td[data-line]) {
+    width: 6.625rem;
+    min-width: 6.625rem;
+    max-width: 6.625rem;
+  }
+
+  & :is(th:nth-child(7), td[data-punch]) {
+    width: 3rem;
+    min-width: 3rem;
+    max-width: 3rem;
   }
 
   /* Loudness line and punch: the punch column is as wide as its header (label + sort arrow), wider than the number,
@@ -632,11 +679,6 @@ body {
   & td[data-file] .mz-tags {
     max-width: 100%;
     overflow: hidden;
-  }
-
-  /* Undo and Replace side by side at the row's end */
-  & .mz-actions > * + * {
-    margin-inline-start: var(--b-space-1);
   }
 
   /* A track being worked on (or waiting its turn): greyed, so the one with a bar stands out, and it can't be opened or
@@ -761,6 +803,13 @@ body {
   gap: 7px;
   white-space: nowrap;
   text-transform: var(--b-case);
+
+  /* The label and its dB: the part that shortens with "…" when the row's button needs the room */
+  & .text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 
   & svg {
     width: 12px;

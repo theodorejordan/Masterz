@@ -1,6 +1,7 @@
 """What every kind of file keeps through Masterz: tags other programs read, bit depth, mono, AIFF variants (2026-12-22)."""
 
 import subprocess
+from pathlib import Path
 
 import pytest
 from mutagen.aiff import AIFF
@@ -20,6 +21,17 @@ TAGS = ("-metadata", "title=Bé", "-metadata", "artist=Aa", "-metadata", "album=
 @pytest.fixture(autouse=True)
 def no_crates(monkeypatch):
     monkeypatch.setattr(serato, "list_crates", lambda *a: [])
+    monkeypatch.setattr(add, "_to_trash", lambda p: p.unlink())
+
+
+def add_as(src, folder, fmt="mp3"):
+    """Added, then converted by mastering when it has to be."""
+    added = add.add_track(src, src.name, RULES, folder=folder, fmt=fmt)
+    if not added.becomes:
+        return Path(added.path)
+    outcome, message, after, _ = add.convert_one(Path(added.path), measure(Path(added.path)), RULES, added.becomes)
+    assert outcome == "done", message
+    return Path(after["path"])
 
 
 def probe(path, entry):
@@ -34,8 +46,8 @@ def names(id3):
 def test_a_converted_aiff_has_tags_other_programs_read(sandbox):
     src = sandbox / "dl.flac"
     ffmpeg_write(music(10), src, "-c:a", "flac", *TAGS)
-    added = add.add_track(src, src.name, RULES, folder=sandbox / "out", fmt="aiff")
-    assert names(AIFF(added.path).tags) == ("BÉ", "AA", "Keep me")
+    path = add_as(src, sandbox / "out", "aiff")
+    assert names(AIFF(path).tags) == ("BÉ", "AA", "Keep me")
 
 
 def test_an_aiff_written_before_the_fix_is_repaired(tmp_path):
@@ -51,17 +63,17 @@ def test_an_aiff_written_before_the_fix_is_repaired(tmp_path):
 def test_a_wav_tagged_in_its_info_chunk(sandbox, fmt):
     src = sandbox / "dl.wav"
     ffmpeg_write(music(10), src, "-c:a", "pcm_s16le", *TAGS)
-    added = add.add_track(src, src.name, RULES, folder=sandbox / "out", fmt=fmt)
+    path = add_as(src, sandbox / "out", fmt)
     read = {"mp3": ID3, "aiff": lambda p: AIFF(p).tags, "wav": lambda p: WAVE(p).tags}[fmt]
-    assert names(read(added.path)) == ("BÉ", "AA", "Keep me")
-    assert "Aa - Bé" in added.path
+    assert names(read(path)) == ("BÉ", "AA", "Keep me")
+    assert path.stem == "Aa - Bé"
 
 
 def test_ogg_keeps_its_album(sandbox):
     src = sandbox / "dl.opus"
     ffmpeg_write(music(10), src, "-c:a", "libopus", "-b:a", "256k", *TAGS)
-    added = add.add_track(src, src.name, RULES, folder=sandbox / "out")
-    assert names(ID3(added.path)) == ("BÉ", "AA", "Keep me")
+    path = add_as(src, sandbox / "out")
+    assert names(ID3(path)) == ("BÉ", "AA", "Keep me")
 
 
 @pytest.mark.parametrize("args,bits", [(("-c:a", "flac", "-sample_fmt", "s16"), 16), (("-c:a", "flac", "-sample_fmt", "s32"), 24),

@@ -359,7 +359,8 @@ def encode_once(source: Path, m: Measurement, rules: Rules, tmp: Path) -> tuple[
 # kept in the backup folder, beside where an MP3's backup would be ("X.mp3.flac"). Redo and undo make the MP3 again
 # from it, in one encode: an MP3 is never encoded twice.
 
-LOSSLESS_SUFFIXES = (".flac", ".wav", ".aif", ".aiff", ".m4a", ".mp4", ".alac")
+# Since 2026-12-22 the file it was converted from, whatever its format (AAC, Ogg…): nothing else is left of it.
+ORIGINAL_SUFFIXES = (".flac", ".wav", ".aif", ".aiff", ".m4a", ".mp4", ".alac", ".aac", ".ogg", ".opus")
 
 
 def lossless_backup_path(path: Path, suffix: str) -> Path:
@@ -369,21 +370,21 @@ def lossless_backup_path(path: Path, suffix: str) -> Path:
 
 def lossless_backup(path: Path) -> Path | None:
     """The lossless original `path` was made from, if one was kept."""
-    for suffix in LOSSLESS_SUFFIXES:
+    for suffix in ORIGINAL_SUFFIXES:
         if (c := lossless_backup_path(path, suffix)).exists():
             return c
     return None
 
 
-def keep_lossless(path: Path, original: Path) -> Path:
-    """Keep the lossless file an MP3 was just made from (checked byte for byte)."""
+def keep_original(path: Path, original: Path) -> Path:
+    """Keep the file an MP3 was just made from (checked byte for byte)."""
     backup = lossless_backup_path(path, original.suffix)
     backup.parent.mkdir(parents=True, exist_ok=True)
     backup.unlink(missing_ok=True)
     shutil.copyfile(original, backup)
     if sha256(backup) != sha256(original):
         backup.unlink()
-        raise MasterzError("the lossless original's copy differs")
+        raise MasterzError("the original's copy differs")
     return backup
 
 

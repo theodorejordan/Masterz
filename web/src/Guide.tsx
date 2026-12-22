@@ -77,6 +77,12 @@ export function Guide(props: { settings: Settings; defaults: Settings }) {
           Louder than the range: volume down only. For MP3 it's lossless (no re-encoding, in 1.5 dB steps). Dense
           masters only go down to the top of the range ({target + tol}): turned down, they sound flatter still.
         </dd>
+        <dt>Convert</dt>
+        <dd>
+          Added in another format than the one you aim for (Settings, Quality). Master converts it, in the same go as its
+          loudness. Until then the row is greyed and the track isn't in Serato, which would lose its cues when the file
+          changes format. Keep as FLAC (or AIFF, WAV…) puts it in Serato as it is instead.
+        </dd>
         <dt>Mastered</dt>
         <dd>Done by Masterz: loudness before → after. Undo puts the original back.</dd>
         <dt>Settings changed</dt>

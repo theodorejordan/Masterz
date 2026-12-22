@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import numpy as np
 import pytest
 from mutagen.id3 import ID3, TALB, TIT2, TPE1
 
@@ -122,7 +123,7 @@ def test_pending_waits_for_serato(sandbox, monkeypatch):
     assert add.load_pending() == []
 
 
-def test_add_track_masters_a_quiet_download(sandbox, monkeypatch):
+def test_add_track_leaves_a_quiet_download_to_do(sandbox, monkeypatch):
     monkeypatch.setattr(serato, "list_crates", lambda *a: [])
     downloads = sandbox / "dl"
     downloads.mkdir()
@@ -135,27 +136,35 @@ def test_add_track_masters_a_quiet_download(sandbox, monkeypatch):
 
     added = add.add_track(named, named.name, folder=folder)
     dest = folder / "Morose - Holy Ghost.mp3"
-    assert added.path == str(dest) and "mastered" in added.message
+    assert added.path == str(dest) and added.becomes is None and "to master" in added.message
     assert str(ID3(dest)["TPE1"]) == "MOROSE"
-    assert tags.read_masterz(dest)
+    assert not tags.read_masterz(dest)  # not mastered: it's to do, like any track (owner, 2026-12-22)
+    assert report.load_cache()  # measured by the check, not again
     assert not add.check(named, named.name, folder=folder).ok  # already there
 
 
 @pytest.mark.parametrize("fmt,suffix", [("mp3", ".mp3"), ("aiff", ".aiff"), ("wav", ".wav")])
 def test_flac_becomes_the_format_chosen(sandbox, monkeypatch, fmt, suffix):
     monkeypatch.setattr(serato, "list_crates", lambda *a: [])
+    trash = sandbox / "trash"
+    monkeypatch.setattr(add, "_to_trash", lambda p: p.rename(trash))
     from tests.test_master import ffmpeg_write
 
     src = sandbox / "dl.flac"
-    ffmpeg_write(music(), src, "-c:a", "flac", "-metadata", "title=Bé",
+    ffmpeg_write(music(20), src, "-c:a", "flac", "-metadata", "title=Bé",
                  "-metadata", "artist=Aa", "-metadata", "album=Keep me")
     folder = sandbox / "out"
     rules = Rules(min_cutoff_khz=0)  # the synthetic track has no real treble: not a fake copy here
     c = add.check(src, src.name, rules, folder=folder, fmt=fmt)
     assert c.ok and c.converted and c.name == f"Aa - Bé{suffix}"
     added = add.add_track(src, src.name, rules, folder=folder, fmt=fmt)
+    held = folder / "Aa - Bé.flac"
+    assert added.path == str(held) and added.becomes == fmt and measure(held).codec == "flac"
+    assert add.read_names(held) == ("AA", "BÉ")  # already in capitals
     dest = folder / f"Aa - Bé{suffix}"
-    assert "mastered" in added.message and "not mastered" not in added.message, added.message  # quiet: brought up
+    outcome, message, after, left = add.convert_one(held, measure(held), rules, fmt)
+    assert outcome == "done" and "mastered" in message and left is None, message  # quiet: brought up
+    assert after["path"] == str(dest) and not held.exists()
     t = tags.read_tag(dest.read_bytes())
     assert add._text(t.get("TIT2")) == "BÉ" and add._text(t.get("TPE1")) == "AA" and add._text(t.get("TALB")) == "Keep me"
     assert tags.read_masterz(dest)
@@ -163,6 +172,7 @@ def test_flac_becomes_the_format_chosen(sandbox, monkeypatch, fmt, suffix):
     assert m.true_peak <= -1.0 and m.lufs > -15
     if fmt == "mp3":
         assert m.codec == "mp3" and m.bitrate_kbps == 320
+        assert master.lossless_backup(dest) and not trash.exists()
         assert not master.backup_path(dest).exists()  # one encode: no unmastered MP3 ever existed
         assert "aim" in tags.read_masterz(dest) and not is_stale(tags.read_masterz(dest), rules)  # not "settings changed" at once
 
@@ -265,10 +275,12 @@ def test_a_flac_added_is_kept_to_redo_and_undo_from(sandbox, monkeypatch):
     ffmpeg_write(music(), src, "-c:a", "flac", "-metadata", "title=Bé", "-metadata", "artist=Aa")
     folder = sandbox / "out"
     rules = Rules(min_cutoff_khz=0)
-    add.add_track(src, src.name, rules, folder=folder)
+    held = Path(add.add_track(src, src.name, rules, folder=folder).path)
+    original = held.read_bytes()
+    assert add.convert_one(held, measure(held), rules, "mp3")[0] == "done"
     dest = folder / "Aa - Bé.mp3"
     kept = master.lossless_backup(dest)
-    assert kept and kept.name == "Aa - Bé.mp3.flac" and kept.read_bytes() == src.read_bytes()
+    assert kept and kept.name == "Aa - Bé.mp3.flac" and kept.read_bytes() == original
     assert master.has_original(dest) and not master.backup_path(dest).exists()
     title = tags.read_tag(dest.read_bytes()).get("TIT2")
     first = tags.read_masterz(dest)
@@ -288,3 +300,94 @@ def test_a_flac_added_is_kept_to_redo_and_undo_from(sandbox, monkeypatch):
     assert abs(measure(dest).lufs - measure(master.lossless_backup(dest)).lufs) < 0.6
     assert tags.read_tag(dest.read_bytes()).get("TIT2").data == title.data
     assert master.lossless_backup(dest)  # still there
+
+
+def test_a_track_to_convert_stays_out_of_serato(sandbox):
+    """Owner, 2026-12-22: converted after Serato saw it, it would lose its cues (Serato links them to the path)."""
+    lib = make_library(sandbox, {"House": []})
+    crate = serato.list_crates(lib)[0]
+    flac, wav = sandbox / "a.flac", sandbox / "b.wav"
+    for f in (flac, wav):
+        f.write_bytes(b"x")
+        add.queue("House", f, "mp3")
+    assert add.apply_pending(lib) == [] and serato.crate_tracks(crate, lib) == []
+    assert add.held() == {flac: "mp3", wav: "mp3"} and add.pending_under("House") == [flac, wav]
+
+    assert add.release(wav) and not add.release(wav)  # its format kept: in as it is
+    assert [i["ok"] for i in add.apply_pending(lib)] == [True]
+    assert serato.crate_tracks(crate, lib) == [wav]
+
+    flac.rename(sandbox / "a.mp3")  # converted, then the app stopped before noting it
+    add.apply_pending(lib)
+    assert serato.crate_tracks(crate, lib) == [wav, sandbox / "a.mp3"] and add.load_pending() == []
+
+
+def test_a_bad_file_added_anyway_is_not_converted(sandbox, monkeypatch):
+    monkeypatch.setattr(serato, "list_crates", lambda *a: [])
+    from tests.test_master import ffmpeg_write
+
+    src = sandbox / "dl.m4a"
+    ffmpeg_write(music(10), src, "-c:a", "aac", "-b:a", "96k", "-metadata", "title=B", "-metadata", "artist=A")
+    added = add.add_track(src, src.name, folder=sandbox / "out")
+    assert added.becomes is None and added.path.endswith("A - B.m4a") and "re-download" in added.message
+
+
+def test_a_failed_conversion_changes_nothing(sandbox, monkeypatch):
+    f = sandbox / "a.flac"
+    f.write_bytes(b"not audio")
+    m = measure(make(sandbox, "wav16", music(5)))
+    assert add.convert_one(f, m, Rules(), "mp3")[0] == "failed"
+    assert f.exists() and not (sandbox / "a.mp3").exists()
+
+
+def test_api_add_a_flac_then_master_or_keep_it(sandbox, monkeypatch):
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+
+    from fastapi.testclient import TestClient
+
+    from masterz import server
+    from tests.test_master import ffmpeg_write
+
+    # Threads, not processes: a new process wouldn't see the sandbox, and would write to the real backup folder
+    monkeypatch.setattr(server, "ProcessPoolExecutor", ThreadPoolExecutor)
+
+    lib = make_library(sandbox, {"House": []})
+    folders.save(serato=lib, add=sandbox / "Users" / "new")
+    monkeypatch.setattr(server, "SETTINGS_FILE", sandbox / "settings.json")
+    monkeypatch.setattr(serato, "drive_root", lambda d: sandbox)
+    client = TestClient(server.app)
+
+    def wait():
+        while (job := client.get("/api/job").json())["running"]:
+            time.sleep(0.1)
+        assert all(x["ok"] for x in job["results"]), job["results"]
+
+    def add_flac(name):
+        src = sandbox / "dl.flac"
+        x = music(10)
+        x += np.random.default_rng(1).normal(0, 0.01, x.shape).astype("float32")
+        ffmpeg_write(x, src, "-c:a", "flac", "-af", "lowpass=20000:p=2,lowpass=20000:p=2,lowpass=20000:p=2,lowpass=20000:p=2")
+        r = client.post("/api/add/check", params={"crate": "House"}, content=src.read_bytes(),
+                        headers={"X-Filename": f"A%20-%20{name}.flac"}).json()
+        assert r["ok"] and not r["redownload"], r
+        client.post("/api/add", json={"crate": "House", "items": [{"id": r["id"], "filename": r["filename"]}]})
+        wait()
+
+    crate = serato.list_crates(lib)[0]
+    add_flac("One")
+    add_flac("Two")
+    rows = client.get("/api/tracks", params={"crate": "House"}).json()
+    assert [(r["name"], r["format"], r["becomes"], r["measured"]) for r in rows] == [
+        ("A - One", "flac", "mp3", True), ("A - Two", "flac", "mp3", True)]
+    assert serato.crate_tracks(crate, lib) == []
+
+    assert client.post("/api/add/keep", json={"paths": [rows[1]["path"]]}).status_code == 200
+    assert client.post("/api/add/keep", json={"paths": [rows[1]["path"]]}).status_code == 404
+    assert [p.name for p in serato.crate_tracks(crate, lib)] == ["A - Two.flac"]
+
+    client.post("/api/master", json={"paths": [rows[0]["path"]], "crate": "House"})
+    wait()
+    assert [p.name for p in serato.crate_tracks(crate, lib)] == ["A - Two.flac", "A - One.mp3"]
+    rows = {r["name"]: r for r in client.get("/api/tracks", params={"crate": "House"}).json()}
+    assert rows["A - One"]["masterz"] and rows["A - One"]["has_backup"] and rows["A - One"]["becomes"] is None

@@ -70,6 +70,7 @@ export type Track = {
   replaced: boolean; // its audio was replaced by a better copy (the old file is kept)
   left_alone: string | null; // checked by Masterz and deliberately not changed: why
   waiting_for: string[]; // added in the app, goes into these crates once Serato is closed
+  becomes: AddFormat | null; // still to be converted: Master does it, and it stays out of Serato until then
   quality?: string;
   bitrate_kbps?: number | null;
   lufs?: number;
@@ -153,6 +154,7 @@ export type ReplaceCheck = {
 
 /** What a lossless download becomes (a lossy one is always MP3). */
 export type AddFormat = 'mp3' | 'aiff' | 'wav';
+export const FORMAT_NAME: Record<AddFormat, string> = { mp3: 'MP3 320k', aiff: 'AIFF', wav: 'WAV' };
 
 /** A picked file checked before it's added to a crate. Nothing written yet. */
 export type AddCheck = {
@@ -165,7 +167,7 @@ export type AddCheck = {
   flags: string[];
   redownload: boolean;
   duplicate: string | null; // a track of the library with the same name
-  converted: boolean; // written as MP3 320k
+  converted: boolean; // becomes another format when it's mastered
   lufs: number;
   duration_s: number;
   cutoff_khz: number;
@@ -223,6 +225,7 @@ export const api = {
     call<AddCheck>('POST', `/api/add/check_path?crate=${encodeURIComponent(crate)}&path=${encodeURIComponent(path)}&format=${format}`),
   add: (crate: string, items: { id: string; filename: string }[], format: AddFormat) =>
     call<Job>('POST', '/api/add', { crate, items, format }),
+  keepFormat: (paths: string[]) => call<{ kept: string[] }>('POST', '/api/add/keep', { paths }),
   replace: (path: string, id: string, filename?: string, repair = false, crate?: string | null) =>
     call<Job>('POST', '/api/replace', { path, id, filename, repair, crate }),
   saveSettings: (s: Pick<Settings, 'target_lufs' | 'turn_down' | 'limit_budget_db' | 'punch_floor_db'> & Partial<Pick<Settings, 'min_bitrate_kbps' | 'target_format' | 'rename_added' | 'rename_format' | 'parallel_tracks'>>) =>
@@ -234,7 +237,7 @@ export type Status = 'missing' | 'unmeasured' | 'mastered' | 'stale' | 'redownlo
 
 /** Masterz can master it: to do, or mastered with other settings and the original is still there to start from. */
 export const canMaster = (t: Track) =>
-  MASTERABLE.includes(t.format) && (statusOf(t) === 'todo' || (statusOf(t) === 'stale' && t.has_backup));
+  (!!t.becomes || MASTERABLE.includes(t.format)) && (statusOf(t) === 'todo' || (statusOf(t) === 'stale' && t.has_backup));
 
 /** Counts as work to do: to do, or to make again. */
 export const isTodo = (t: Track) => statusOf(t) === 'todo' || statusOf(t) === 'stale';
@@ -247,6 +250,7 @@ export function statusOf(t: Track): Status {
   if (t.masterz && t.stale) return 'stale';
   if (t.masterz || t.left_alone) return 'mastered';
   if (!t.measured) return 'unmeasured';
+  if (t.becomes) return 'todo'; // to convert, whether its loudness needs anything or not
   if (t.redownload) return 'redownload';
   if (t.verdict === 'bring-up' || t.verdict === 'turn-down') return 'todo';
   return 'fine';

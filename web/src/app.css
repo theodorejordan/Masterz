@@ -574,6 +574,18 @@ body {
     color: var(--b-color-text-muted);
   }
 
+  /* Not in Serato yet: still to be converted (owner, 2026-12-22). Lighter, never unreadable; what to do about it (its
+     status, its button) and its checkbox keep their full strength. The legend above the table says what it means. */
+  & tr[data-held]:not(:hover, :focus-within, [data-open]) {
+    & td:not([data-select], [data-status]) > * {
+      opacity: 0.55;
+    }
+
+    & td[data-align='end'] {
+      color: color-mix(in srgb, currentColor 55%, transparent);
+    }
+  }
+
   /* One row action (Replace on a file to re-download, Undo on a mastered or replaced one, never both), over the end of
      the status cell, on the row's hover and on keyboard focus, the same drawing for both (owner, 2026-12-18). The status
      stays visible under it; the button sits on the row's tint so it covers the status's end cleanly. */
@@ -601,6 +613,15 @@ body {
      own width (~66 px; Replace and Undo are the same drawing) + its 8 px inset + 8 px of air. Text that fits is left alone. */
   & tr:is(:hover, :focus-within, [data-open]) td[data-action] .mz-status {
     max-width: calc(100% - 5.5rem);
+  }
+
+  /* "Keep as FLAC" is wider than Replace and Undo, and covers the cell's end padding too */
+  & tr:is(:hover, :focus-within, [data-open]) td[data-keep] .mz-status {
+    max-width: calc(100% - 5.25rem);
+
+    & .mz-info {
+      display: none; /* the room goes to the status itself; the button's title says the same */
+    }
   }
 
   /* Status and file: one width whatever the rows shown, so the columns don't move with a filter or a job (owner,
@@ -741,6 +762,25 @@ body {
     width: auto;
     min-width: 0;
   }
+}
+
+/* Above the table, only while a track is greyed */
+.mz-legend {
+  display: flex;
+  align-items: center;
+  gap: var(--b-space-2);
+  margin: 0;
+  padding: 0 var(--b-space-6) var(--b-space-3);
+  color: var(--b-color-text-muted);
+  font-size: var(--b-font-size-1);
+}
+
+.mz-legend-key {
+  flex: none;
+  width: 1.5rem;
+  height: 0.5rem;
+  background: currentColor;
+  opacity: 0.4;
 }
 
 .mz-waiting {

@@ -502,7 +502,7 @@ export function App() {
                   </UnavailableButton>
                 ) : <Button
                   disabled={!!adding || picking}
-                  title="Pick downloaded tracks (or drop them on the list): title and artist in caps, mastered, put in this crate"
+                  title="Pick downloaded tracks (or drop them on the list): named from their tags, to master when you want"
                   onClick={() => {
                     setPicking(true);
                     api
@@ -554,6 +554,10 @@ export function App() {
                   onReplace={(path, id, filename, repair) => run(api.replace(path, id, filename, repair, crate))}
                   onUndo={(path) => run(api.undo([path], crate))}
                   onMaster={(path) => run(api.master([path], crate))}
+                  onKeepFormat={(path) => {
+                    setError(null);
+                    api.keepFormat([path]).then(refreshTracks).catch((e) => setError(e.message));
+                  }}
                   work={work}
                   demo={isDemo}
                   onOpenCrate={open}

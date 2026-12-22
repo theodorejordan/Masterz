@@ -275,6 +275,8 @@ def master_track(path: Path, m: Measurement, v: Verdict, rules: Rules = Rules(),
                 **recipe(v.verdict, m.plr < rules.dense_plr, rules)}  # the recipe: see classify.is_stale
         if v.redownload:  # on the re-download list, mastered anyway (owner, 2026-12-19): a redo masters it again too
             info["forced"] = True
+            if after.quality != m.quality:  # a 128k re-encoded at 320k: the file no longer says what it was made from
+                info["source"] = m.quality
         tags.mark_mastered(tmp, info, after.lufs - m.lufs)
         after_frames = tags.frames_snapshot(tmp)
         changed = {k for k in before_frames if after_frames.get(k) != before_frames[k]}

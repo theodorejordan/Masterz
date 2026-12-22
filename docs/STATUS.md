@@ -33,8 +33,6 @@ Issues say what and why in short; the full reasoning stays in `docs/DECISIONS.md
 Demo: live at https://masterz-demo.fly.dev (last deployed from `main`, 2026-12-22, after `v0.3.0`).
 
 ## Open points
-- 2026-12-22, **Master anyway** (split from PR #23) checked in the app on demo excerpts. Open: a low-bitrate MP3 brought
-  up this way becomes a 320k file, so its "low quality" tag is gone; keep a trace of the source or not (owner).
 - 2026-12-14, built and released in `v0.3.0` without a Serato test (owner), still to try with Serato: open Serato with the app open (dialog, a mastering job stops), close it
   ("Reading the library again", then the app comes back); move a track between crates, then quit Serato: not
   measured again. "Left as is" decisions are still keyed by the file's date (a retagged track can be tried again).

@@ -18,7 +18,13 @@ export const FLAG_LABELS: Record<string, { label: string; warn: boolean; title: 
 };
 
 // One line per track: the file's quality, then its most telling flag; the others behind "+n", on hover
-const TAG_ORDER = ['fake-quality', 'clipped', 'low-bitrate', 'replaced', 'dense'];
+const TAG_ORDER = ['source', 'fake-quality', 'clipped', 'low-bitrate', 'replaced', 'dense'];
+/** Mastered anyway from a low-bitrate MP3: the file says 320k now, its sound doesn't (owner, 2026-12-22). */
+const fromSource = (source: string) => ({
+  label: `From ${source.replace(/^MP3 /, '')}`,
+  warn: true,
+  title: `Made from an ${source}: a better copy is still worth finding. Undo first, then Replace.`,
+});
 const REPLACED = { label: 'Replaced', warn: false, title: 'Replaced by a better copy; the old file is in the backup folder' };
 
 /** "WAV/AIFF 16-bit" is the measure's wording for both; the file knows which one it is: "WAV 16-bit", "AIFF 16-bit". */
@@ -71,9 +77,10 @@ export function flagInfo(key: string, settings?: Settings, t?: Track) {
 
 function FileTags(props: { t: Track; settings: Settings }) {
   const { t } = props;
-  const keys = [...(t.flags ?? []).filter((f) => FLAG_LABELS[f]), ...(t.replaced ? ['replaced'] : [])];
+  const source = t.masterz?.source;
+  const keys = [...(source ? ['source'] : []), ...(t.flags ?? []).filter((f) => FLAG_LABELS[f]), ...(t.replaced ? ['replaced'] : [])];
   keys.sort((a, b) => TAG_ORDER.indexOf(a) - TAG_ORDER.indexOf(b));
-  const info = (k: string) => (k === 'replaced' ? REPLACED : flagInfo(k, props.settings, t)!);
+  const info = (k: string) => (k === 'source' ? fromSource(source!) : k === 'replaced' ? REPLACED : flagInfo(k, props.settings, t)!);
   const first = keys.length > 0 ? info(keys[0]) : null;
   return (
     <span class="mz-tags">

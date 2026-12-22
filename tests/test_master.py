@@ -201,6 +201,22 @@ def test_a_track_mastered_anyway_is_mastered_again_by_a_redo(tmp_path):
     assert outcome == "done" and tags.read_masterz(f)["forced"] is True
 
 
+def test_a_low_bitrate_track_mastered_anyway_keeps_its_source_quality(tmp_path):
+    """Brought up, a 128k MP3 becomes a 320k file: the tag says what it was made from (owner, 2026-12-22)."""
+    f = tmp_path / "a.mp3"
+    ffmpeg_write(music(), f, "-c:a", "libmp3lame", "-b:a", "128k")
+    m = measure(f)
+    v = classify(m)
+    assert v.redownload and v.verdict == "bring-up"
+    master.master_track(f, m, v)
+    assert measure(f).quality == "MP3 320k" and tags.read_masterz(f)["source"] == "MP3 128k"
+
+    good = make(tmp_path, "wav16")  # an ordinary track: nothing to keep
+    m = measure(good)
+    master.master_track(good, m, classify(m))
+    assert "source" not in tags.read_masterz(good)
+
+
 def test_redo_puts_the_original_back_when_it_now_suits_the_settings(tmp_path):
     f = make(tmp_path, "wav16")
     original = f.read_bytes()

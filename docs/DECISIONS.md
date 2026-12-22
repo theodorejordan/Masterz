@@ -851,6 +851,10 @@ demo goes online, **lot 3** later (`v0.4.0`+, with the home dashboard).
   finding. One track at a time, by choice: no setting to master the whole list (a real 128k or fake 320 is better
   replaced). The tag records `"forced": true`, so a change of settings masters it again instead of only putting the
   original back.
+- **The source's quality is kept** (owner, 2026-12-22): brought up, a 128k MP3 is re-encoded at 320k and would pass for a
+  real one. The tag also records `"source": "MP3 128k"`, and the row shows **From 128k** (warning) next to "MP3 320k".
+  Only when the file's quality label changes; a turned-down MP3 keeps its bitrate, so its own "low quality" tag. Set
+  aside: merging without a trace, and keeping the button for `clipped` tracks only.
 
 ## Git workflow, CI and release (owner, 2026-12-21)
 

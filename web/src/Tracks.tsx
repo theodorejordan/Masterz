@@ -1,8 +1,8 @@
 // The tracks of the chosen crate: file quality, loudness, what Masterz did or would do. On BeastUI's table.
 import { Button, Checkbox, compareText, Popover, Progress, SortHeader, Tooltip, useSort } from '@beastui/preact';
 import { Fragment } from 'preact';
-import type { ComponentChildren } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import type { ComponentChildren, VNode } from 'preact';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Settings, Track } from './api.ts';
 import { canMaster, canUndo, FORMAT_NAME, LOSSLESS_ONLY, MASTERABLE, REPLACEABLE, statusOf } from './api.ts';
 import { Player } from './Player.tsx';
@@ -17,7 +17,7 @@ export const FLAG_LABELS: Record<string, { label: string; warn: boolean; title: 
   dense: { label: 'Dense master', warn: false, title: 'Little room between peaks and average: turned down less' },
 };
 
-// One line per track: the file's quality, then its most telling flag; the others behind "+n", on hover
+// One line per track: the file's quality, then its most telling flag; the others behind "+n", in a popover
 const TAG_ORDER = ['source', 'fake-quality', 'clipped', 'low-bitrate', 'replaced', 'dense'];
 /** Mastered anyway from a low-bitrate MP3: the file says 320k now, its sound doesn't (owner, 2026-12-22). */
 const fromSource = (source: string) => ({
@@ -78,17 +78,24 @@ export function flagInfo(key: string, settings?: Settings, t?: Track) {
   return { ...f, title: `Below your minimum (${min}): look for a better copy` };
 }
 
-function FileTags(props: { t: Track; settings: Settings }) {
-  const { t } = props;
-  const source = t.masterz?.source;
-  const keys = [...(source ? ['source'] : []), ...(t.flags ?? []).filter((f) => FLAG_LABELS[f]), ...(t.replaced ? ['replaced'] : [])];
-  keys.sort((a, b) => TAG_ORDER.indexOf(a) - TAG_ORDER.indexOf(b));
-  const info = (k: string) => (k === 'source' ? fromSource(source!) : k === 'replaced' ? REPLACED : flagInfo(k, props.settings, t)!);
-  const first = keys.length > 0 ? info(keys[0]) : null;
+/** The format, then the most telling flag if it fits, the others behind "+n". The column's width is fixed, so a flag that
+ * would be cut goes behind "+n" too (owner, 2026-12-18): measured once drawn, before it shows. Its `key` is what it says,
+ * so other tags are measured again. */
+function FileTags(props: { format: string; tags: { label: string; warn: boolean; title: string }[] }) {
+  const { format, tags } = props;
+  const box = useRef<HTMLSpanElement>(null);
+  const [fold, setFold] = useState(false);
+  useLayoutEffect(() => {
+    const measure = () => box.current && box.current.scrollWidth > box.current.clientWidth && setFold(true);
+    measure();
+    document.fonts.ready.then(measure); // a font that comes late is wider or narrower than the one it replaces
+  }, []);
+  const first = fold ? undefined : tags[0];
+  const rest = first ? tags.slice(1) : tags;
   return (
-    <span class="mz-tags">
+    <span class="mz-tags" ref={box} data-test-tracks-file-tags>
       {/* A file format is a unit: its capitals stay in the tool theme */}
-      <span class="b-tag b-keep">{fileLabel(t)}</span>
+      <span class="b-tag b-keep">{format}</span>
       {first && (
         <Tooltip content={first.title}>
           <span class="b-tag" data-variant={first.warn ? 'warn' : undefined} tabIndex={0}>
@@ -96,13 +103,66 @@ function FileTags(props: { t: Track; settings: Settings }) {
           </span>
         </Tooltip>
       )}
-      {keys.length > 1 && (
-        <Tooltip content={keys.slice(1).map((k) => info(k).label).join(', ')}>
-          <span class="b-tag" tabIndex={0}>
-            +{keys.length - 1}
-          </span>
-        </Tooltip>
+      {rest.length > 0 && (
+        <HoverPopover
+          label="File tags"
+          onFocus
+          trigger={
+            <button
+              type="button"
+              class="b-tag"
+              aria-label={`${rest.length} more: ${rest.map((x) => x.label).join(', ')}`}
+              data-test-tracks-more-tags
+              onClick={(e) => e.stopPropagation()}
+            >
+              +{rest.length}
+            </button>
+          }
+        >
+          <ul class="mz-more-tags" data-test-tracks-more-tags-list onClick={(e) => e.stopPropagation()}>
+            {rest.map((x) => (
+              <li key={x.label}>
+                <span class="b-tag" data-variant={x.warn ? 'warn' : undefined}>
+                  {x.label}
+                </span>
+                <span>{x.title}</span>
+              </li>
+            ))}
+          </ul>
+        </HoverPopover>
       )}
+    </span>
+  );
+}
+
+/** What a track's file says about itself: its format, and its flags, the most telling first. */
+function fileTags(t: Track, settings: Settings) {
+  const source = t.masterz?.source;
+  const keys = [...(source ? ['source'] : []), ...(t.flags ?? []).filter((f) => FLAG_LABELS[f]), ...(t.replaced ? ['replaced'] : [])];
+  keys.sort((a, b) => TAG_ORDER.indexOf(a) - TAG_ORDER.indexOf(b));
+  return keys.map((k) => (k === 'source' ? fromSource(source!) : k === 'replaced' ? REPLACED : flagInfo(k, settings, t)!));
+}
+
+/** A popover that also opens on hover (and on keyboard focus with `onFocus`). Hover card (BeastUI #12): built here until
+ * it ships. */
+function HoverPopover(props: { label: string; trigger: VNode<any>; onFocus?: boolean; children: ComponentChildren }) {
+  const [open, setOpen] = useState(false);
+  const timer = useRef<number>(0);
+  const later = (v: boolean) => {
+    clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setOpen(v), 0);
+  };
+  return (
+    <span
+      class="mz-also-wrap"
+      onPointerEnter={(e) => e.pointerType === 'mouse' && later(true)}
+      onPointerLeave={() => later(false)}
+      onFocusIn={(e) => props.onFocus && (e.target as Element).matches(':focus-visible') && later(true)}
+      onFocusOut={() => props.onFocus && later(false)}
+    >
+      <Popover open={open} onOpenChange={setOpen} label={props.label} trigger={props.trigger}>
+        {props.children}
+      </Popover>
     </span>
   );
 }
@@ -288,37 +348,27 @@ const CRATE_GLYPH = (
 const crateLabel = (c: string) => c.split('%%').join(' / ');
 
 /** The other crates a track is in: a tag with their count, the list on hover or click, a click opens one.
- * Clickable tag (BeastUI #10) and hover card (#12): built here until they ship. */
+ * Clickable tag (BeastUI #10): built here until it ships. */
 function OtherCrates(props: { others: string[]; onOpen: (name: string) => void }) {
-  const [open, setOpen] = useState(false);
-  const timer = useRef<number>(0);
-  const later = (v: boolean, ms: number) => {
-    clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setOpen(v), ms);
-  };
   const n = props.others.length;
   return (
-    <span class="mz-also-wrap" onPointerEnter={(e) => e.pointerType === 'mouse' && later(true, 0)} onPointerLeave={() => later(false, 0)}>
-      <Popover
-        open={open}
-        onOpenChange={setOpen}
-        label="Also in"
-        trigger={
-          <button type="button" class="b-tag" aria-label={`Also in ${n} other crate${n > 1 ? 's' : ''}`} onClick={(e) => e.stopPropagation()}>
-            <span>{n}</span>
-            {CRATE_GLYPH}
+    <HoverPopover
+      label="Also in"
+      trigger={
+        <button type="button" class="b-tag mz-also-tag" aria-label={`Also in ${n} other crate${n > 1 ? 's' : ''}`} onClick={(e) => e.stopPropagation()}>
+          <span>{n}</span>
+          {CRATE_GLYPH}
+        </button>
+      }
+    >
+      <div class="mz-also" onClick={(e) => e.stopPropagation()}>
+        {props.others.map((c) => (
+          <button key={c} type="button" class="b-menu-item" onClick={() => props.onOpen(c)}>
+            {crateLabel(c)}
           </button>
-        }
-      >
-        <div class="mz-also" onClick={(e) => e.stopPropagation()}>
-          {props.others.map((c) => (
-            <button key={c} type="button" class="b-menu-item" onClick={() => props.onOpen(c)}>
-              {crateLabel(c)}
-            </button>
-          ))}
-        </div>
-      </Popover>
-    </span>
+        ))}
+      </div>
+    </HoverPopover>
   );
 }
 
@@ -506,7 +556,7 @@ export function Tracks(props: {
                   )}
                 </td>
                 <td data-file>
-                  <FileTags t={t} settings={settings} />
+                  <FileTags key={`${fileLabel(t)} ${fileTags(t, settings).map((x) => x.label)}`} format={fileLabel(t)} tags={fileTags(t, settings)} />
                 </td>
                 {work?.active.has(t.path) ? (
                   <td colSpan={4}>

@@ -107,7 +107,8 @@ Needs ffmpeg and mp3gain (`brew install ffmpeg mp3gain`).
 - `src/masterz/webbuild.py`: rebuilds `web/dist` before serving when it's missing or older than `web/src` (npm).
 - `src/masterz/workdir.py`: where the app keeps its own files; in a demo session, inside the visitor's folder.
 - `src/masterz/demo.py`: the hosted demo: sessions (one folder per visitor), middleware, building the demo library.
+- `src/masterz/subtitles.py`: crate subtitles, Masterz's own text (`reports/subtitles.json`).
 - `src/masterz/server.py`: the app's API (crates, tracks, one background job at a time, settings) + serves `web/dist`.
 - `web/src/`: the app (Preact + TS). `api.ts` (types, calls, `statusOf`, `libraryState`), `App.tsx` (layout, toolbar, job bar,
   settings), `Welcome.tsx` + `LibraryFinder.tsx` (first screen: find the library), `Home.tsx` (start page), `Folders.tsx`
-  (settings tab), `CrateTree.tsx`, `Tracks.tsx` (table, loudness line, tags), `Panel.tsx` (side panel: settings, how to read, changelog), `ThemeSwitch.tsx` (light/dark in the top bar), `Tour.tsx` (welcome modals, changelog), `SeratoGate.tsx` (the dialog while Serato is open, then reading the library again), `Replace.tsx` (drop zone), `Add.tsx` (add tracks panel), `app.css` (on BeastUI's tokens).
+  (settings tab), `CrateTree.tsx`, `Subtitle.tsx` (a crate's subtitle, typed in place), `Tracks.tsx` (table, loudness line, tags), `Panel.tsx` (side panel: settings, how to read, changelog), `ThemeSwitch.tsx` (light/dark in the top bar), `Tour.tsx` (welcome modals, changelog), `SeratoGate.tsx` (the dialog while Serato is open, then reading the library again), `Replace.tsx` (drop zone), `Add.tsx` (add tracks panel), `app.css` (on BeastUI's tokens).

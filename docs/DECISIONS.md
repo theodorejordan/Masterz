@@ -550,6 +550,10 @@ demo goes online, **lot 3** later (`v0.4.0`+, with the home dashboard).
 - **Lot 3, planned, to discuss before building**:
   - **Crate title and subtitle editable in place** (owner): a subtitle is Masterz's own (Serato has none), stored by
     Masterz; a placeholder when empty, a pen to edit, no field look: the text is typed in place on its own ground.
+    **Subtitle built 2026-12-22** (#7), details left to the agent by the owner: no pen (the placeholder is enough), one
+    line of 200 characters at most, saved 0.6 s after the last key and on leaving, in `reports/subtitles.json`, also while
+    Serato is open. Keyed by the crate's full name: a crate renamed in Serato loses its subtitle on screen; the text
+    stays in the file. Crate notes (#8) are set aside (owner, 2026-12-22).
   - **Right click on a crate in the sidebar opens a small popover menu at the pointer** (owner: one list of actions,
     no submenu, like a "Hide from sidebar" menu), e.g. "New subcrate". A "+" button makes a crate.
   - **Creating crates** breaks "never change the crates": a new `.crate` file only, Serato closed, backup, after a test

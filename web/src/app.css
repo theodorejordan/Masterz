@@ -531,6 +531,34 @@ body {
   }
 }
 
+/* A crate's subtitle, typed in place: no field look, only a cursor (owner, 2026-12-07). Its text is the owner's: never
+   lowercased; the placeholder follows the theme. */
+.mz-subtitle {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--b-color-text-muted);
+  font: var(--b-font-weight-regular) var(--b-font-size-2) / 1.4 var(--b-font-family-ui);
+  text-overflow: ellipsis;
+
+  &:focus {
+    outline: none;
+    color: var(--b-color-text);
+  }
+
+  &::placeholder {
+    color: var(--b-color-text-muted);
+    opacity: 0.6;
+    text-transform: var(--b-case);
+  }
+
+  &:hover::placeholder {
+    opacity: 1;
+  }
+}
+
 .mz-tools {
   display: flex;
   flex-wrap: wrap;

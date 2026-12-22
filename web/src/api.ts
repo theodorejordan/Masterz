@@ -1,6 +1,6 @@
 // The local server's JSON API (src/masterz/server.py).
 
-export type Crate = { name: string; parts: string[]; count: number; modified: number }; // modified: Unix time
+export type Crate = { name: string; parts: string[]; count: number; modified: number; subtitle: string }; // modified: Unix time; subtitle: Masterz's own
 
 export type Settings = {
   target_lufs: number;
@@ -190,6 +190,7 @@ export const api = {
   state: () => call<State>('GET', '/api/state'),
   demo: () => call<Demo>('GET', '/api/demo'),
   crates: () => call<Crate[]>('GET', '/api/crates'),
+  subtitle: (crate: string, subtitle: string) => call<{ subtitle: string }>('PUT', '/api/crates/subtitle', { crate, subtitle }),
   folders: () => call<Folders>('GET', '/api/folders'),
   scanFolders: () => call<Scan>('POST', '/api/folders/scan'),
   pickFolder: (kind: FolderKey) => call<FolderPick>('POST', `/api/folders/pick?kind=${kind}`),

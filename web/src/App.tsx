@@ -9,6 +9,7 @@ import type { CrateOrder } from './CrateTree.tsx';
 import { CrateTree } from './CrateTree.tsx';
 import { Home } from './Home.tsx';
 import type { PanelTab } from './Panel.tsx';
+import { Subtitle } from './Subtitle.tsx';
 import { ThemeSwitch } from './ThemeSwitch.tsx';
 import { PANEL_ID, SidePanel } from './Panel.tsx';
 import { SeratoGate } from './SeratoGate.tsx';
@@ -330,6 +331,13 @@ export function App() {
     setSelected(next);
   };
 
+  const here = crates?.find((c) => c.name === crate);
+  const saveSubtitle = (name: string, subtitle: string) => {
+    // Here at once, so coming back to the crate shows it even before the server answers
+    setCrates((list) => list && list.map((c) => (c.name === name ? { ...c, subtitle } : c)));
+    api.subtitle(name, subtitle).catch((e) => setError(e.message));
+  };
+
   // What veils the crate: a crate being opened, or its tracks being analysed
   const veil = opening
     ? { title: 'Opening', content: <p>{opening.split('%%').join(' / ')}</p>, delay: true } // a small crate opens in a blink: no flash
@@ -477,6 +485,7 @@ export function App() {
             <>
               <div class="mz-head">
                 <h1>{crate.split('%%').join(' / ')}</h1>
+                {here && <Subtitle key={here.name} crate={here.name} label={here.parts.join(' / ')} value={here.subtitle} onSave={saveSubtitle} />}
               </div>
               <div class="mz-tools">
                 <SegmentedControl

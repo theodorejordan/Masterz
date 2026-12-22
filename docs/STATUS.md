@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-14 (`v0.3.0` released and the demo deployed; Serato open blocks the app, closed reads the library again; a track Serato only retagged isn't measured again; jobs queue up; adding fixes: no veil, the file only to the Trash, the dialog opens on the last folder, measured once; a lossless download's original is kept; step 9 started 2026-12-10, MIT licence, install.sh, README rewritten, history rewritten to the noreply email 2026-12-18). Update this file whenever a step starts or ends, or a discussion is settled.
+Last updated: 2026-12-22 (step 9 done, home dashboard next; `v0.3.0` released and the demo deployed; Serato open blocks the app, closed reads the library again; a track Serato only retagged isn't measured again; jobs queue up; adding fixes: no veil, the file only to the Trash, the dialog opens on the last folder, measured once; a lossless download's original is kept; step 9 started 2026-12-10, MIT licence, install.sh, README rewritten, history rewritten to the noreply email 2026-12-18). Update this file whenever a step starts or ends, or a discussion is settled.
 Details of every decision live in `docs/DECISIONS.md`; this file only says where we are and what is next.
 
 ## Roadmap
@@ -16,7 +16,7 @@ Details of every decision live in `docs/DECISIONS.md`; this file only says where
 | 7 | Add a downloaded track to a crate | Done (2026-11-19): Serato test passed |
 | 8 | Redesign on BeastUI `tool`, screen review, `v0.2.0` | Done (2026-12-07): `v0.2.0` tagged and pushed |
 | 8b | `v0.3.0`: Serato gate, job queue, several at once, lossless original kept, one-pass limiter, panel in tabs | Done (2026-12-14): tagged, pushed, GitHub release, demo deployed |
-| 9 | Installable by others: README with screenshots, licence, git history check, repo public, "Download on GitHub" link | **In progress** (2026-12-10): licence, `install.sh`, README and history check done; repo public (2026-12-21), link in the demo's welcome dialog, `install.sh` tested through `curl` (install and update, 2026-12-22); left: demo redeploy |
+| 9 | Installable by others: README with screenshots, licence, git history check, repo public, "Download on GitHub" link | Done (2026-12-22): licence, `install.sh`, README and history check done; repo public (2026-12-21), link in the demo's welcome dialog, `install.sh` tested through `curl` (install and update), demo redeployed. Left for the owner: delete `~/Documents/GitHub/Masterz-backup-before-rewrite.git` |
 | 10 | Public demo on Fly.io | Phase 1 live (2026-12-07), https://masterz-demo.fly.dev. **Phase 2 (drop a track) dropped** (owner, 2026-12-07): Add, Replace and Folders stay visible in the demo, greyed, each with a tooltip saying what it does |
 | 11 | Optional: short video and case study for the resume | Planned |
 
@@ -30,7 +30,7 @@ Labels `now` (being worked on), `next` (queue, no Serato test needed), `later` (
 data), `rekordbox`, `beastui` (system change), `polish` (quick visual detail). Versions are decided at release time.
 Issues say what and why in short; the full reasoning stays in `docs/DECISIONS.md`.
 
-Demo: live at https://masterz-demo.fly.dev (last deployed with `v0.3.0`, 2026-12-14).
+Demo: live at https://masterz-demo.fly.dev (last deployed from `main`, 2026-12-22, after `v0.3.0`).
 
 ## Open points
 - 2026-12-14, built and released in `v0.3.0` without a Serato test (owner), still to try with Serato: open Serato with the app open (dialog, a mastering job stops), close it

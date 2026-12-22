@@ -47,7 +47,7 @@ Demo: live at https://masterz-demo.fly.dev (last deployed from `main`, 2026-12-2
 - To try by hand: a WAV/FLAC add; a Replace from Soulseek; "Repair and replace" on Basement Jaxx – Fly Life, then check
   the cues in Serato; the Mac's folder dialog (Settings > Folders > Choose the folder).
 - Replace still encodes twice when the new copy needs both lining up and mastering.
-- Replace for WAV/AIFF: future feature (needs a Serato test).
+- Replace for WAV/AIFF (#19): built 2026-12-22, its PR waits for a Serato test (cues, beatgrid and play count kept).
 - The whole library isn't measured yet ("analyse all").
 - Serato's overview waveform may show the old level until re-analysed (cosmetic).
 - Speed (2026-12-14, measured on 6 bring-ups): 2 at a time 145 s, 3 at a time 109 s but +4.2 GB and heavy swapping

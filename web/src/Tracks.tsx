@@ -560,7 +560,7 @@ export function Tracks(props: {
                     )}
                     {/* Replace only where the file is poor (owner, 2026-12-07): low bitrate or missing treble */}
                     {poor(t) && t.exists && !busy && (props.demo || !REPLACEABLE.includes(t.format)) && (
-                      // Shown, greyed, with its reason: in the demo, so a visitor sees it exists; on a WAV or AIFF, until supported
+                      // Shown, greyed, with its reason: in the demo, so a visitor sees it exists; on a FLAC or M4A, not supported
                       <UnavailableButton
                         variant="danger"
                         class="mz-row-action"
@@ -568,7 +568,7 @@ export function Tracks(props: {
                         why={
                           props.demo
                             ? 'Replace swaps in a better copy of the track from your disk, keeping its Serato data. Not in the demo: it is in the app you download.'
-                            : 'Replace works on MP3 only for now: WAV and AIFF are planned.'
+                            : 'Replace works on MP3, WAV and AIFF only.'
                         }
                       >
                         Replace

@@ -221,6 +221,26 @@ def build_pcm(source: bytes, layout: PcmLayout, samples: bytes) -> bytes:
     return source[: layout.data_offset] + samples + source[layout.data_offset + layout.data_size :]
 
 
+def rebuild_pcm(source: bytes, layout: PcmLayout, samples: bytes) -> bytes:
+    """`build_pcm` for audio of another length: the sizes written in the file follow, every other chunk is kept."""
+    big = source[:4] == b"FORM"
+    order = "big" if big else "little"
+    frame = layout.channels * layout.bits // 8
+    count = (len(samples) // frame).to_bytes(4, order)
+    out = [source[:12]]
+    for cid, off, size in _chunks(source, 12, big):
+        body = source[off : off + size]
+        if cid == (b"SSND" if big else b"data"):
+            body = source[off : layout.data_offset] + samples
+        elif cid == b"COMM":  # AIFF: its number of samples per channel
+            body = body[:2] + count + body[6:]
+        elif cid == b"fact":  # the same, in some WAVs
+            body = count + body[4:]
+        out.append(cid + len(body).to_bytes(4, order) + body + b"\x00" * (len(body) & 1))
+    data = b"".join(out)
+    return data[:4] + (len(data) - 8).to_bytes(4, order) + data[8:]
+
+
 def offset(a: np.ndarray, b: np.ndarray, start: int, length: int) -> int:
     """Lag (in samples) between two versions of the same audio, from a window of `length` samples. 0 = aligned."""
     x = a[start : start + length].mean(axis=1).astype(np.float64)

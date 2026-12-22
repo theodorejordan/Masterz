@@ -263,7 +263,7 @@ function Status(props: { t: Track; work: Work | null }) {
   if (s === 'redownload') return show('redl', 'Re-download', undefined, 'danger');
   if (t.becomes) {
     const to = t.becomes.toUpperCase();
-    const why = `Master makes it ${/^[AEFM]/.test(to) ? 'an' : 'a'} ${FORMAT_NAME[t.becomes]}, then it goes into Serato. Or keep it as ${formatOf(t)}.`;
+    const why = `Master makes it ${/^[AEFM]/.test(to) ? 'an' : 'a'} ${FORMAT_NAME[t.becomes]}, then it goes into Serato. Or keep it as ${formatOf(t)}${MASTERABLE.includes(t.format) ? '' : ", which Masterz can't master yet"}.`;
     if (t.verdict === 'bring-up' && !t.redownload) return show('todo', `Bring up, to ${to}`, dB(t.gain_db!), undefined, why);
     if (t.verdict === 'turn-down' && !t.redownload) return show('half', `Turn down, to ${to}`, dB(t.gain_db!), undefined, why);
     return show('todo', `Convert to ${to}`, undefined, undefined, why);
@@ -530,7 +530,7 @@ export function Tracks(props: {
                         variant="secondary"
                         class="mz-row-action"
                         disabled={!props.canWrite}
-                        title={props.canWrite ? `Don't convert it: it goes into Serato as ${formatOf(t)}` : props.why}
+                        title={props.canWrite ? `Don't convert it: it goes into Serato as ${formatOf(t)}${MASTERABLE.includes(t.format) ? '' : `. Masterz can't master ${formatOf(t)} yet`}` : props.why}
                         aria-label={`Keep ${t.name} as ${formatOf(t)}`}
                         data-test-tracks-keep-format
                         onClick={(e) => {

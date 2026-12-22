@@ -841,7 +841,9 @@ Copied from BeastUI (its ruleset, its CI, its PR habits), adapted to a Python ap
 - **Ruleset "Protect main"**, as BeastUI: PR required (0 approvals: solo), required check `checks`, no force-push, no
   deletion, repository admin can bypass. **Squash merge only**, PR title as the commit message, branch deleted after
   merge, auto-merge allowed.
-- **Branches and PRs**: branch `type/slug`, draft PR, owner's go before every commit, push and merge (also in `CLAUDE.md`).
+- **Branches and PRs**: branch `type/slug`, draft PR. Since 2026-12-22 (owner) the agent handles commits, pushes, PRs, CI
+  and merges alone once the plan is approved; it still asks for design decisions, Serato tests, releases, deploys and
+  deletions. Replaces "owner's go before every commit, push and merge" (2026-12-21).
 - **CI**: one workflow, one job `checks`, on every push: pytest (ffmpeg and mp3gain installed, as in the Dockerfile),
   then the web's `tsc` + build. Actions pinned by commit SHA, `contents: read`, newer push cancels the older run.
   Not copied from BeastUI: axe, contrast, screenshots and size budgets (they test a component library); lint (BeastUI
@@ -851,4 +853,3 @@ Copied from BeastUI (its ruleset, its CI, its PR habits), adapted to a Python ap
   section (`release.yml`), and fails if `pyproject.toml` has another version. The checklist is in `CLAUDE.md`.
   - **Set aside: Changesets** (made for npm packages; Masterz publishes nothing) and **release-please** (changelog
     generated from commit messages, which are written for history, not for users; doesn't update `uv.lock`).
-

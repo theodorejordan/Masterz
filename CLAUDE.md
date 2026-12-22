@@ -14,16 +14,19 @@ Keep them up to date: when a decision is made or a step ends, update the right f
 - Reply in the owner's language: French if they write in French, English if they write in English.
 - Discuss every design decision before implementing it. Present options with pros/cons and a recommendation; challenge bad ideas.
 - Plan before coding and get approval. Explain audio concepts simply and link sources.
-- Never commit or push without the owner's explicit go-ahead for that specific change. No AI attribution in commits.
+- Once a plan is approved, the agent runs the git side alone (owner, 2026-12-22): branch, commits, push, PR, CI, and the
+  merge when `checks` is green. **Still ask first**: design decisions, Serato tests, releases, deploys, deletions.
+  No AI attribution in commits.
 - Commits follow [Conventional Commits](https://www.conventionalcommits.org/); releases are tagged with [SemVer](https://semver.org/).
 
 ## Git workflow, CI and release
 Same setup as BeastUI (decision in `docs/DECISIONS.md` > Git workflow, CI and release).
 - **Never on `main`.** Work on a branch `type/slug` (`feat/serato-open`, `fix/queue-order`, `ci/...`), open a **draft PR**.
   A ruleset on `main` requires a PR and a green `checks` job; no force-push, no deletion.
-- **Go before every `git commit`, every `git push`, and the merge**, even on a PR branch.
+- **No go needed for commits, pushes and the merge** of approved work (see Working with the owner). A PR that lists
+  something for the owner to check waits for that check before it is merged.
 - **The PR title is the commit message** (squash merge, the only mode allowed, branch deleted after): Conventional
-  Commits, and the PR number is added by GitHub. "go merge" = mark the PR ready and turn on auto-merge.
+  Commits, and the PR number is added by GitHub. To merge: mark the PR ready and turn on auto-merge.
 - **CI** (`.github/workflows/ci.yml`, job `checks`, every push): `uv run pytest`, then `npm run build` in `web/`
   (types + build). Locally, while iterating, run only the tests of what you touched (`uv run pytest tests/test_x.py`);
   the whole suite takes about 2 minutes and runs in CI on every push.

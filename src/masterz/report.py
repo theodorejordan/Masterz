@@ -4,6 +4,7 @@ import csv
 import hashlib
 import json
 import os
+import subprocess
 import threading
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor, as_completed
@@ -160,6 +161,13 @@ def backfill_audio_ids() -> int:
     return len(new)
 
 
+def why_not_measured(e: Exception) -> str:
+    """The reason in words: a failed ffmpeg or ffprobe would give its whole command line."""
+    if isinstance(e, subprocess.CalledProcessError):
+        return "the file can't be read: it may be damaged or incomplete"
+    return str(e)
+
+
 def measure_all(paths: list[Path], on_progress=lambda done, total, path: None) -> tuple[list[Measurement], list[str]]:
     """Measurements (cached by path, size and modification time, or found by their audio) and the errors."""
     heal(paths)
@@ -185,7 +193,7 @@ def measure_all(paths: list[Path], on_progress=lambda done, total, path: None) -
                 results[p] = future.result()
                 new[cache_key(p)] = results[p].to_dict()
             except Exception as e:  # one broken file must not stop the report
-                errors.append(f"{p}: {e}")
+                errors.append(f"{p}: {why_not_measured(e)}")
             on_progress(done, len(paths), p)
     save_measurements(new)
     return [results[p] for p in paths if p in results], errors

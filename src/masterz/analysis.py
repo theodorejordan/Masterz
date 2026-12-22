@@ -14,7 +14,7 @@ from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
 from pathlib import Path
 
 from masterz.measure import measure
-from masterz.report import WORKERS, cache_key, save_measurements
+from masterz.report import WORKERS, cache_key, save_measurements, why_not_measured
 
 SAVE_EVERY_S = 3
 
@@ -94,7 +94,7 @@ class Analysis:
                     except Exception as e:  # one broken file must not stop the others
                         failed = True
                         with self.lock:
-                            self.errors.append(f"{p}: {e}")
+                            self.errors.append(f"{p}: {why_not_measured(e)}")
                     with self.lock:
                         self.current.discard(p)
                         if failed:

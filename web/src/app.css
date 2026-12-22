@@ -1000,6 +1000,12 @@ body {
   }
 }
 
+/* A long word (a path) made BeastUI's notification wider than the screen, its close button out of reach. Temporary:
+   to go once BeastUI breaks it */
+.b-notification .b-alert {
+  overflow-wrap: anywhere;
+}
+
 /* BeastUI's tooltip inherits a table cell's nowrap: its text ran out of its box (issue to propose) */
 .b-tooltip {
   white-space: normal;

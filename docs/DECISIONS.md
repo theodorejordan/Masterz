@@ -451,7 +451,8 @@ demo goes online, **lot 3** later (`v0.4.0`+, with the home dashboard).
     `MASTER_WORKERS` running futures (the pool marks one more running than it works on). **Adding keeps the veil**: its
     rows aren't there yet. Checked in the demo with Playwright (2026-12-07).
   - **Failures as notifications**, bottom right, with the reason (BeastUI's `<Notifications>`), until closed; more than 3:
-    one for all, the reasons under "Why" in the job bar. They sit above the job bar (its height, read live), not over
+    one for all, the reasons under "Why" in the job bar. A file that can't be read says so in words, under the track's
+    name (2026-12-22), never ffprobe's command. They sit above the job bar (its height, read live), not over
     its buttons.
   - **A chevron before each track's name** (reverses step 3's "no listen chevron"): open or closed at a glance.
   - **Status and File columns at a fixed width** (11rem, 13rem), so columns don't move with a filter or a job. File:

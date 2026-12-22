@@ -619,6 +619,12 @@ def analyse_library() -> dict:
     return get_analysis()
 
 
+def failed_result(error: str, paths: list[Path]) -> dict:
+    """A measuring error ("path: reason") as a job result: the app shows the track's name, then the reason."""
+    path = next((p for p in paths if error.startswith(f"{p}: ")), None)
+    return {"path": str(path) if path else None, "ok": False, "message": error.removeprefix(f"{path}: ")}
+
+
 @app.post("/api/master")
 def master(body: JobIn) -> dict:
     if mastering.serato_running():
@@ -629,7 +635,7 @@ def master(body: JobIn) -> dict:
         rules = load_rules()  # the settings when its turn comes
         held = adding.held()  # not in Serato yet: mastered and converted in one go
         measured, errors = measure_all(paths)
-        j.results += [{"path": None, "ok": False, "message": e} for e in errors]
+        j.results += [failed_result(e, paths) for e in errors]
         j.current = f"{len(measured)} tracks, {j.workers} at a time"
         # The workers report each track's steps into a dict this process reads (a Manager: workers are processes)
         with Manager() as manager, ProcessPoolExecutor(j.workers) as pool:

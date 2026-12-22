@@ -217,15 +217,17 @@ def _mp3_frames(data: bytes) -> bytes:
 
 
 def _verify_timing(old: Path, new: Path, sample_rate: int) -> None:
-    """Every few seconds along the track, in both MP3 decoding modes: the same timing as the old file."""
+    """Every few seconds along the track, in both MP3 decoding modes: the same timing as the old file (players that
+    ignore the gapless header: the expected shift, `audio_io.raw_shift`)."""
     tolerance = round(sample_rate * TOLERANCE_MS / 1000)
-    pairs = [(audio_io.decode(old)[0], audio_io.decode(new)[0]), (audio_io.decode_raw(old), audio_io.decode_raw(new))]
-    for a, b in pairs:
+    pairs = [(audio_io.decode(old)[0], audio_io.decode(new)[0], 0),
+             (audio_io.decode_raw(old), audio_io.decode_raw(new), audio_io.raw_shift(old, new))]
+    for a, b, expected in pairs:
         try:
             t = timing.diagnose(a, b, sample_rate)
         except timing.TimingError as e:
             raise ReplaceError(f"after writing, {e}: not written") from None
-        if t.kind != "shift" or abs(t.lag) > tolerance:
+        if t.kind != "shift" or abs(t.lag - expected) > tolerance:
             raise ReplaceError(f"after writing, the timing is off ({t.kind}, {t.lag} samples): not written")
 
 

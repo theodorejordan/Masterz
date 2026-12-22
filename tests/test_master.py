@@ -44,6 +44,10 @@ def make(tmp_path, kind, x=None):
     elif kind == "mp3-no-header":
         f = tmp_path / "a.mp3"
         ffmpeg_write(x, f, "-c:a", "libmp3lame", "-b:a", "320k", "-write_xing", "0")
+    elif kind == "mp3-delay-0":  # an MP3 without header copied by ffmpeg: a header saying 0 (Soulseek, 2026-12-19)
+        f = tmp_path / "a.mp3"
+        ffmpeg_write(x, tmp_path / "bare.mp3", "-c:a", "libmp3lame", "-b:a", "320k", "-write_xing", "0")
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(tmp_path / "bare.mp3"), "-c", "copy", str(f)], check=True)
     elif kind.startswith("wav"):
         f = tmp_path / "a.wav"
         ffmpeg_write(x, f, "-c:a", "pcm_s24le" if kind == "wav24" else "pcm_s16le")
@@ -72,9 +76,10 @@ def sandbox(tmp_path, monkeypatch):
 def test_mp3_layout(tmp_path):
     assert audio_io.mp3_layout(make(tmp_path, "mp3-gapless")).delay == 576
     assert audio_io.mp3_layout(make(tmp_path, "mp3-no-header")).delay is None
+    assert audio_io.mp3_layout(make(tmp_path, "mp3-delay-0")).delay == 0
 
 
-@pytest.mark.parametrize("kind", ["mp3-gapless", "mp3-no-header", "wav16", "wav24", "aiff"])
+@pytest.mark.parametrize("kind", ["mp3-gapless", "mp3-no-header", "mp3-delay-0", "wav16", "wav24", "aiff"])
 def test_master_in_place_then_undo(tmp_path, kind):
     f = make(tmp_path, kind)
     original = f.read_bytes()
@@ -104,6 +109,18 @@ def test_master_in_place_then_undo(tmp_path, kind):
 
     master.undo(f)
     assert f.read_bytes() == original
+
+
+def test_delay_0_keeps_the_timing_of_players_that_read_the_header(tmp_path):
+    """The source plays 529 samples apart in the two modes: the header readers' timing is kept, the others get the
+    new file 576 samples later (the owner's choice, 2026-12-19)."""
+    f = make(tmp_path, "mp3-delay-0")
+    before, before_raw = audio_io.decode(f)[0], audio_io.decode_raw(f)
+    master.master_track(f, measure(f), classify(measure(f)))
+    assert audio_io.mp3_layout(f).delay == 576
+    start, length = SR * 10, SR * 10
+    assert audio_io.offset(before, audio_io.decode(f)[0], start, length) == 0
+    assert audio_io.offset(before_raw, audio_io.decode_raw(f), start, length) == -576
 
 
 @pytest.mark.parametrize("kind", ["mp3-gapless", "mp3-no-header", "wav16"])

@@ -194,3 +194,28 @@ def test_undo_one_step_at_a_time(tmp_path):
     assert not replace.replaced_path(old).exists() and not master.backup_path(old).exists()
     with pytest.raises(master.MasterzError):
         replace.undo_step(old)
+
+
+def test_an_old_track_with_a_delay_of_0_is_replaced(tmp_path):
+    """The old file's header says 0 (an MP3 without header copied by ffmpeg): re-encoded on the timing of players
+    that read the header; the others get it 576 samples later, as when mastering."""
+    import subprocess
+    x = music()
+    bare = tmp_path / "bare.mp3"
+    ffmpeg_write(x, bare, "-c:a", "libmp3lame", "-b:a", "128k", "-write_xing", "0")
+    old = tmp_path / "lib" / "track.mp3"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(bare), "-c", "copy", str(old)], check=True)
+    t = ID3()
+    add_serato_tags(t)
+    t.save(old, v2_version=3)
+    assert audio_io.mp3_layout(old).delay == 0
+    new = new_copy(tmp_path, replace.shift(x, 1102))
+
+    replace.replace_track(old, new, measure(old))
+
+    backup = replace.replaced_path(old)
+    lag, _ = replace.align(audio_io.decode(backup)[0], audio_io.decode(old)[0], SR * 20, SR * 10)
+    assert abs(lag) <= SR // 1000
+    lag, _ = replace.align(audio_io.decode_raw(backup), audio_io.decode_raw(old), SR * 20, SR * 10)
+    assert abs(lag + 576) <= SR // 1000
+    assert ID3(old)["GEOB:Serato Markers2"].data == MARKERS

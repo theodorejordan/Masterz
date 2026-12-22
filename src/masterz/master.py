@@ -219,14 +219,14 @@ def write_turn_down(path: Path, tmp: Path, m: Measurement, v: Verdict):
 
 def check_timing(original: Path, new: Path, sample_rate: int) -> None:
     length = TIMING_WINDOW_S * sample_rate
-    pairs = [(audio_io.decode(original)[0], audio_io.decode(new)[0])]
+    pairs = [(audio_io.decode(original)[0], audio_io.decode(new)[0], 0)]
     if original.suffix.lower() == ".mp3":
-        pairs.append((audio_io.decode_raw(original), audio_io.decode_raw(new)))
-    for a, b in pairs:
+        pairs.append((audio_io.decode_raw(original), audio_io.decode_raw(new), audio_io.raw_shift(original, new)))
+    for a, b, expected in pairs:
         start = max(0, min(len(a), len(b)) // 3)  # a busy part of the track, not the intro
         lag = audio_io.offset(a, b, start, length)
-        if lag != 0:
-            raise MasterzError(f"timing moved by {lag} samples: not written")
+        if lag != expected:
+            raise MasterzError(f"timing moved by {lag - expected} samples: not written")
 
 
 def sha256(path: Path) -> str:

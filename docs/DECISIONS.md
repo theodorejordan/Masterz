@@ -82,7 +82,11 @@ Log of technical and design decisions. Newest entries at the bottom of each sect
 - **MP3 timing** (measured 2026-11-10 on the 2027 crates: ~130 MP3s have a LAME/ffmpeg header with the standard
   576-sample delay, ~59 have none, 1 has 1152): with the header → decode skipping the encoder delay and re-encode with
   the header; without → drop the first 1105 decoded samples and encode without the header. Either way, players that
-  read the header and players that don't see the same timing as before. Other delays: not handled.
+  read the header and players that don't see the same timing as before. A header saying 0 (an MP3 without header
+  copied as is by ffmpeg, `-c copy`, seen on a Soulseek download): the source already plays 529 samples apart in the
+  two modes, so one must give. Treated like 576: players that read the header keep the timing, the others get the new
+  file 576 samples (~12 ms) later; the timing checks expect exactly that shift. To check on one track whether Serato's
+  cues stay in place (owner, 2026-12-19). Other delays: not handled.
   ffmpeg fills the header only when writing to a file, not a pipe (found by the timing check).
 - **Safety checks before replacing a file**: timing identical to the original (cross-correlation, both decoding modes
   for MP3), true peak ≤ −1 dBTP, every tag frame unchanged except Serato's Autotags, backup checked byte for byte.
@@ -90,7 +94,7 @@ Log of technical and design decisions. Newest entries at the bottom of each sect
 - **Tags**: the ID3 tag is copied byte for byte (MP3) or the audio chunk alone is replaced (WAV/AIFF, same size);
   then `TXXX:MASTERZ` records what was done, and Serato's auto-gain is lowered by the loudness added.
   `RVA2:SeratoGain` (65 of the crates' MP3s, e.g. +2.1 dB) is left as is for now: to discuss.
-- **Not handled yet**: FLAC (16 tracks in the library), M4A/MP4 (5), mono WAV/AIFF, MP3 with unusual delay.
+- **Not handled yet**: FLAC (16 tracks in the library), M4A/MP4 (5), mono WAV/AIFF, MP3 with an unusual delay (other than 576, 0 or none).
 - **Skipped by default**: tracks on the re-download list (`--include-flagged` to master them anyway); in the app, **Master anyway** in the track's open row (2026-12-19, see below).
 
 ## Target revised: −11 LUFS, loud tracks turned down (owner, 2026-11-11)

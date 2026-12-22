@@ -697,9 +697,13 @@ body {
     }
   }
 
+  /* Never clipped: FileTags measures it, and puts behind "+n" the flag that doesn't fit */
   & td[data-file] .mz-tags {
     max-width: 100%;
-    overflow: hidden;
+
+    & > * {
+      flex: none;
+    }
   }
 
   /* A track being worked on (or waiting its turn): greyed, so the one with a bar stands out, and it can't be opened or
@@ -790,7 +794,7 @@ body {
   text-transform: var(--b-case);
 }
 
-/* Other crates: BeastUI's clickable tag, in a wrapper that keeps the hover reaching the popover */
+/* A tag that opens a popover on hover, in a wrapper that keeps the hover reaching the popover */
 .mz-also-wrap {
   display: inline-flex;
   vertical-align: middle;
@@ -800,7 +804,7 @@ body {
   margin-block: -6px;
 }
 
-.mz-also-wrap .b-tag {
+.mz-also-tag {
   gap: var(--b-space-1);
   /* Quieter than BeastUI's clickable tag (owner, 2026-12-07): a side fact, not a call to act. Local override until
      BeastUI has a quiet clickable tag (issue to open); hover keeps BeastUI's */
@@ -824,6 +828,23 @@ body {
 
   & .b-menu-item {
     text-transform: none; /* crate names are the owner's: never lowercased */
+  }
+}
+
+/* The tags behind "+n": each one, then what it means */
+.mz-more-tags {
+  display: grid;
+  gap: var(--b-space-2);
+  max-width: 22rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  white-space: normal;
+
+  & li {
+    display: grid;
+    justify-items: start;
+    gap: var(--b-space-1);
   }
 }
 

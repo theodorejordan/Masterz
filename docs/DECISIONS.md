@@ -457,6 +457,8 @@ demo goes online, **lot 3** later (`v0.4.0`+, with the home dashboard).
   - **Status and File columns at a fixed width** (11rem, 13rem), so columns don't move with a filter or a job. File:
     option B of three (owner): fixed width, the quality and one flag, the rest behind "+n" (A, moving it to the end,
     left the quality far from the name; C, quality as text and the flag in the status, was a bigger change).
+    **Since 2026-12-22** (#22): a flag that would be cut goes behind "+n" too, measured in the browser, and "+n" opens a
+    popover (hover, keyboard focus) with each tag and what it means. The column's width doesn't change.
   - **Undo on the row**, on hover, next to Replace (the toolbar's Undo still does a selection); **Master this track**
     and Undo also in the open row (owner).
   - **Other crates' tag quieter** (subtle border, muted ink): local override of BeastUI's clickable tag, commented, until

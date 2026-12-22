@@ -43,7 +43,7 @@ export function ReplacePanel(props: { track: Track; canWrite: boolean; why: stri
           take(e.dataTransfer?.files[0]);
         }}
       >
-        <input type="file" accept="audio/*,.mp3,.flac,.wav,.aif,.aiff" class="mz-hidden" onChange={(e) => take(e.currentTarget.files?.[0])} />
+        <input type="file" accept="audio/*,.mp3,.flac,.m4a,.wav,.aif,.aiff" class="mz-hidden" onChange={(e) => take(e.currentTarget.files?.[0])} />
         {checking ? (
           <span>checking {file!.name}…</span>
         ) : (
@@ -106,7 +106,7 @@ function Verdict(props: { track: Track; result: ReplaceCheck; canWrite: boolean;
         </p>
       </div>
       <p class="mz-verdict-label">Timing</p>
-      <TimingText r={r} />
+      <TimingText r={r} format={t.format} />
       <p class="mz-verdict-label">Then</p>
       <p>{then}</p>
       <div class="mz-verdict-actions">
@@ -127,9 +127,9 @@ function Verdict(props: { track: Track; result: ReplaceCheck; canWrite: boolean;
 const at = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 /** How the new copy lines up with the old one: what's wrong with it, and the repair proposed (accepted with the button). */
-function TimingText(props: { r: ReplaceCheck }) {
-  const { r } = props;
-  const how = r.lossless ? 'kept as is, no re-encode' : 'written as MP3 320k';
+function TimingText(props: { r: ReplaceCheck; format: string }) {
+  const { r, format } = props;
+  const how = r.lossless ? 'kept as is, no re-encode' : format === 'mp3' ? 'written as MP3 320k' : `written as ${format === 'wav' ? 'WAV' : 'AIFF'}`;
   const issues: string[] = [];
   const fixes: string[] = [];
   if (r.timing === 'speed') {

@@ -784,7 +784,7 @@ def replace_apply(body: ReplaceIn) -> dict:
             adding.trash_download(body.filename, new)
         new.unlink(missing_ok=True)
         remember(path, r.after)
-        how = "kept as is" if r.lossless else f"lined up ({r.lag_ms:+.1f} ms, re-encoded)"
+        how = "kept as is" if r.lossless else f"lined up ({r.lag_ms:+.1f} ms, {'re-encoded' if path.suffix.lower() == '.mp3' else 'written as ' + path.suffix.lower().lstrip('.').upper()})"
         # (a speed matched shows in the check; the log keeps the shift)
         m = Measurement(**{k: v for k, v in r.after.items() if k in Measurement.__dataclass_fields__})
         v = classify(m, rules)

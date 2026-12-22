@@ -907,3 +907,16 @@ Replaces "mastered like any track" and "one encode" at add (2026-11-19).
 - **A file on the re-download list, added anyway**, isn't converted: it goes into Serato as it is.
 - **What it was made from**: to MP3, the original goes to the backup folder whatever its format (redo and undo start
   from it); to WAV or AIFF, to the Trash (same audio, and mastering keeps its own backup).
+
+## Replace for WAV and AIFF (#19, 2026-12-22)
+
+Revisits "MP3 only" (2026-11-14), as planned on 2026-12-07.
+- The new copy (MP3, FLAC, WAV…) is decoded, lined up with the old audio, and written as **real WAV or AIFF samples at
+  the old path**, in the old file's bit depth, sample rate and channels. Every other chunk is kept, Serato's tags
+  included; the sizes in the file follow the new length.
+- Same checks as for an MP3: same track, same timing along the whole track, tags unchanged, old file backed up, undo.
+- An MP3 can decode past full scale, which WAV integers would cut: it's lowered just enough first (mastering sets the
+  level next).
+- An MP3 put in a WAV stays an MP3 in quality: allowed, since a real 320k beats a fake WAV.
+- FLAC and M4A tracks can't be replaced (a FLAC or M4A can be the new copy).
+- **Serato test to do before merging**: cues, beatgrid and play count of a replaced WAV and AIFF.

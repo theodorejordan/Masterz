@@ -257,4 +257,4 @@ export function statusOf(t: Track): Status {
 }
 
 export const MASTERABLE = ['mp3', 'wav', 'aif', 'aiff'];
-export const REPLACEABLE = ['mp3']; // WAV/AIFF next
+export const REPLACEABLE = ['mp3', 'wav', 'aif', 'aiff']; // written in the old file's own format

@@ -163,12 +163,6 @@ def test_too_many_jumps_are_refused(tmp_path):
     assert not c.ok and ("jumps" in c.problem or "drifts" in c.problem) and c.quality  # refused, quality still shown
 
 
-def test_only_mp3_for_now(tmp_path):
-    f = tmp_path / "lib" / "a.wav"
-    ffmpeg_write(music(), f, "-c:a", "pcm_s16le")
-    c = replace.check(f, new_copy(tmp_path, music()), measure(f))
-    assert not c.ok and "MP3 only" in c.problem
-
 
 def test_undo_one_step_at_a_time(tmp_path):
     old = old_track(tmp_path)
@@ -194,3 +188,76 @@ def test_undo_one_step_at_a_time(tmp_path):
     assert not replace.replaced_path(old).exists() and not master.backup_path(old).exists()
     with pytest.raises(master.MasterzError):
         replace.undo_step(old)
+
+
+# WAV and AIFF (#19): the new copy written as real samples in the old file, its chunks kept
+
+@pytest.mark.parametrize("kind", ["wav16", "wav24", "aiff", "wav-mono", "aiff-sowt"])
+@pytest.mark.parametrize("new_format", ["mp3", "flac"])
+def test_a_wav_or_aiff_is_replaced_in_its_own_format(tmp_path, kind, new_format):
+    import subprocess
+
+    from mutagen.aiff import AIFF
+    from mutagen.wave import WAVE
+
+    x = music(20)
+    if kind == "wav-mono":
+        x[:, 1] = x[:, 0]
+    old = tmp_path / "lib" / ("track.wav" if kind.startswith("wav") else "track.aiff")
+    codec = {"wav24": "pcm_s24le", "aiff": "pcm_s16be"}.get(kind, "pcm_s16le")
+    ffmpeg_write(x, old, "-c:a", codec, *(["-ac", "1"] if kind == "wav-mono" else []))
+    Holder = WAVE if old.suffix == ".wav" else AIFF
+    h = Holder(old)
+    h.add_tags()
+    add_serato_tags(h.tags)
+    h.save()
+    before, original, m = tags.frames_snapshot(old), old.read_bytes(), measure(old)
+
+    # Starts 25 ms late and lasts 1 s longer: another length than the old file, an odd number of samples
+    better = np.concatenate([replace.shift(x, 1102), music(1)[: SR - 1]]) * 1.2
+    new = new_copy(tmp_path, better, *(("-c:a", "flac") if new_format == "flac" else ("-c:a", "libmp3lame", "-b:a", "320k")),
+                   name=f"better.{new_format}")
+    c = replace.check(old, new, m)
+    assert c.ok and not c.lossless, c.problem
+    replace.replace_track(old, new, m, repair=c.needs_ok)
+
+    def stream(p):
+        return subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_name,channels,sample_rate",
+                               "-of", "csv=p=0", str(p)], capture_output=True, text=True, check=True)
+
+    s = stream(old)
+    assert s.stdout.strip() == f"{codec},{SR},{1 if kind == 'wav-mono' else 2}" and not s.stderr
+    after = tags.frames_snapshot(old)
+    assert {k for k in before if after.get(k) != before[k]} <= {"GEOB:Serato Autotags"}
+    assert Holder(old).tags["GEOB:Serato Markers2"].data == MARKERS
+    audio, _ = audio_io.decode(old)
+    assert abs(audio_io.offset(x, audio, SR * 5, SR * 5)) <= 1  # the cues don't move
+    assert len(audio) > len(x)
+    assert abs(Holder(old).info.length - len(audio) / SR) < 0.001  # the sizes in the file follow
+    assert abs(measure(old).lufs - m.lufs - 1.6) < 0.5
+
+    # Then mastered like any track, and undone one step at a time
+    now = measure(old)
+    v = classify(now)
+    if v.touched:
+        master.master_track(old, now, v)
+        assert replace.undo_step(old) == "new copy restored, not mastered"
+    assert replace.undo_step(old) == "old file put back" and old.read_bytes() == original
+
+
+def test_an_mp3_decoding_past_full_scale_is_not_cut(tmp_path):
+    old = tmp_path / "lib" / "track.wav"
+    ffmpeg_write(music(3), old, "-c:a", "pcm_s16le")
+    hot = music(3) * 4
+    assert abs(hot).max() > 1
+    old.write_bytes(replace._pcm_file(old, hot))
+    audio, _ = audio_io.decode(old)
+    assert int((abs(audio) > 0.9995).sum()) == 0
+    assert np.corrcoef(audio[:, 0], hot[:, 0])[0, 1] > 0.9999
+
+
+def test_a_flac_cannot_be_replaced(tmp_path):
+    old = tmp_path / "lib" / "a.flac"
+    ffmpeg_write(music(5), old, "-c:a", "flac")
+    c = replace.check(old, new_copy(tmp_path, music(5)), measure(old))
+    assert not c.ok and "MP3, WAV and AIFF" in c.problem

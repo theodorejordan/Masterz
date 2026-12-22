@@ -4,7 +4,7 @@ import { Fragment } from 'preact';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Settings, Track } from './api.ts';
-import { canMaster, canUndo, LOSSLESS_ONLY, MASTERABLE, REPLACEABLE, statusOf } from './api.ts';
+import { canMaster, canUndo, FORMAT_NAME, LOSSLESS_ONLY, MASTERABLE, REPLACEABLE, statusOf } from './api.ts';
 import { Player } from './Player.tsx';
 import { whyBad } from './Quality.tsx';
 import { ReplacePanel } from './Replace.tsx';
@@ -26,6 +26,9 @@ const fromSource = (source: string) => ({
   title: `Made from an ${source}: a better copy is still worth finding. Undo first, then Replace.`,
 });
 const REPLACED = { label: 'Replaced', warn: false, title: 'Replaced by a better copy; the old file is in the backup folder' };
+
+/** The file's format, by its usual name: an .m4a is ALAC or AAC. */
+const formatOf = (t: Track) => (t.quality && !t.quality.startsWith('WAV/AIFF') ? t.quality.split(' ')[0] : t.format === 'aif' ? 'AIFF' : t.format.toUpperCase());
 
 /** "WAV/AIFF 16-bit" is the measure's wording for both; the file knows which one it is: "WAV 16-bit", "AIFF 16-bit". */
 const fileLabel = (t: Track) => {
@@ -258,6 +261,13 @@ function Status(props: { t: Track; work: Work | null }) {
   if (s === 'mastered' && !t.masterz) return show('ok', 'Left as is');
   if (s === 'mastered') return show('ok', 'Mastered', dB(t.masterz!.lufs_after - t.masterz!.lufs_before));
   if (s === 'redownload') return show('redl', 'Re-download', undefined, 'danger');
+  if (t.becomes) {
+    const to = t.becomes.toUpperCase();
+    const why = `Master makes it ${/^[AEFM]/.test(to) ? 'an' : 'a'} ${FORMAT_NAME[t.becomes]}, then it goes into Serato. Or keep it as ${formatOf(t)}.`;
+    if (t.verdict === 'bring-up' && !t.redownload) return show('todo', `Bring up, to ${to}`, dB(t.gain_db!), undefined, why);
+    if (t.verdict === 'turn-down' && !t.redownload) return show('half', `Turn down, to ${to}`, dB(t.gain_db!), undefined, why);
+    return show('todo', `Convert to ${to}`, undefined, undefined, why);
+  }
   if (s === 'todo' && !MASTERABLE.includes(t.format)) return show('na', `${t.format.toUpperCase()} not handled yet`, undefined, 'muted');
   if (t.verdict === 'bring-up') return show('todo', 'Bring up', dB(t.gain_db!));
   if (t.verdict === 'turn-down') return show('half', 'Turn down', dB(t.gain_db!));
@@ -346,6 +356,7 @@ export function Tracks(props: {
   onOpenCrate: (name: string) => void;
   onUndo: (path: string) => void;
   onMaster: (path: string) => void;
+  onKeepFormat: (path: string) => void; // not converted: into Serato as it is
   work: Work | null; // a job on some of these tracks
 }) {
   const { settings, selected } = props;
@@ -397,6 +408,13 @@ export function Tracks(props: {
       </div>
     );
   return (
+    <>
+    {tracks.some((t) => t.becomes) && (
+      <p class="mz-legend" data-test-tracks-legend>
+        <span class="mz-legend-key" aria-hidden="true" />
+        Greyed tracks aren't in Serato yet: master them to convert them, or keep their format.
+      </p>
+    )}
     <table class="b-table mz-tracks">
       <thead>
         <tr>
@@ -449,6 +467,8 @@ export function Tracks(props: {
                 data-clickable={(t.exists && !busy) || undefined}
                 data-working={busy || undefined}
                 data-missing={!t.exists || undefined}
+                data-held={!!t.becomes || undefined} // not in Serato until it's converted
+                data-test-tracks-row={t.name}
                 onClick={toggleListen}
               >
                 <td
@@ -479,7 +499,7 @@ export function Tracks(props: {
                 </td>
                 <td data-crates>
                   {also.length > 0 && <OtherCrates others={also} onOpen={props.onOpenCrate} />}
-                  {t.waiting_for.length > 0 && t.crates.length === 0 && (
+                  {t.waiting_for.length > 0 && t.crates.length === 0 && !t.becomes && (
                     <span class="mz-waiting" title={`Goes into ${t.waiting_for.map(crateLabel).join(', ')} once Serato is closed`}>
                       when Serato closes
                     </span>
@@ -503,8 +523,24 @@ export function Tracks(props: {
                     <td data-align="end" data-punch class="mz-num">
                       {t.plr !== undefined ? t.plr.toFixed(1) : '·'}
                     </td>
-                    <td data-status data-action={(!busy && !open && canUndo(t)) || (poor(t) && t.exists && !busy) || undefined}>
+                    <td data-status data-action={(!busy && !open && canUndo(t)) || (poor(t) && t.exists && !busy) || undefined} data-keep={(!!t.becomes && !busy && !open) || undefined}>
                       <Status t={t} work={work} />
+                    {t.becomes && !busy && !open && (
+                      <Button
+                        variant="secondary"
+                        class="mz-row-action"
+                        disabled={!props.canWrite}
+                        title={props.canWrite ? `Don't convert it: it goes into Serato as ${formatOf(t)}` : props.why}
+                        aria-label={`Keep ${t.name} as ${formatOf(t)}`}
+                        data-test-tracks-keep-format
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          props.onKeepFormat(t.path);
+                        }}
+                      >
+                        Keep as {formatOf(t)}
+                      </Button>
+                    )}
                     {canUndo(t) && !busy && !open && (
                       // (an open row has its own Undo in the player)
                       // One track back one step, from its row (owner, 2026-12-07); the toolbar's Undo does a selection
@@ -571,9 +607,14 @@ export function Tracks(props: {
                                 Undo
                               </Button>
                             )}
+                            {t.becomes && (
+                              <Button disabled={!props.canWrite} title={props.canWrite ? undefined : props.why} onClick={() => props.onKeepFormat(t.path)}>
+                                Keep as {formatOf(t)}
+                              </Button>
+                            )}
                             {canMaster(t) && (
                               <Button disabled={!props.canWrite} title={props.canWrite ? undefined : props.why} onClick={() => props.onMaster(t.path)}>
-                                {statusOf(t) === 'stale' ? 'Make again with the new settings' : 'Master this track'}
+                                {statusOf(t) === 'stale' ? 'Make again with the new settings' : t.becomes ? `Master to ${FORMAT_NAME[t.becomes]}` : 'Master this track'}
                               </Button>
                             )}
                             {/* On the re-download list, mastered anyway: the owner's call, one track at a time (2026-12-19) */}
@@ -608,5 +649,6 @@ export function Tracks(props: {
         })}
       </tbody>
     </table>
+    </>
   );
 }

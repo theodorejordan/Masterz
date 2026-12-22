@@ -1,5 +1,5 @@
 // Add downloaded tracks to the open crate: each file is checked first (quality, already in the library);
-// the good ones are added straight away (caps, mastered, into the crate), the others wait for a decision here.
+// the good ones are added straight away (caps, to master, in their own format), the others wait for a decision here.
 import { Button } from '@beastui/preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { AddCheck, AddFormat } from './api.ts';

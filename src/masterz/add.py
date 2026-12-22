@@ -3,15 +3,16 @@
 1. `check`: what the file is (quality, re-download flags, already in the library?). Reads only, so the owner hears
    right away that a copy is bad and downloads another one.
 2. `add_track`: the file goes to the add folder (settings) as "Artist - Title" (from its tags), title and artist in capitals
-   (the owner's Serato convention), in the format chosen in the app (MP3 320k by default; lossy downloads always MP3),
-   then mastered. A non-MP3 download becomes MP3 in one encode, its mastering applied before. The download left in
-   ~/Downloads goes to the Trash.
+   (the owner's Serato convention), in its own format and not mastered: it shows as to do (owner, 2026-12-22). The
+   download left in ~/Downloads goes to the Trash.
+   Not in the format aimed for (MP3 320k by default; lossy downloads always MP3)? It's held out of Serato until Master
+   converts it (`convert`: to MP3 in one encode, its mastering applied before) or the user keeps its format (`release`).
 3. The crate: `append_to_crate` adds one entry at the end of Serato's `.crate` file, after a backup of it, and only
    while Serato is closed (it rewrites crates when it quits). With Serato open, the track waits in
    `reports/pending_crates.json` and `apply_pending` adds it as soon as Serato is closed.
    Nothing in a crate is ever changed or removed, and Serato's database is never touched.
 
-Mastering a new file with Serato open is safe: Serato doesn't know the file yet, so it never rewrites its tag.
+Converting is only safe before Serato knows the file: it links cues, play count and crates to the path.
 """
 
 import json
@@ -165,8 +166,14 @@ def convert_to_mp3(src: Path, dst: Path) -> None:
 
 # Formats: what a download becomes (owner, 2026-11-19)
 
+FORMAT_NAMES = {"mp3": "MP3 320k", "aiff": "AIFF", "wav": "WAV"}
+ID3_SUFFIXES = (".mp3", ".wav", ".aif", ".aiff")
 FORMATS = {"mp3": ".mp3", "aiff": ".aiff", "wav": ".wav"}  # the owner's choice in the app, remembered there
 LOSSLESS = ("flac", "alac")
+
+
+def _with_suffix(path: Path, suffix: str) -> Path:
+    return path.with_name(path.name[: len(path.name) - len(path.suffix)] + suffix)
 
 
 def is_lossless(codec: str) -> bool:
@@ -209,7 +216,7 @@ class AddCheck:
     flags: list[str] = field(default_factory=list)
     redownload: bool = False
     duplicate: str | None = None  # a track of the library with the same name
-    converted: bool = False  # written in another format
+    converted: bool = False  # becomes another format when it's mastered
     lufs: float = 0.0
     duration_s: float = 0.0
     cutoff_khz: float = 0.0  # how high the treble goes: the real quality measure
@@ -252,8 +259,9 @@ def check(incoming: Path, filename: str, rules: Rules = Rules(), folder: Path | 
         return AddCheck(False, str(e))
     except Exception:
         return AddCheck(False, "the file can't be decoded")
-    if dest.exists():
-        return AddCheck(False, f"{dest.name} is already in {dest.parent.name}", dest.name)
+    for p in (dest, _with_suffix(dest, Path(filename).suffix.lower())):  # as it will be, and as it comes
+        if p.exists():
+            return AddCheck(False, f"{p.name} is already in {p.parent.name}", p.name)
     v = classify(m, rules)
     same = library_names().get(nfc(dest.stem).casefold())
     return AddCheck(True, None, dest.name, m.quality, v.flags, v.redownload, str(same) if same else None,
@@ -268,16 +276,7 @@ class Added:
     artist: str
     title: str
     message: str  # what was done, in words
-
-
-def _master_message(outcome: str, value, dest: Path, rules: Rules) -> str:
-    if outcome == "done":
-        remember(dest, value.after)
-        return f"mastered {value.lufs_before:.1f} → {value.lufs_after:.1f} LUFS"
-    if outcome == "left-alone":
-        mastering.record_left_alone(dest, value, rules)
-        return f"left as is: {value}"
-    return f"mastering failed: {value}"
+    becomes: str | None = None  # the format mastering will convert it to; None: it keeps its own
 
 
 def source_bits(source: Path) -> int:
@@ -308,54 +307,133 @@ def carry_info_tags(source: Path, tmp: Path) -> None:
     tmp.write_bytes(tags.write_tag(data, tag))
 
 
+def caps_any(path: Path, names: tuple[str, str]) -> None:
+    """`caps` for a file that isn't tagged in ID3 (FLAC, M4A, Ogg, Opus): a fresh copy of a download, mutagen writes it.
+    A bare .aac holds no tags: its names come from the file name when it's converted."""
+    if path.suffix.lower() in ID3_SUFFIXES:
+        caps(path, names=names)
+        return
+    from mutagen import File, MutagenError
+
+    try:
+        f = File(path, easy=True)
+        if f is None:
+            return
+        if f.tags is None:
+            f.add_tags()
+        if names[0]:
+            f["artist"] = [names[0].upper()]
+        f["title"] = [names[1].upper()]
+        f.save()
+    except (MutagenError, NotImplementedError, KeyError, TypeError):
+        return  # the names are still in the file name
+
+
 def add_track(incoming: Path, filename: str, rules: Rules = Rules(), folder: Path | None = None,
               fmt: str = "mp3") -> Added:
-    """Write the download into the folder (named, caps, in the format chosen) and master it. Not put in a crate here."""
-    names = clean_names(*read_names(incoming, Path(nfc(filename)).stem))
-    dest, m = plan(incoming, filename, fmt, folder, rules.rename_added)
-    if dest.exists():
-        raise AddError(f"{dest.name} is already in {dest.parent.name}")
-    dest.parent.mkdir(parents=True, exist_ok=True)
+    """Copy the download into the folder (named, caps), in its own format, not mastered (owner, 2026-12-22): it shows as
+    to do. `becomes` set: mastering will also convert it, and it stays out of Serato until then (`queue`). A file on the
+    re-download list added anyway isn't converted: it goes in as it is. Not put in a crate here."""
     source_suffix = Path(filename).suffix.lower()
-
-    tmp = dest.with_name(f".{dest.name}.masterz-tmp")
-    info, done, after = None, None, None
+    names = clean_names(*read_names(incoming, Path(nfc(filename)).stem))
+    target, m = plan(incoming, filename, fmt, folder, rules.rename_added)
+    dest = _with_suffix(target, source_suffix)
+    v = classify(m, rules)
+    becomes = target.suffix.lower().lstrip(".") if target != dest and not v.redownload else None
+    for p in {dest, target} if becomes else {dest}:
+        if p.exists():
+            raise AddError(f"{p.name} is already in {p.parent.name}")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dest.with_name(f".{dest.stem}.masterz-tmp{dest.suffix}")  # its real extension last: mutagen goes by it
     try:
-        if dest.suffix.lower() == source_suffix:
-            shutil.copyfile(incoming, tmp)  # mastered in place below, like any track
-            carry_info_tags(incoming, tmp)
-        elif dest.suffix == ".mp3":
-            info, done, after = mastering.encode_once(incoming, m, rules, tmp)
-            tag = tag_from(incoming, tmp.with_name(tmp.name + ".tag"))
-            tmp.write_bytes(tag + tmp.read_bytes())
-        else:
-            to_pcm(incoming, tmp, dest.suffix)
+        shutil.copyfile(incoming, tmp)
+        carry_info_tags(incoming, tmp)
         # Renaming on: name and tags in capitals. Off: the tags stay as the download has them.
-        artist, title = caps(tmp, names=names) if rules.rename_added else names
-        if info:
-            tags.mark_mastered(tmp, info, 0.0)
+        if rules.rename_added:
+            caps_any(tmp, names)
+            names = (names[0].upper(), names[1].upper())
         os.replace(tmp, dest)
     finally:
         tmp.unlink(missing_ok=True)
-    if info and is_lossless(m.codec):  # mastered in one pass: its lossless original is kept, to redo or undo from
-        mastering.keep_lossless(dest, incoming)
     with open(mastering.log_file(), "a") as f:
-        f.write(json.dumps({"action": "add", "path": str(dest), "from": filename, "mastered": info,
+        f.write(json.dumps({"action": "add", "path": str(dest), "from": filename, "becomes": becomes,
                             "date": datetime.now().isoformat(timespec="seconds")}) + "\n")
+    remember(dest, replace(m, path=str(dest)).to_dict())  # the same audio as the download, measured by the check
+    if becomes:
+        message = f"added, to master: it becomes {FORMAT_NAMES[becomes]}, then goes into Serato"
+    elif v.redownload:
+        message = f"added as it is: {m.quality}, on the re-download list"
+    else:
+        message = "added, to master" if v.touched else f"added, {m.lufs:.1f} LUFS: nothing to do"
+    return Added(str(dest), *names, message, becomes)
 
-    # Measured again only when the audio isn't one already measured: tags don't change a measurement
-    if done:  # converted to MP3 and mastered in the same pass
-        remember(dest, (replace(after, path=str(dest)) if after else measure(dest)).to_dict())
-        return Added(str(dest), artist, title, f"added as MP3 320k, {done}")
-    m = replace(m, path=str(dest)) if dest.suffix.lower() == source_suffix else measure(dest)  # copied as it is: same audio
-    remember(dest, m.to_dict())
-    v = classify(m, rules)
-    if v.redownload:
-        return Added(str(dest), artist, title, f"added, not mastered: {m.quality}, on the re-download list")
-    if not v.touched:
-        return Added(str(dest), artist, title, f"added, {m.lufs:.1f} LUFS: nothing to do")
-    outcome, value = mastering.master_one(dest, m, v, rules, serato_knows=False)
-    return Added(str(dest), artist, title, f"added, {_master_message(outcome, value, dest, rules)}")
+
+# Converting: a track added in another format than the one aimed for (owner, 2026-12-22). Serato links cues, play count
+# and crates to a file's path, extension included, so it's converted before Serato ever sees it, or never.
+
+def converted_path(path: Path, becomes: str) -> Path:
+    return _with_suffix(path, FORMATS[becomes])
+
+
+def convert(path: Path, m: Measurement, rules: Rules, becomes: str) -> tuple[str, str, dict, str | None]:
+    """The track in the format it `becomes`, mastered in the same go if it needs it; to MP3, one encode only.
+    ("done", what was done, the new file's measurement, why it was left as is). The file it was made from goes to the
+    backup folder (MP3: redo and undo start from it) or, for WAV and AIFF (same audio, nothing lost), to the Trash.
+    It goes last: until then nothing is lost if this stops halfway."""
+    dest = converted_path(path, becomes)
+    if dest.exists():
+        raise AddError(f"{dest.name} is already in {dest.parent.name}")
+    names = read_names(path)
+    tmp = dest.with_name(f".{dest.name}.masterz-tmp")
+    left = None
+    try:
+        if becomes == "mp3":
+            info, done, after = mastering.encode_once(path, m, rules, tmp)
+            tmp.write_bytes(tag_from(path, tmp.with_name(tmp.name + ".tag")) + tmp.read_bytes())
+        else:
+            mastering.report("converting", 0.05)
+            to_pcm(path, tmp, dest.suffix)
+            info, done, after = None, "", None
+        if rules.rename_added:
+            caps(tmp, names=names)
+        if info:
+            tags.mark_mastered(tmp, info, 0.0)
+        if becomes == "mp3":
+            mastering.keep_original(dest, path)
+        os.replace(tmp, dest)
+    finally:
+        tmp.unlink(missing_ok=True)
+    if becomes == "mp3":
+        left = done.removeprefix("left as is: ") if done.startswith("left as is: ") else None
+        after = replace(after, path=str(dest)) if after else measure(dest)
+        path.unlink()  # a checked copy is in the backup folder
+        result = after.to_dict()
+    else:
+        now = measure(dest)
+        result, v = now.to_dict(), classify(now, rules)
+        done = f"{now.lufs:.1f} LUFS: nothing to do"
+        if v.touched and not v.redownload:
+            outcome, value = mastering.master_one(dest, now, v, rules, serato_knows=False)
+            if outcome == "done":
+                result, done = value.after, f"mastered {value.lufs_before:.1f} → {value.lufs_after:.1f} LUFS"
+            elif outcome == "left-alone":
+                left, done = value, f"left as is: {value}"
+            else:
+                done = f"mastering failed: {value}"
+        _to_trash(path)
+    with open(mastering.log_file(), "a") as f:
+        f.write(json.dumps({"action": "convert", "path": str(dest), "from": str(path), "mastered": info,
+                            "date": datetime.now().isoformat(timespec="seconds")}) + "\n")
+    return "done", f"now {FORMAT_NAMES[becomes]}, {done}", result, left
+
+
+def convert_one(path: Path, m: Measurement, rules: Rules, becomes: str, progress=None) -> tuple[str, str, dict | None, str | None]:
+    """`convert` for a process pool: never raises. ("failed", why, None, None) when nothing was changed."""
+    try:
+        with mastering.progress_into(progress, str(path)):
+            return convert(path, m, rules, becomes)
+    except Exception as e:
+        return "failed", str(e), None, None
 
 
 # The download, once it's in the library: to the Trash (owner, 2026-11-19)
@@ -525,12 +603,31 @@ def _save_pending(items: list[dict]) -> None:
     os.replace(tmp, f)
 
 
-def queue(crate_name: str, path: Path) -> None:
+def queue(crate_name: str, path: Path, becomes: str | None = None) -> None:
+    """`becomes`: a track still to be converted; it's held out of Serato until then, or until its format is kept."""
     with PENDING_LOCK:
         items = load_pending()
         if not any(i["crate"] == crate_name and i["path"] == str(path) for i in items):
-            items.append({"crate": crate_name, "path": str(path), "date": datetime.now().isoformat(timespec="seconds")})
+            items.append({"crate": crate_name, "path": str(path), "date": datetime.now().isoformat(timespec="seconds")}
+                         | ({"becomes": becomes} if becomes else {}))
         _save_pending(items)
+
+
+def held() -> dict[Path, str]:
+    """Tracks not in Serato yet because they're still to be converted, and the format each one becomes."""
+    return {Path(i["path"]): i["becomes"] for i in load_pending() if i.get("becomes")}
+
+
+def release(path: Path, new: Path | None = None) -> bool:
+    """The track may go into Serato: converted (`new`: its file now), or kept in its own format. False if not held."""
+    with PENDING_LOCK:
+        items, found = load_pending(), False
+        for i in items:
+            if i["path"] == str(path) and i.pop("becomes", None):
+                i["path"], found = str(new or path), True
+        if found:
+            _save_pending(items)
+        return found
 
 
 def apply_pending(serato_dir: Path | None = None) -> list[dict]:
@@ -542,6 +639,13 @@ def apply_pending(serato_dir: Path | None = None) -> list[dict]:
         done, left = [], []
         for item in items:
             path = Path(item["path"])
+            if item.get("becomes"):
+                new = converted_path(path, item["becomes"])
+                if path.exists() or not new.exists():  # still to convert: Serato mustn't see it yet
+                    left.append(item)
+                    continue
+                path = new  # converted, but the app stopped before saying so
+                item = {k: v for k, v in item.items() if k != "becomes"} | {"path": str(new)}
             if not path.exists():  # removed meanwhile: nothing to add
                 done.append(item | {"ok": False, "message": "the file is gone"})
                 continue

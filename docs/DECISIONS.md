@@ -890,3 +890,20 @@ Every format was run through Add, Master and Replace on synthetic files, ahead o
 - **A mono file is read at its own level**: ffmpeg's `-ac 2` lowers mono by 3 dB, so its loudness and peaks read 3 dB
   low. It's now copied to both sides, as a mixer plays it. Mono tracks already measured keep their old value until
   they are measured again; mastering one decodes it at the right level, so its ceiling is right either way.
+
+## Added tracks are to do, not mastered (owner, 2026-12-22)
+
+Replaces "mastered like any track" and "one encode" at add (2026-11-19).
+- **Add only adds**: the download is copied in its own format, named, put in capitals, and shows as **to do** if its
+  loudness needs it. Master does the rest when the user wants.
+- **Another format than the one aimed for** (Settings > Quality): the status says so ("Bring up, to MP3", "Convert to
+  MP3" when only the format changes) and **Master converts it**, in the same go. To MP3 it's still one encode, the
+  mastering applied before.
+- **Held out of Serato until then** (option A): Serato links cues, play count and crates to the file's path, extension
+  included, so a FLAC converted after Serato saw it would be a missing file. The track waits in `pending_crates.json`
+  with `becomes`; its row is greyed, with a legend above the table. Set aside: never converting (no MP3 target any
+  more), and converting tracks Serato knows (cues lost, crates to rewrite).
+- **Keep as FLAC / AIFF / WAV…** on the row: not converted, into Serato as it is, for good.
+- **A file on the re-download list, added anyway**, isn't converted: it goes into Serato as it is.
+- **What it was made from**: to MP3, the original goes to the backup folder whatever its format (redo and undo start
+  from it); to WAV or AIFF, to the Trash (same audio, and mastering keeps its own backup).

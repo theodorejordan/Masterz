@@ -43,6 +43,7 @@ Demo: live at https://masterz-demo.fly.dev (last deployed from `main`, 2026-12-2
 - Step 9, install: `install.sh` (owner, 2026-12-17), replacing the earlier idea of `uvx` from GitHub. `uvx` would only
   save node and the clone (ffmpeg and mp3gain need brew anyway) and would need the screens shipped in the package and the
   settings moved out of `reports/`. Possible later, with a release that has the screens prebuilt.
+- 2026-12-22, not tried with Serato: added tracks stay to do, and one to convert stays out of Serato until Master or "Keep as"; an AIFF made by Masterz shows its title and artist in Serato.
 - To try by hand: a WAV/FLAC add; a Replace from Soulseek; "Repair and replace" on Basement Jaxx – Fly Life, then check
   the cues in Serato; the Mac's folder dialog (Settings > Folders > Choose the folder).
 - Replace still encodes twice when the new copy needs both lining up and mastering.

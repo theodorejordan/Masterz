@@ -221,7 +221,8 @@ function Settings(props: { state: State; onSaved: (s: State) => void; demo: bool
           label="Quality you aim for"
           hint={
             <>
-              What a lossless download becomes when you add it. <Recommended>{formatLabel(rec.target_format)}</Recommended>
+              What a lossless download becomes when you master it. Until then it isn't in Serato, and you can keep its format instead.{' '}
+              <Recommended>{formatLabel(rec.target_format)}</Recommended>
             </>
           }
         >

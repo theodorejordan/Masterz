@@ -500,10 +500,10 @@ def crates_by_track() -> dict[Path, list[str]]:
 
 
 def track_row(path: Path, cache: dict, rules: Rules, left_alone: dict, crates: dict | None = None,
-              waiting: list[str] | None = None) -> dict:
+              waiting: list[str] | None = None, becomes: str | None = None) -> dict:
     row = {"path": str(path), "name": path.stem, "format": path.suffix.lower().lstrip("."), "exists": path.exists(),
            "crates": (crates or {}).get(path, []), "waiting_for": waiting or [],
-           "measured": False, "masterz": None, "stale": False, "has_backup": False, "replaced": False, "left_alone": None}
+           "becomes": becomes, "measured": False, "masterz": None, "stale": False, "has_backup": False, "replaced": False, "left_alone": None}
     if not row["exists"]:
         return row
     row["masterz"] = tags.read_masterz(path)
@@ -531,7 +531,8 @@ def get_tracks(crate: str) -> list[dict]:
     heal(paths)  # tracks Serato rewrote the tags of: found by their audio, not measured again
     cache, rules, left_alone = load_cache(), load_rules(), mastering._load_left_alone()
     crates = crates_by_track()
-    return [track_row(p, cache, rules, left_alone, crates, waiting.get(p)) for p in paths]
+    held = adding.held()
+    return [track_row(p, cache, rules, left_alone, crates, waiting.get(p), held.get(p)) for p in paths]
 
 
 class PathsIn(BaseModel):
@@ -626,6 +627,7 @@ def master(body: JobIn) -> dict:
 
     def work(j: Job):
         rules = load_rules()  # the settings when its turn comes
+        held = adding.held()  # not in Serato yet: mastered and converted in one go
         measured, errors = measure_all(paths)
         j.results += [{"path": None, "ok": False, "message": e} for e in errors]
         j.current = f"{len(measured)} tracks, {j.workers} at a time"
@@ -635,7 +637,9 @@ def master(body: JobIn) -> dict:
             futures = {}
             for m in measured:
                 path = Path(m.path)
-                if tags.read_masterz(path):  # mastered with other settings: made again from its original
+                if path in held:
+                    f = pool.submit(workdir.call_in, workdir.session(), adding.convert_one, path, m, rules, held[path], j.progress)
+                elif tags.read_masterz(path):  # mastered with other settings: made again from its original
                     f = pool.submit(workdir.call_in, workdir.session(), mastering.redo_one, path, rules, True, j.progress)
                 else:
                     f = pool.submit(workdir.call_in, workdir.session(), mastering.master_one, path, m,
@@ -645,6 +649,18 @@ def master(body: JobIn) -> dict:
             for future in as_completed(futures):
                 m = futures[future]
                 path = Path(m.path)
+                if path in held and not future.cancelled():
+                    outcome, message, after, left = future.result()
+                    if outcome == "done":
+                        new = Path(after["path"])
+                        remember(new, after)
+                        if left:
+                            mastering.record_left_alone(new, left, rules)
+                        adding.release(path, new)
+                    j.results.append({"path": str(path), "ok": outcome == "done", "message": message})
+                    j.done += 1
+                    j.current = path.stem
+                    continue
                 outcome, value = ("failed", f"stopped: {j.stopped}") if future.cancelled() else future.result()
                 if outcome == "done":
                     remember(path, value.after)
@@ -661,6 +677,7 @@ def master(body: JobIn) -> dict:
                 j.done += 1
                 j.current = path.stem
         j.progress = {}  # the shared dict is gone with its manager
+        into_crates(j)  # the tracks just converted
 
     return start("master", paths, work, body.crate)
 
@@ -887,15 +904,35 @@ def add_apply(body: AddIn) -> dict:
                 continue
             trashed = adding.trash_download(filename, incoming, source)
             incoming.unlink(missing_ok=True)
-            adding.queue(body.crate, Path(added.path))
+            adding.queue(body.crate, Path(added.path), added.becomes)
             j.results.append({"path": added.path, "ok": True,
                               "message": added.message + ("; the download went to the Trash" if trashed else "")})
             j.done += 1
-        for item in adding.apply_pending():  # straight into the crate if Serato is closed
-            if not item["ok"]:
-                j.results.append({"path": item["path"], "ok": False, "message": f"not put in the crate: {item['message']}"})
+        into_crates(j)
 
     return start("add", [f for f, _, _ in files], work, body.crate)
+
+
+def into_crates(j: Job) -> None:
+    """The waiting tracks, straight into their crates if Serato is closed."""
+    for item in adding.apply_pending():
+        if not item["ok"]:
+            j.results.append({"path": item["path"], "ok": False, "message": f"not put in the crate: {item['message']}"})
+
+
+@app.post("/api/add/keep")
+def add_keep(body: PathsIn) -> dict:
+    """Keep the format of tracks waiting to be converted: they go into Serato as they are (owner, 2026-12-22)."""
+    paths = [Path(p) for p in body.paths]
+    if set(paths) & queued_paths():
+        raise HTTPException(409, "This track is being mastered")
+    kept = [str(p) for p in paths if adding.release(p)]
+    if not kept:
+        raise HTTPException(404, "This track isn't waiting to be converted")
+    failed = [i["message"] for i in adding.apply_pending() if not i["ok"]]
+    if failed:
+        raise HTTPException(500, f"not put in the crate: {failed[0]}")
+    return {"kept": kept}
 
 
 # Listening: waveform and audio of a track (the current file, or the original from the backup)

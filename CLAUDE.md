@@ -1,7 +1,7 @@
 # Masterz
 
 Local web app that masters the owner's DJ tracks (Serato → Rekordbox → USB): same loudness across the library,
-dynamics kept, already-mastered tracks untouched, Serato data (cues, play count, crates) kept. Private repo.
+dynamics kept, already-mastered tracks untouched, Serato data (cues, play count, crates) kept. Public repo, MIT.
 
 ## Start of every conversation
 Read these before doing anything, so the owner never has to re-explain the project:

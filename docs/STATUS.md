@@ -16,7 +16,7 @@ Details of every decision live in `docs/DECISIONS.md`; this file only says where
 | 7 | Add a downloaded track to a crate | Done (2026-11-19): Serato test passed |
 | 8 | Redesign on BeastUI `tool`, screen review, `v0.2.0` | Done (2026-12-07): `v0.2.0` tagged and pushed |
 | 8b | `v0.3.0`: Serato gate, job queue, several at once, lossless original kept, one-pass limiter, panel in tabs | Done (2026-12-14): tagged, pushed, GitHub release, demo deployed |
-| 9 | Installable by others: README with screenshots, licence, git history check, repo public, "Download on GitHub" link | **In progress** (2026-12-10): licence, `install.sh`, README and history check done; left: repo public, `GITHUB_URL`, demo redeploy |
+| 9 | Installable by others: README with screenshots, licence, git history check, repo public, "Download on GitHub" link | **In progress** (2026-12-10): licence, `install.sh`, README and history check done; repo public (2026-12-21), link in the demo's welcome dialog, `install.sh` tested through `curl` (install and update, 2026-12-22); left: demo redeploy |
 | 10 | Public demo on Fly.io | Phase 1 live (2026-12-07), https://masterz-demo.fly.dev. **Phase 2 (drop a track) dropped** (owner, 2026-12-07): Add, Replace and Folders stay visible in the demo, greyed, each with a tooltip saying what it does |
 | 11 | Optional: short video and case study for the resume | Planned |
 

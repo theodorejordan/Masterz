@@ -33,6 +33,8 @@ Issues say what and why in short; the full reasoning stays in `docs/DECISIONS.md
 Demo: live at https://masterz-demo.fly.dev (last deployed from `main`, 2026-12-22, after `v0.3.0`).
 
 ## Open points
+- 2026-12-19, PR #23 (MP3s whose header says a delay of 0): to test on the Mac with Serato before merging. Master
+  Montei – Conjunto, check that its cues haven't moved (~12 ms if Serato ignores the header).
 - 2026-12-14, built and released in `v0.3.0` without a Serato test (owner), still to try with Serato: open Serato with the app open (dialog, a mastering job stops), close it
   ("Reading the library again", then the app comes back); move a track between crates, then quit Serato: not
   measured again. "Left as is" decisions are still keyed by the file's date (a retagged track can be tried again).

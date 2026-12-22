@@ -28,7 +28,7 @@ from starlette.concurrency import run_in_threadpool
 from masterz import add as adding
 from masterz import master as mastering
 from masterz import replace as replacing
-from masterz import demo, folders, serato, tags, workdir
+from masterz import demo, folders, serato, subtitles, tags, workdir
 from masterz.analysis import Analysis
 from masterz.classify import MIN_KBPS_CHOICES, PARALLEL_CHOICES, RENAME_FORMATS, TARGET_FORMATS, Rules, classify, is_stale
 from masterz.measure import Measurement
@@ -486,8 +486,29 @@ def crates_version() -> str:
 @app.get("/api/crates")
 def get_crates() -> list[dict]:
     # modified: when Serato last wrote the crate file (adding or removing tracks; it sometimes rewrites several at once)
-    return [{"name": c.name, "parts": c.parts, "count": len(serato.crate_tracks(c)), "modified": c.file.stat().st_mtime}
+    try:
+        texts = subtitles.load()
+    except (OSError, ValueError):  # unreadable: the crates still show
+        texts = {}
+    return [{"name": c.name, "parts": c.parts, "count": len(serato.crate_tracks(c)), "modified": c.file.stat().st_mtime,
+             "subtitle": texts.get(c.name, "")}
             for c in serato.list_crates()]
+
+
+class SubtitleIn(BaseModel):
+    crate: str
+    subtitle: str
+
+
+@app.put("/api/crates/subtitle")
+def put_subtitle(body: SubtitleIn) -> dict:
+    """Masterz's own text, in its own file: works with Serato open."""
+    if body.crate not in {c.name for c in serato.list_crates()}:
+        raise HTTPException(404, "no such crate")
+    try:
+        return {"subtitle": subtitles.save(body.crate, body.subtitle)}
+    except (OSError, ValueError) as e:
+        raise HTTPException(500, f"subtitle not saved: {e}")
 
 
 def crates_by_track() -> dict[Path, list[str]]:

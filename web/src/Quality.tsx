@@ -3,12 +3,15 @@ import { FLAG_LABELS } from './Tracks.tsx';
 
 const REDOWNLOAD = ['fake-quality', 'low-bitrate', 'clipped'];
 
-export function QualityText(props: { quality: string; flags: string[]; cutoff?: number }) {
-  const problems = props.flags.filter((f) => REDOWNLOAD.includes(f)).map((f) => FLAG_LABELS[f].label.toLowerCase());
+/** `redownload` false with "clipped": a loud MP3 that turning down fixes, said quietly, not as a problem. */
+export function QualityText(props: { quality: string; flags: string[]; cutoff?: number; redownload?: boolean }) {
+  const fixed = props.redownload === false && props.flags.includes('clipped');
+  const problems = props.flags.filter((f) => REDOWNLOAD.includes(f) && !(fixed && f === 'clipped')).map((f) => FLAG_LABELS[f].label.toLowerCase());
   return (
     <span class="mz-quality">
       <span class="b-tag b-keep">{props.quality}</span>
       {problems.length > 0 && <span class="mz-danger"> {problems.join(', ')}</span>}
+      {fixed && <span class="mz-muted"> · clipped once decoded, fixed by turning down</span>}
       {props.cutoff ? <span class="mz-muted"> · treble to {props.cutoff.toFixed(1)} kHz</span> : null}
     </span>
   );

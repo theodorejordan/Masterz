@@ -61,10 +61,11 @@ class Verdict:
     verdict: str
     gain_db: float  # planned gain: down for turn-down (1.5 dB steps for MP3), the wish for bring-up
     flags: list[str] = field(default_factory=list)
+    fixed: list[str] = field(default_factory=list)  # flags this mastering takes care of: shown, but no reason to re-download
 
     @property
     def redownload(self) -> bool:
-        return any(f in REDOWNLOAD_FLAGS for f in self.flags)
+        return any(f in REDOWNLOAD_FLAGS and f not in self.fixed for f in self.flags)
 
     @property
     def touched(self) -> bool:
@@ -108,10 +109,20 @@ def classify(m: Measurement, rules: Rules = Rules()) -> Verdict:
     flags = flags_for(m, rules)
     verdict = verdict_for(m.lufs, rules)
     if verdict == TURN_DOWN:
-        return Verdict(TURN_DOWN, round(turn_down_gain(m, rules), 2), flags)
+        gain = round(turn_down_gain(m, rules), 2)
+        return Verdict(TURN_DOWN, gain, flags, fixed_by_turn_down(m, flags))
     if verdict == BRING_UP:
         return Verdict(BRING_UP, round(bring_up_aim(rules) - m.lufs, 2), flags)
     return Verdict(verdict, 0.0, flags)
+
+
+def fixed_by_turn_down(m: Measurement, flags: list[str]) -> list[str]:
+    """A loud MP3 "clipped" once decoded is turned down, not sent to re-download (owner, 2026-12-19). Its samples over
+    0 dBFS are in the file intact, only the decoder's output goes past full scale; mp3gain lowers every frame's gain,
+    nothing re-encoded, so they come back under: Planetary Assault Systems – Gruve (Bandcamp) 32,807 overs a minute
+    → 0 at −3 dB, Saeed & Palash – Losing Control 6,006 → 0.4 at −1.5 dB. It can't make the file worse, and the new
+    measure still shows "clipped" if it stays. A WAV's overs are cut in the file: nothing brings them back."""
+    return [CLIPPED] if CLIPPED in flags and m.codec == "mp3" else []
 
 
 def turn_down_aim(dense: bool, rules: Rules) -> float:

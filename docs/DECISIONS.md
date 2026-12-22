@@ -91,7 +91,7 @@ Log of technical and design decisions. Newest entries at the bottom of each sect
   then `TXXX:MASTERZ` records what was done, and Serato's auto-gain is lowered by the loudness added.
   `RVA2:SeratoGain` (65 of the crates' MP3s, e.g. +2.1 dB) is left as is for now: to discuss.
 - **Not handled yet**: FLAC (16 tracks in the library), M4A/MP4 (5), mono WAV/AIFF, MP3 with unusual delay.
-- **Skipped by default**: tracks on the re-download list (`--include-flagged` to master them anyway).
+- **Skipped by default**: tracks on the re-download list (`--include-flagged` to master them anyway); in the app, **Master anyway** in the track's open row (2026-12-19, see below).
 
 ## Target revised: −11 LUFS, loud tracks turned down (owner, 2026-11-11)
 
@@ -833,6 +833,28 @@ demo goes online, **lot 3** later (`v0.4.0`+, with the home dashboard).
 - **Replace on every "re-download" row**, `clipped` included (owner, 2026-12-18): the button follows the status, so a
   row that asks for a new copy always offers to put it in. Reverses "not on `clipped` or `dense`" (2026-12-07); `dense`
   is not a re-download flag, so it still has none.
+
+## Flagged tracks mastered anyway (owner, 2026-12-19)
+
+- Why: Planetary Assault Systems – Gruve, bought on Bandcamp (can't get more official), was on the re-download list as
+  **clipped** (32,807 overs a minute, −7.3 LUFS, +1.4 dBTP). Mastered by hand (−3 dB with mp3gain): 0 overs, −10.3
+  LUFS, −1.6 dBTP. Its overs were only in the decoder's output: an MP3 stores frames, not samples, and a hot master
+  decodes past 0 dBFS. Lowering the frames' gain brings them back. Same for Saeed & Palash – Losing Control (Soulseek):
+  6,006 overs a minute → 0.4 at −1.5 dB.
+- **Rule** (`classify.fixed_by_turn_down`): an **MP3 to turn down** that is flagged `clipped` is not on the re-download
+  list. The flag stays shown (quietly: its tooltip says turning down fixes it), the track is mastered like any other,
+  and Add takes it without "Add anyway". Not for a bring-up (the overs would stay, then the limiter) nor a WAV/AIFF
+  (its overs are cut in the file). Any turn-down qualifies, not only one bringing the highest sample under 0 dB:
+  mp3gain can't make the file worse, and the new measure still shows "clipped" if too many overs stay.
+- **Master anyway** (owner): in the open row of a track on the re-download list that would be brought up or turned
+  down, a secondary button masters it as it is; its tooltip says why it's flagged and that a better copy is still worth
+  finding. One track at a time, by choice: no setting to master the whole list (a real 128k or fake 320 is better
+  replaced). The tag records `"forced": true`, so a change of settings masters it again instead of only putting the
+  original back.
+- **The source's quality is kept** (owner, 2026-12-22): brought up, a 128k MP3 is re-encoded at 320k and would pass for a
+  real one. The tag also records `"source": "MP3 128k"`, and the row shows **From 128k** (warning) next to "MP3 320k".
+  Only when the file's quality label changes; a turned-down MP3 keeps its bitrate, so its own "low quality" tag. Set
+  aside: merging without a trace, and keeping the button for `clipped` tracks only.
 
 ## Git workflow, CI and release (owner, 2026-12-21)
 

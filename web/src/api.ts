@@ -54,7 +54,8 @@ export type Scan = { libraries: Library[]; looked: string[] };
 /** What the Mac's folder dialog gave back; for the Serato library, what the folder holds or why it won't do. */
 export type FolderPick = { cancelled: boolean; path?: string; display?: string; library?: Library; error?: string };
 
-export type MasterzInfo = { mode: string; gain: number; limit: number; lufs_before: number; lufs_after: number; date: string };
+export type MasterzInfo = { mode: string; gain: number; limit: number; lufs_before: number; lufs_after: number; date: string;
+  source?: string }; // mastered anyway from a poorer file ("MP3 128k"), re-encoded at 320k since
 
 export type Track = {
   path: string;

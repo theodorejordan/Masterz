@@ -49,6 +49,16 @@ def test_redownload_flags():
     assert classify(track(overs=20000)).redownload
 
 
+def test_a_loud_mp3_clipped_once_decoded_is_turned_down_not_redownloaded():
+    gruve = classify(track(lufs=-7.3, true_peak=1.1, overs=32807))  # sample peak +1.1, turned down 3 dB
+    assert (gruve.verdict, gruve.gain_db) == (TURN_DOWN, -3.0)
+    assert CLIPPED in gruve.flags and gruve.fixed == [CLIPPED] and not gruve.redownload
+    assert not classify(track(lufs=-9.0, true_peak=1.9, overs=6537)).redownload  # Saeed & Palash: 0.4 overs left at −1.5
+    assert classify(track(lufs=-14, true_peak=1.1, overs=20000)).redownload  # brought up: the overs stay
+    assert classify(track(lufs=-7.3, true_peak=1.1, overs=20000, codec="pcm_s16le", bitrate=None)).redownload  # cut in the file
+    assert classify(track(lufs=-7.3, true_peak=1.1, overs=20000, bitrate=192)).redownload  # still a poor file
+
+
 
 
 

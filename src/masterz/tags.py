@@ -7,7 +7,7 @@
 
 The ID3 tag is edited here at the byte level, not with a tag library: re-saving with one rewrites other frames
 (found on a real file: a comment with an invalid language code came back changed). ID3 lives at the start of an MP3,
-and in an "id3 " chunk of a WAV or AIFF file.
+and in a chunk of a WAV ("id3 ") or AIFF ("ID3 ") file: players look for that exact spelling.
 """
 
 import json
@@ -159,12 +159,15 @@ def write_tag(data: bytes, tag: Tag) -> bytes:
         return new + data[_id3_size(data) :]
     order = "big" if data[:4] == b"FORM" else "little"
     found = _find_chunk(data)
+    # An AIFF's chunk is "ID3 ", in capitals: Masterz wrote "id3 " until 2026-12-22, which no other program read
+    cid = b"ID3 " if order == "big" else b"id3 "
     if found:
         start, size = found
-        cid = data[start : start + 4]
+        if order == "little":
+            cid = data[start : start + 4]
         end = start + 8 + size + (size & 1)
     else:
-        cid, start, end = b"id3 ", len(data), len(data)
+        start = end = len(data)
     chunk = cid + len(new).to_bytes(4, order) + new + (b"\x00" if len(new) & 1 else b"")
     out = data[:start] + chunk + data[end:]
     return out[:4] + (len(out) - 8).to_bytes(4, order) + out[8:]

@@ -10,7 +10,7 @@ Log of technical and design decisions. Newest entries at the bottom of each sect
   Rekordbox imports (re-analyse in Rekordbox any track it had already analysed).
 - Library (2026-11-10): ~2,700 tracks in Serato, 93% MP3 (mostly 320k, some 128k/192k and ~256k VBR), the rest
   WAV, FLAC, AIFF, M4A. Mostly house, disco, edits.
-- Runs on the owner's Mac only (M1, 8 GB). Private repo.
+- Runs on the owner's Mac only (M1, 8 GB). Private repo (public since 2026-12-21).
 
 ## Serato (2026-11-10)
 
@@ -697,7 +697,8 @@ demo goes online, **lot 3** later (`v0.4.0`+, with the home dashboard).
 - **The URL**: a Fly app can't be renamed. The first deploy got `masterz-demo-calm-canyon-3160` (the plain name was
   already in the owner's account, created and never deployed). The demo moves to **`masterz-demo`**
   (https://masterz-demo.fly.dev): `fly.toml`, `DEMO_URL`, then the old app is deleted.
-- **"Download on GitHub" and the repo link** wait for step 9: the repo is private, the link would be a 404.
+- **"Download on GitHub" and the repo link** wait for step 9: the repo is private, the link would be a 404. Shown since
+  2026-12-22, the repo being public.
 
 
 ### Panel, changelog, demo: second screen review (owner, 2026-12-07)

@@ -11,8 +11,8 @@ import progress from './whatsnew/progress.webp';
 import quality from './whatsnew/quality.webp';
 import settingsChanged from './whatsnew/settings-changed.webp';
 
-/** Where the app can be downloaded. Empty while the repo is private (roadmap step 9): the link isn't shown then. */
-export const GITHUB_URL = '';
+/** Where the app can be downloaded (repo public since 2026-12-21). */
+export const GITHUB_URL = 'https://github.com/theodorejordan/Masterz';
 
 const SEEN_DEMO = 'masterz-demo-intro';
 const SEEN_VERSION = 'masterz-seen-version';
@@ -121,11 +121,9 @@ export function DemoIntro(props: { open: boolean; onClose: () => void }) {
       class="mz-tour"
       footer={
         <>
-          {GITHUB_URL && (
-            <a class="mz-tour-link" href={GITHUB_URL} target="_blank" rel="noopener">
-              Download on GitHub
-            </a>
-          )}
+          <a class="mz-tour-link" href={GITHUB_URL} target="_blank" rel="noopener">
+            Download on GitHub
+          </a>
           <Button variant="primary" onClick={props.onClose}>
             Try it
           </Button>

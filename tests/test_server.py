@@ -303,3 +303,20 @@ def test_jobs_queue_up(monkeypatch):
     while client.get("/api/job").json()["running"]:
         time.sleep(0.02)
     assert order == ["a", "b", "d"]
+
+
+def test_a_damaged_file_fails_with_its_name_and_a_plain_reason(tmp_path, monkeypatch):
+    import time
+
+    broken = tmp_path / "Broken.mp3"
+    broken.write_bytes(b"ID3" + bytes(2000))
+    folders.save(serato=make_library(tmp_path, {"House": [str(broken).lstrip("/")]}))
+    monkeypatch.setattr(master, "serato_running", lambda: False)
+    monkeypatch.setattr(report, "CACHE_FILE", tmp_path / "cache.json")
+    monkeypatch.setattr(server, "SETTINGS_FILE", tmp_path / "settings.json")
+    client = TestClient(server.app)
+    client.post("/api/master", json={"paths": [str(broken)]})
+    while (j := client.get("/api/job").json())["running"]:
+        time.sleep(0.1)
+    assert j["results"] == [{"path": str(broken), "ok": False,
+                             "message": "the file can't be read: it may be damaged or incomplete"}]

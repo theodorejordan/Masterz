@@ -30,12 +30,12 @@ Labels `now` (being worked on), `next` (queue, no Serato test needed), `later` (
 data), `rekordbox`, `beastui` (system change), `polish` (quick visual detail). Versions are decided at release time.
 Issues say what and why in short; the full reasoning stays in `docs/DECISIONS.md`.
 
-Demo: live at https://masterz-demo.fly.dev (last deployed from `main`, 2026-12-22, up to #34: crate subtitles, tags popover, readable failures).
+Demo: live at https://masterz-demo.fly.dev (last deployed from `main`, 2026-12-23, up to #36, after `v0.3.0`).
 
 ## Open points
-- 2026-12-23, the open row redone (#4): the hosted demo needs `masterz demo build` (its waveforms are made at build
-  time, in the new three-band format) and a redeploy, together. #19 (WAV/AIFF Replace) also touches `Replace.tsx` and
-  `Tracks.tsx`: to bring up to date after this one.
+- 2026-12-23, the open row redone (#4), demo redeployed with it. Replace's new screens were checked with simulated
+  answers only: to try with a real file. #19 (WAV/AIFF Replace, PR #31) also touches `Replace.tsx` and `Tracks.tsx`: to
+  bring up to date after it.
 - 2026-12-14, built and released in `v0.3.0` without a Serato test (owner), still to try with Serato: open Serato with the app open (dialog, a mastering job stops), close it
   ("Reading the library again", then the app comes back); move a track between crates, then quit Serato: not
   measured again. "Left as is" decisions are still keyed by the file's date (a retagged track can be tried again).

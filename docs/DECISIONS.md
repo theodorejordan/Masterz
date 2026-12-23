@@ -914,3 +914,26 @@ Replaces "mastered like any track" and "one encode" at add (2026-11-19).
 - **A file on the re-download list, added anyway**, isn't converted: it goes into Serato as it is.
 - **What it was made from**: to MP3, the original goes to the backup folder whatever its format (redo and undo start
   from it); to WAV or AIFF, to the Trash (same audio, and mastering keeps its own backup).
+
+## The open row, redone (owner, 2026-12-23)
+
+Replaces "Open row, option A" (2026-12-07). Settled on a mockup with every case: [the open row](https://claude.ai/artifact/Wgpoagrm5JyVKwD6gJS3u3)
+(private page). Player and Replace share the same parts (`RowParts.tsx`).
+- **One block**: the row and its inside have the same ground. Lines above and below the parts, none on the sides, lined
+  up with the row's chevron.
+- **First line**: Play as a round icon, Before / After as a pill as tall as Play (the player's own: BeastUI's segmented
+  control stays square elsewhere), **what the track is in plain words** (`verdict.ts`), then the actions. While Before
+  plays, the words say so. Gone: the times above the waveform and "click to move it, pinch to zoom" (now in How to
+  read). "Whole track" is an icon, there only once zoomed.
+- **Waveform coloured by its lows, mids and highs** (under 200 Hz, up to 2.5 kHz, above), palette "Minuit": navy, teal,
+  peach. No red nor amber, which mean a problem and the target. Set aside: palettes in red (Terre) or one hue (Bois).
+  The decode goes from 8 to 32 kHz, since the highs weren't in it, and ffmpeg splits the bands: 0.42 s instead of
+  0.35 s for 7 minutes. The part Play doesn't play is faded.
+- **Excerpt: 30 s** (was 45), about 16 bars at house tempo.
+- **Figures in cells**; in colour only the loudness when out of the range (amber) and the treble that stops early (red).
+- **Undo says what it undoes**: "Undo mastering", then "Undo replace"; also on the closed row.
+- **Replace**: also among the open row's actions. While the new copy is checked, the drop zone keeps its place with the
+  file's name and a moving bar, and the cells where the results land are skeletons.
+- Set aside (owner): Before / After at the same volume, the limiter's work shown on the waveform, Serato's cues.
+- **Seen on the way, not changed**: "bring up +4.0" is the way to the range, not what mastering will reach. Gregory
+  Teck – Patience gains 0.6 dB: its limiting budget stops it.

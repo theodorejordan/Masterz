@@ -246,6 +246,9 @@ export const isTodo = (t: Track) => statusOf(t) === 'todo' || statusOf(t) === 's
 /** Undo goes one step back each time: a mastering, then a replacement. */
 export const canUndo = (t: Track) => ((statusOf(t) === 'mastered' || statusOf(t) === 'stale') && t.has_backup) || !!t.replaced;
 
+/** What Undo takes back next, said on the button (owner, 2026-12-23). */
+export const undoLabel = (t: Track) => (t.masterz ? 'Undo mastering' : 'Undo replace');
+
 export function statusOf(t: Track): Status {
   if (!t.exists) return 'missing';
   if (t.masterz && t.stale) return 'stale';

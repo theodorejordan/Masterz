@@ -1,11 +1,14 @@
-// Replace a track by a better copy: drop the file, Masterz checks it lines up with the old one, then replace.
-import { Button } from '@beastui/preact';
+// Replace a track by a better copy: drop the file, Masterz checks it lines up with the old one, then replace. Built like
+// the player (RowParts.tsx): what it is and what to do, the drop zone, the results in cells (owner, 2026-12-23).
+import { Button, Progress } from '@beastui/preact';
 import { useState } from 'preact/hooks';
 import type { ReplaceCheck, Track } from './api.ts';
 import { api } from './api.ts';
-import { QualityText, whyBad } from './Quality.tsx';
+import { whyBad } from './Quality.tsx';
+import { type Figure, Figures, RowHead } from './RowParts.tsx';
+import { fig } from './verdict.ts';
 
-const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+const KEPT = 'The old file stays in the backup folder: Undo replace puts it back.';
 
 export function ReplacePanel(props: { track: Track; canWrite: boolean; why: string; onReplace: (id: string, filename: string, repair: boolean) => void; onClose: () => void }) {
   const { track } = props;
@@ -14,11 +17,15 @@ export function ReplacePanel(props: { track: Track; canWrite: boolean; why: stri
   const [result, setResult] = useState<ReplaceCheck | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const take = async (f: File | undefined) => {
-    if (!f) return;
-    setFile(f);
+  const reset = () => {
+    setFile(null);
     setResult(null);
     setError(null);
+  };
+  const take = async (f: File | undefined) => {
+    if (!f) return;
+    reset();
+    setFile(f);
     try {
       setResult(await api.checkReplace(track.path, f));
     } catch (e) {
@@ -26,12 +33,97 @@ export function ReplacePanel(props: { track: Track; canWrite: boolean; why: stri
     }
   };
 
-  const checking = file && !result && !error;
+  const cancel = (
+    <Button variant="quiet" onClick={props.onClose} data-test-replace-cancel>
+      Cancel
+    </Button>
+  );
+  const another = (
+    <Button onClick={reset} data-test-replace-another>
+      Try another file
+    </Button>
+  );
+
+  if (file && !result && !error)
+    return (
+      <div class="mz-open" data-test-replace="checking" aria-busy="true">
+        <RowHead title="Checking the new copy" text="Same track, same edit, better quality? Nothing is written yet.">
+          {cancel}
+        </RowHead>
+        <div class="mz-drop" data-checking>
+          <span>{file.name}</span>
+          <Progress size="thin" aria-label="Checking the new copy" />
+        </div>
+        <Figures items={['Quality', 'Treble up to', 'Timing', 'Then'].map((name) => ({ name, value: <span class="b-skeleton">MP3 192k → 320k</span> }))} />
+      </div>
+    );
+
+  if (error || (result && !result.ok))
+    return (
+      <div class="mz-open" data-test-replace="refused">
+        <RowHead danger title={`Can't replace: ${error ?? result!.problem}`} text={`${file!.name}. Nothing was changed.`}>
+          {cancel}
+          {another}
+        </RowHead>
+        {result?.quality && <Figures items={compare(track, result)} />}
+      </div>
+    );
+
+  if (result) {
+    const { better, sameQuality } = judge(track, result);
+    const masters = better && (result.verdict === 'bring-up' || result.verdict === 'turn-down');
+    const timing = diagnose(result);
+    const how = result.lossless ? 'Kept as it is, no re-encoding.' : 'Written as MP3 320k.';
+    return (
+      <div class="mz-open" data-test-replace="checked">
+        <RowHead
+          danger={!better && !sameQuality}
+          title={
+            better
+              ? result.needs_ok
+                ? 'Better copy, but it needs a repair'
+                : 'Better copy, and it lines up'
+              : sameQuality
+                ? 'Same quality as the old file'
+                : `Not a better copy: ${whyBad(result.flags)}`
+          }
+          text={`${how} ${KEPT}`}
+        >
+          {cancel}
+          {!better && another}
+          {/* A secondary button: the only filled button on screen is Master */}
+          <Button
+            disabled={!props.canWrite}
+            title={props.canWrite ? undefined : props.why}
+            onClick={() => props.onReplace(result.id!, file!.name, result.needs_ok)}
+            data-test-replace-apply
+          >
+            {result.needs_ok ? (masters ? 'Repair, replace and master' : 'Repair and replace') : !better ? 'Replace anyway' : masters ? 'Replace and master' : 'Replace'}
+          </Button>
+        </RowHead>
+        {timing.issues.length > 0 && (
+          <div class="mz-diagnosis" data-test-replace-diagnosis>
+            {timing.issues.map((i) => (
+              <p key={i}>{i}</p>
+            ))}
+            <p>
+              <strong>Repair:</strong> {timing.fixes.join(' ')}
+            </p>
+          </div>
+        )}
+        <Figures items={compare(track, result)} />
+      </div>
+    );
+  }
 
   return (
-    <div class="mz-replace" onClick={(e) => e.stopPropagation()}>
+    <div class="mz-open" data-test-replace="drop">
+      <RowHead title="Replace with a better copy" text="Same track, same edit. Its cues, beatgrid, play count and crates stay.">
+        {cancel}
+      </RowHead>
       <label
-        class={over ? 'mz-drop mz-drop-over' : 'mz-drop'}
+        class="mz-drop"
+        data-over={over || undefined}
         onDragOver={(e) => {
           e.preventDefault();
           setOver(true);
@@ -43,93 +135,53 @@ export function ReplacePanel(props: { track: Track; canWrite: boolean; why: stri
           take(e.dataTransfer?.files[0]);
         }}
       >
-        <input type="file" accept="audio/*,.mp3,.flac,.wav,.aif,.aiff" class="mz-hidden" onChange={(e) => take(e.currentTarget.files?.[0])} />
-        {checking ? (
-          <span>checking {file!.name}…</span>
-        ) : (
-          <span>
-            Drop the better copy of <strong>{track.name}</strong> here, or click to pick it
-          </span>
-        )}
-        <span class="mz-muted">Same track, same edit. Its cues, beatgrid, play count and crates stay.</span>
+        <input type="file" accept="audio/*,.mp3,.flac,.wav,.aif,.aiff" class="mz-hidden" onChange={(e) => take(e.currentTarget.files?.[0])} data-test-replace-file />
+        <span>Drop the file here, or click to pick it</span>
+        <span class="mz-muted">MP3, WAV, AIFF or FLAC</span>
       </label>
-
-      {error && <p class="b-field__error">{error}</p>}
-      {result && !result.ok && !result.quality && (
-        <p class="b-field__error">
-          {file?.name}: {result.problem}. Nothing was changed.
-        </p>
-      )}
-      {result && !result.ok && result.quality && (
-        <div class="mz-verdict">
-          <p class="mz-verdict-label">Quality</p>
-          <p>
-            <QualityText quality={track.quality ?? track.format.toUpperCase()} flags={track.flags ?? []} cutoff={track.cutoff_khz} redownload={track.redownload} />
-            <span class="mz-arrow"> → </span>
-            <QualityText quality={result.quality} flags={result.flags} cutoff={result.new.cutoff_khz} redownload={result.redownload} />
-          </p>
-          <p class="mz-verdict-label">Replace</p>
-          <p class="mz-verdict-main mz-danger">✗ Can't replace: {result.problem}. Nothing was changed.</p>
-        </div>
-      )}
-      {result?.ok && <Verdict track={track} result={result} canWrite={props.canWrite} why={props.why}
-        onReplace={() => props.onReplace(result.id!, file!.name, result.needs_ok)} onClose={props.onClose} />}
     </div>
   );
 }
 
-/** The check, most important first: is the copy better, does it line up, what mastering does next. */
-function Verdict(props: { track: Track; result: ReplaceCheck; canWrite: boolean; why: string; onReplace: () => void; onClose: () => void }) {
-  const { track: t, result: r } = props;
-  const oldBad = !!t.redownload;
-  const sameQuality = !r.redownload && !oldBad && t.cutoff_khz !== undefined && Math.abs(r.new.cutoff_khz - t.cutoff_khz) < 0.5;
-  const better = !r.redownload && !sameQuality;
-  const after = r.new.lufs + r.gain_db;
-  const then = r.redownload
-    ? 'Not mastered (bad copy)'
-    : r.verdict === 'bring-up'
-      ? `Mastered: ${r.new.lufs.toFixed(1)} → about ${after.toFixed(1)} LUFS`
-      : r.verdict === 'turn-down'
-        ? `Turned down: ${r.new.lufs.toFixed(1)} → about ${after.toFixed(1)} LUFS`
-        : `${r.new.lufs.toFixed(1)} LUFS: nothing to do`;
-  return (
-    <div class="mz-verdict">
-      <p class="mz-verdict-label">Quality</p>
-      <div>
-        <p>
-          <QualityText quality={t.quality ?? t.format.toUpperCase()} flags={t.flags ?? []} cutoff={t.cutoff_khz} redownload={t.redownload} />
-          <span class="mz-arrow"> → </span>
-          <QualityText quality={r.quality} flags={r.flags} cutoff={r.new.cutoff_khz} redownload={r.redownload} />
-        </p>
-        <p class={better ? 'mz-verdict-main' : sameQuality ? 'mz-verdict-main' : 'mz-verdict-main mz-danger'}>
-          {better ? '✓ Better copy' : sameQuality ? '= Same quality as the old file' : `✗ Not better: ${whyBad(r.flags)}. Look for another one.`}
-        </p>
-      </div>
-      <p class="mz-verdict-label">Timing</p>
-      <TimingText r={r} />
-      <p class="mz-verdict-label">Then</p>
-      <p>{then}</p>
-      <div class="mz-verdict-actions">
-        {/* Replace and master is a secondary button: the only filled button on screen is Master */}
-        <Button disabled={!props.canWrite} title={props.canWrite ? undefined : props.why} onClick={props.onReplace}>
-          {(r.needs_ok ? 'Repair and replace' : better ? 'Replace' : 'Replace anyway') +
-            (better && !r.redownload && (r.verdict === 'bring-up' || r.verdict === 'turn-down') ? ' and master' : '')}
-        </Button>
-        <Button variant="quiet" onClick={props.onClose}>
-          Cancel
-        </Button>
-        <span class="mz-muted">The old file stays in the backup folder; Undo puts it back.</span>
-      </div>
-    </div>
-  );
+/** Is the new copy better than the old file, or as good? */
+function judge(t: Track, r: ReplaceCheck) {
+  const sameQuality = !r.redownload && !t.redownload && t.cutoff_khz !== undefined && Math.abs(r.new.cutoff_khz - t.cutoff_khz) < 0.5;
+  return { sameQuality, better: !r.redownload && !sameQuality };
+}
+
+/** The old file → the new copy, in cells: is it better, does it line up, what mastering does next. */
+function compare(t: Track, r: ReplaceCheck): Figure[] {
+  const about = `${fig(r.new.lufs)} → about ${fig(r.new.lufs + r.gain_db)} LUFS`;
+  const holes = r.holes.length;
+  const timing =
+    r.timing === 'speed'
+      ? `${Math.abs((r.speed_ratio - 1) * 100).toFixed(3)}% off speed`
+      : holes
+        ? `${holes} ${holes > 1 ? 'skips' : 'skip'}, ${fig(r.holes.reduce((s, h) => s + Math.abs(h.ms), 0), 0)} ms`
+        : Math.abs(r.start_s) > 2
+          ? `${fig(Math.abs(r.start_s))} s ${r.start_s > 0 ? 'missing' : 'extra'} at the start`
+          : Math.abs(r.lag_ms) >= 1
+            ? `${fig(Math.abs(r.lag_ms), 0)} ms shift, lined up`
+            : 'Lines up';
+  return [
+    { name: 'Quality', value: `${t.quality ?? t.format.toUpperCase()} → ${r.quality}`, tone: r.flags.includes('low-bitrate') ? 'danger' : undefined },
+    {
+      name: 'Treble up to',
+      value: t.cutoff_khz === undefined ? `${fig(r.new.cutoff_khz)} kHz` : `${fig(t.cutoff_khz)} → ${fig(r.new.cutoff_khz)} kHz`,
+      tone: r.flags.includes('fake-quality') ? 'danger' : undefined,
+    },
+    r.ok ? { name: 'Timing', value: timing, tone: r.needs_ok ? 'danger' : undefined } : { name: 'Length', value: `${at(r.old_duration_s)} → ${at(r.new_duration_s)}` },
+    {
+      name: 'Then',
+      value: !r.ok ? 'Nothing' : r.redownload ? 'Not mastered' : r.verdict === 'bring-up' || r.verdict === 'turn-down' ? about : `${fig(r.new.lufs)} LUFS, nothing to do`,
+    },
+  ];
 }
 
 const at = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-/** How the new copy lines up with the old one: what's wrong with it, and the repair proposed (accepted with the button). */
-function TimingText(props: { r: ReplaceCheck }) {
-  const { r } = props;
-  const how = r.lossless ? 'kept as is, no re-encode' : 'written as MP3 320k';
+/** What's wrong with how the new copy lines up with the old one, and the repair proposed (accepted with the button). */
+function diagnose(r: ReplaceCheck) {
   const issues: string[] = [];
   const fixes: string[] = [];
   if (r.timing === 'speed') {
@@ -159,27 +211,5 @@ function TimingText(props: { r: ReplaceCheck }) {
     issues.push(`The new copy has ${Math.abs(r.start_s).toFixed(1)} s more at the start than the old one.`);
     fixes.push('Cut it so it starts like the old one.');
   }
-  const shiftText = Math.abs(r.lag_ms) >= 1 ? `lined up (${Math.abs(r.lag_ms).toFixed(0)} ms shift) · ` : '';
-  if (!issues.length) {
-    return (
-      <p>
-        ✓ Same track, same edit · {shiftText}
-        {how}
-      </p>
-    );
-  }
-  return (
-    <div class="mz-diagnosis">
-      {issues.map((i) => (
-        <p key={i} class="mz-danger">
-          {i}
-        </p>
-      ))}
-      <p class="mz-verdict-main">Repair proposed: {fixes.join(' ')}</p>
-      <p class="mz-muted">
-        Same track otherwise · {shiftText}
-        {how}. Nothing is written until you accept.
-      </p>
-    </div>
-  );
+  return { issues, fixes };
 }

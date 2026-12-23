@@ -129,4 +129,4 @@ def test_a_track_not_mastered_yet_shows_the_waveform_made_at_build_time(tmp_path
         time.sleep(0.2)
     assert j["results"][-1]["ok"], j["results"]
     after = client.get("/api/waveform", params={"path": path}).json()
-    assert decoded == [Path(path)] and after["duration"] == built["duration"] and after["max"] != built["max"]
+    assert decoded == [Path(path)] and after["duration"] == built["duration"] and after["low"] != built["low"]

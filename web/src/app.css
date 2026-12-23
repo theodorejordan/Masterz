@@ -592,12 +592,6 @@ body {
     padding-inline: calc(var(--b-space-6) + var(--b-size-glyph) + var(--b-table-gap));
   }
 
-  /* Temporary escape hatch (BeastUI system change, to log as an issue): an open row isn't tinted like a hovered one;
-     only its detail is. Hover keeps BeastUI's tint. */
-  & tbody tr[data-open]:not([data-detail], [data-selected], :hover) {
-    background: none;
-  }
-
   & tr[data-missing] td {
     color: var(--b-color-text-muted);
   }
@@ -641,6 +635,15 @@ body {
      own width (~66 px; Replace and Undo are the same drawing) + its 8 px inset + 8 px of air. Text that fits is left alone. */
   & tr:is(:hover, :focus-within, [data-open]) td[data-action] .mz-status {
     max-width: calc(100% - 5.5rem);
+  }
+
+  /* "Undo mastering" says what it undoes, and is wider */
+  & tr:is(:hover, :focus-within) td[data-undo] .mz-status {
+    max-width: calc(100% - 6.25rem);
+
+    & :is(.mz-info, .after) {
+      display: none;
+    }
   }
 
   /* "Keep as FLAC" is wider than Replace and Undo, and covers the cell's end padding too */
@@ -986,11 +989,18 @@ body {
   color: var(--b-color-text);
 }
 
-/* ---------- player: the waveform is Masterz's own piece; its controls are BeastUI's ---------- */
-/* The open row fills the row edge to edge on the raised ground, as before BeastUI (owner, 2026-12-07); the excerpt
-   takes the page's ground behind the waveform */
-.mz-tracks tbody tr[data-detail] > td:has(.mz-player) {
+/* ---------- the open row: the player, or Replace. The row and its inside are one block, on the raised ground, edge to
+   edge (owner, 2026-12-23) ---------- */
+.mz-tracks tbody tr[data-open]:not([data-selected]),
+.mz-tracks tbody tr[data-detail] > td {
   background: var(--b-color-surface-raised);
+}
+
+/* The waveform's bands (owner, 2026-12-23: "Minuit"). No red nor amber: they mean a problem and the target */
+:root {
+  --mz-band-low: light-dark(#27336a, #7385d6);
+  --mz-band-mid: light-dark(#3a7f92, #5fb0c4);
+  --mz-band-high: light-dark(#eba67c, #f3bd9b);
 }
 
 /* A row's detail opens like the segmented control's thumb slides: BeastUI's duration and easing */
@@ -1001,15 +1011,6 @@ body {
 
   &[data-open] {
     grid-template-rows: 1fr;
-  }
-
-  /* The padding is in a child: on the clipping box it would keep 12 px open when the row is folded */
-  &[data-kind='player'] .mz-reveal-pad {
-    padding-top: var(--b-space-3);
-  }
-
-  &[data-kind='replace'] .mz-reveal-pad {
-    padding-bottom: var(--b-inset-panel);
   }
 }
 
@@ -1046,32 +1047,216 @@ body {
   text-transform: none;
 }
 
-.mz-player {
+/* Lines above and below, none on the sides: it breathes, and lines up with the row's chevron (owner, 2026-12-23) */
+.mz-open {
+  --mz-line: var(--b-line-hair) solid var(--b-color-border-subtle);
+  padding: var(--b-space-1) 0 20px;
+}
+
+.mz-open-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--b-space-2) var(--b-space-3);
+  padding-bottom: var(--b-space-3);
+
+  & p {
+    flex: 1 1 15rem;
+    min-width: 0;
+    margin: 0;
+    white-space: normal;
+  }
+
+  & small {
+    display: block;
+    color: var(--b-color-text-muted);
+    font-size: var(--b-font-size-1);
+  }
+}
+
+.mz-open-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--b-space-2);
+}
+
+/* Play, the row's main gesture: rounder and bigger than the buttons */
+.mz-play {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
   padding: 0;
+  border: var(--b-line-hair) solid var(--b-color-text);
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--b-color-hover);
+  }
+
+  &:focus-visible {
+    outline: var(--b-line-bold) solid var(--b-color-focus);
+    outline-offset: 2px;
+  }
+
+  &:disabled {
+    opacity: var(--b-opacity-disabled);
+    cursor: default;
+  }
+
+  & svg {
+    width: 14px;
+    height: 14px;
+    fill: currentColor;
+  }
+}
+
+/* Before / After, as tall and round as Play */
+.mz-ab {
+  display: flex;
+  flex: none;
+  height: 36px;
+  padding: 3px;
+  border: var(--b-line-hair) solid var(--b-color-text);
+  border-radius: 18px;
+  font-size: var(--b-font-size-1);
+  text-transform: var(--b-case);
+
+  & label {
+    position: relative;
+    display: grid;
+    place-items: center;
+    padding-inline: var(--b-space-3);
+    border-radius: 14px;
+    color: var(--b-color-text-muted);
+
+    &:hover {
+      color: var(--b-color-text);
+    }
+
+    &:has(:checked) {
+      background: var(--b-color-text);
+      color: var(--b-color-surface-raised);
+    }
+
+    &:has(:focus-visible) {
+      outline: var(--b-line-bold) solid var(--b-color-focus);
+      outline-offset: 2px;
+    }
+  }
+
+  & input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+}
+
+/* Its own ground: the table's, one step under the block */
+.mz-wave-box {
+  border-block: var(--mz-line);
+  background: var(--b-color-surface);
+}
+
+.mz-wave,
+.mz-wave-skeleton,
+.mz-wave-none {
+  display: block;
+  width: 100%;
+  height: 92px;
+  margin: 0;
+  border-radius: 0;
+}
+
+.mz-wave-none {
+  display: grid;
+  place-content: center;
+  color: var(--b-color-text-muted);
+}
+
+.mz-wave {
+  cursor: crosshair;
+
+  & path {
+    fill: none;
+    stroke-width: 1.1;
+    vector-effect: non-scaling-stroke;
+  }
+
+  & [data-band='low'] {
+    stroke: var(--mz-band-low);
+  }
+
+  & [data-band='mid'] {
+    stroke: var(--mz-band-mid);
+  }
+
+  & [data-band='high'] {
+    stroke: var(--mz-band-high);
+  }
+
+  /* What Play doesn't play */
+  & [data-out] {
+    opacity: 0.38;
+  }
+
+  & .mz-wave-edge {
+    stroke: var(--b-color-border-strong);
+  }
+
+  & .mz-wave-head {
+    stroke: var(--b-color-text);
+    stroke-width: 2;
+  }
+}
+
+/* The guide's key to the bands */
+.mz-band-key {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  background: var(--mz-band-low);
+
+  &[data-band='mid'] {
+    background: var(--mz-band-mid);
+  }
+
+  &[data-band='high'] {
+    background: var(--mz-band-high);
+  }
 }
 
 .mz-wave-times {
   display: flex;
   justify-content: space-between;
-  margin-top: var(--b-space-1);
+  padding-block: var(--b-space-1-5);
   color: var(--b-color-text-muted);
   font-family: var(--b-font-family-num);
   font-size: var(--b-font-size-0);
 }
 
-/* The figures the row doesn't show, under a hairline */
+/* The figures, in cells */
 .mz-figures {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--b-space-1) var(--b-space-6);
-  margin-top: var(--b-space-3);
-  padding: var(--b-space-2) 0;
-  border-top: var(--b-line-hair) solid var(--b-color-border-subtle);
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0;
+  border-block: var(--mz-line);
 
   & div {
-    display: flex;
-    align-items: baseline;
-    gap: var(--b-space-2);
+    padding: var(--b-space-2) var(--b-space-4);
+    border-inline-start: var(--mz-line);
+
+    &:first-child {
+      padding-inline-start: 0;
+      border-inline-start: 0;
+    }
   }
 
   & dt {
@@ -1084,50 +1269,21 @@ body {
     margin: 0;
     font-family: var(--b-font-family-num);
     font-size: var(--b-font-size-1);
-  }
-}
+    white-space: normal;
 
-.mz-player-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--b-space-3);
-  margin-bottom: var(--b-space-3);
+    &[data-tone='signal'] {
+      color: var(--b-color-signal);
+    }
+
+    &[data-tone='danger'] {
+      color: var(--b-color-danger);
+    }
+  }
 }
 
 .mz-muted {
   color: var(--b-color-text-muted);
   font-size: var(--b-font-size-1);
-}
-
-.mz-wave {
-  display: block;
-  width: 100%;
-  height: 64px;
-  cursor: crosshair;
-}
-
-.mz-wave-skeleton {
-  cursor: default;
-}
-
-.mz-wave-bar {
-  stroke: var(--b-color-text);
-  stroke-width: 0.8;
-  vector-effect: non-scaling-stroke;
-}
-
-.mz-wave-excerpt {
-  fill: var(--b-color-surface);
-  stroke: var(--b-color-text);
-  stroke-width: 1;
-  vector-effect: non-scaling-stroke;
-}
-
-.mz-wave-head {
-  stroke: var(--b-color-danger);
-  stroke-width: 1.5;
-  vector-effect: non-scaling-stroke;
 }
 
 /* ---------- job bar: the result of a job, at the foot of the window ---------- */
@@ -1166,30 +1322,40 @@ body {
 }
 
 /* ---------- replace and add: Masterz's own drop zone and checks, on BeastUI's controls and tokens ---------- */
-.mz-replace {
-  padding: var(--b-space-2) 0 var(--b-space-3);
-}
-
 .mz-drop {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--b-space-2);
-  padding: var(--b-space-6) var(--b-space-4);
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--b-space-1);
+  min-height: 124px;
+  padding: var(--b-space-4);
   border: var(--b-line-hair) dashed var(--b-color-border-strong);
-  border-radius: var(--b-radius-3);
+  background: var(--b-color-surface);
   text-align: center;
+  white-space: normal;
   cursor: pointer;
 
+  &:is(:hover, [data-over]) {
+    border-color: var(--b-color-text);
+  }
+
   &:has(:focus-visible) {
-    outline: var(--b-line-bold) solid var(--b-color-text);
+    outline: var(--b-line-bold) solid var(--b-color-focus);
     outline-offset: 2px;
   }
-}
 
-.mz-drop-over {
-  border-color: var(--b-color-text);
-  background: var(--b-color-surface-raised);
+  /* Being checked: same place, same size; the cells under it wait for the results */
+  &[data-checking] {
+    gap: var(--b-space-3);
+    margin-bottom: var(--b-space-3);
+    border-color: var(--b-color-border-subtle);
+    border-style: solid;
+    cursor: default;
+
+    & .b-progress {
+      width: 240px;
+    }
+  }
 }
 
 /* Files dropped on the crate */
@@ -1199,45 +1365,20 @@ body {
   background: var(--b-color-surface-raised);
 }
 
-/* The check, most important first: quality, timing, then mastering */
-.mz-verdict {
-  display: grid;
-  grid-template-columns: 72px 1fr;
-  gap: var(--b-space-2) var(--b-space-4);
-  align-items: baseline;
-  margin-block-start: var(--b-space-4);
+/* What a repair is for, between the first line and the cells */
+.mz-diagnosis {
+  padding-block: var(--b-space-3);
+  border-top: var(--mz-line);
+  white-space: normal;
 
   & p {
+    max-width: 80ch;
     margin: 0;
   }
-}
 
-.mz-verdict-label {
-  color: var(--b-color-text-muted);
-  font-size: var(--b-font-size-0);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-}
-
-.mz-verdict-main {
-  margin-block-start: var(--b-space-1) !important;
-  font-weight: var(--b-font-weight-medium);
-}
-
-.mz-verdict-actions {
-  grid-column: 2;
-  display: flex;
-  align-items: center;
-  gap: var(--b-space-3);
-}
-
-.mz-arrow {
-  color: var(--b-color-text-muted);
-  padding-inline: var(--b-space-1);
-}
-
-.mz-diagnosis p + p {
-  margin-block-start: var(--b-space-1);
+  & p + p {
+    margin-block-start: var(--b-space-1-5);
+  }
 }
 
 .mz-quality .b-tag {

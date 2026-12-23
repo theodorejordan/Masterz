@@ -545,6 +545,7 @@ def track_row(path: Path, cache: dict, rules: Rules, left_alone: dict, crates: d
 @app.get("/api/tracks")
 def get_tracks(crate: str) -> list[dict]:
     paths = serato.tracks_under(crate)
+    position = {p: i for i, p in enumerate(paths, 1)}  # Serato's "#"; a track not in the crate file yet has none
     waiting: dict[Path, list[str]] = {}  # added in the app, waiting for Serato to close to go into their crate
     for item in adding.load_pending():
         waiting.setdefault(Path(item["path"]), []).append(item["crate"])
@@ -553,7 +554,8 @@ def get_tracks(crate: str) -> list[dict]:
     cache, rules, left_alone = load_cache(), load_rules(), mastering._load_left_alone()
     crates = crates_by_track()
     held = adding.held()
-    return [track_row(p, cache, rules, left_alone, crates, waiting.get(p), held.get(p)) for p in paths]
+    return [track_row(p, cache, rules, left_alone, crates, waiting.get(p), held.get(p)) | {"position": position.get(p)}
+            for p in paths]
 
 
 class PathsIn(BaseModel):

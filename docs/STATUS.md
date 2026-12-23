@@ -33,6 +33,8 @@ Issues say what and why in short; the full reasoning stays in `docs/DECISIONS.md
 Demo: live at https://masterz-demo.fly.dev (last deployed from `main`, 2026-12-23, up to #36, after `v0.3.0`).
 
 ## Open points
+- 2026-12-23, "#" column, no more chevron on the rows, the open row's spacing, Before/After sliding (branch
+  `feat/track-index`): merged without the Serato check (owner). Still to do: compare one crate's "#" order with Serato.
 - 2026-12-23, the open row redone (#4), demo redeployed with it. Replace's new screens were checked with simulated
   answers only: to try with a real file. #19 (WAV/AIFF Replace, PR #31) also touches `Replace.tsx` and `Tracks.tsx`: to
   bring up to date after it.

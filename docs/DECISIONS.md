@@ -937,3 +937,15 @@ Replaces "Open row, option A" (2026-12-07). Settled on a mockup with every case:
 - Set aside (owner): Before / After at the same volume, the limiter's work shown on the waveform, Serato's cues.
 - **Seen on the way, not changed**: "bring up +4.0" is the way to the range, not what mastering will reach. Gregory
   Teck – Patience gains 0.6 dB: its limiting budget stops it.
+
+## The "#" column (owner, 2026-12-23)
+- "#" is a track's place in the crate file, taken to be Serato's "#" (to check against Serato). It is the table's base
+  order: no arrow then (a small one, on its right, only when reversed), and it keeps its number when the list is filtered or sorted.
+- A parent crate numbers straight through its subcrates, in the order shown; those numbers aren't Serato's.
+- A track still waiting to go into its crate has no number and comes last.
+- No chevron on the rows, so the names line up with the "Track" header (replaces the chevron of 2026-12-07). The
+  name is still BeastUI's `b-table-open` button, its drawing hidden here; an open row shows by its tint and panel.
+- The open row's panel has the rows' margins on both sides (24 px), no longer indented to the names (replaces
+  2026-12-07).
+- A hairline separates the open row from its panel, on the same margins.
+- Before/After: two halves of one width, the pill slides between them.

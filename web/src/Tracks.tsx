@@ -379,6 +379,7 @@ const num = (a: number | undefined, b: number | undefined) => (a ?? -100) - (b ?
 const kbps = (t: Track) => (t.bitrate_kbps === null ? 10000 : (t.bitrate_kbps ?? -1));
 const statusRank = (t: Track) => STATUS_ORDER.indexOf(statusOf(t)) * 100 + (t.verdict ? VERDICTS.indexOf(t.verdict) : 0);
 const COMPARE = {
+  position: (a: Track, b: Track) => (a.position ?? Number.MAX_SAFE_INTEGER) - (b.position ?? Number.MAX_SAFE_INTEGER),
   name: (a: Track, b: Track) => compareText(a.name, b.name),
   file: (a: Track, b: Track) => kbps(a) - kbps(b),
   lufs: (a: Track, b: Track) => num(a.lufs, b.lufs),
@@ -386,7 +387,7 @@ const COMPARE = {
   status: (a: Track, b: Track) => statusRank(a) - statusRank(b),
 };
 
-const COLUMNS = 8;
+const COLUMNS = 9;
 
 /** A file to re-download (low bitrate, missing treble or clipped): exactly the rows whose status says "re-download", the
  * ones Replace is for (owner, 2026-12-18: clipped too, a new copy is wanted whenever the status asks for one). */
@@ -415,6 +416,11 @@ export function Tracks(props: {
   // Click: ascending, again: descending, again: back to the crate's order.
   const sort = useSort(props.tracks, { ...COMPARE, crates: (a: Track, b: Track) => others(a).length - others(b).length });
   const tracks = sort.rows;
+  // No sort chosen is the crate's order: "#" says so, with its arrow. Its click reverses it, the next one comes back.
+  const byPosition = {
+    state: sort.state ?? ({ key: 'position', direction: 'ascending' } as const),
+    toggle: () => sort.setState(sort.state ? null : { key: 'position', direction: 'descending' }),
+  };
   // One panel under a row at a time: listening or replacing. The one before closes as the next opens: `leaving` keeps
   // its row until it has folded away.
   type Panel = { path: string; what: 'listen' | 'replace' };
@@ -471,6 +477,9 @@ export function Tracks(props: {
           <th data-select>
             <Checkbox checked={allChecked} indeterminate={someChecked && !allChecked} onChange={() => props.onToggleAll(!allChecked)} aria-label="Select all" />
           </th>
+          <SortHeader column="position" sort={byPosition} align="end">
+            #
+          </SortHeader>
           <SortHeader column="name" sort={sort} grow>
             Track
           </SortHeader>
@@ -563,22 +572,25 @@ export function Tracks(props: {
                 >
                   <Checkbox checked={selected.has(t.path)} disabled={busy} onChange={() => props.onToggle(t.path)} aria-label={`Select ${t.name}`} />
                 </td>
+                <td data-position data-align="end" class="mz-num" data-test-tracks-position>
+                  {t.position}
+                </td>
                 <td data-grow title={t.path}>
-                  <div class="mz-name">
-                    {/* Open or closed, at a glance (owner, 2026-12-07): BeastUI's chevron on the open button (0.1.6) */}
-                    <button
-                      type="button"
-                      class="b-table-open"
-                      aria-expanded={open}
-                      disabled={!t.exists || busy}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        toggleListen();
-                      }}
-                    >
-                      {t.name}
-                    </button>
-                  </div>
+                  {/* The row opens on click; the name is the button that does it for the keyboard. No chevron (owner,
+                      2026-12-23): the open row says so by its tint and its panel */}
+                  <button
+                    type="button"
+                    class="b-table-open"
+                    aria-expanded={open}
+                    disabled={!t.exists || busy}
+                    data-test-tracks-open
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleListen();
+                    }}
+                  >
+                    {t.name}
+                  </button>
                 </td>
                 <td data-crates>
                   {also.length > 0 && <OtherCrates others={also} onOpen={props.onOpenCrate} />}

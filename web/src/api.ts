@@ -62,6 +62,7 @@ export type Track = {
   name: string;
   format: string;
   exists: boolean;
+  position: number | null; // its place in the crate, Serato's "#"; none while it waits to go in
   crates: string[]; // every crate it's in, full names ("2027%%main")
   measured: boolean;
   masterz: MasterzInfo | null;

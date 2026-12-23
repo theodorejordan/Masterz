@@ -1,13 +1,15 @@
-// Listen to a 45 s excerpt of a track, on its waveform. Mastered tracks: switch Before (the backup) / After.
-// Laid out in two parts on a lighter ground (owner, 2026-12-07, option A): controls and waveform with its times, then the
-// track's figures the row doesn't show (true peak, real treble).
+// Listen to a 30 s excerpt of a track, on its waveform. Mastered tracks: switch Before (the backup) / After.
+// Three parts (owner, 2026-12-23): play and what the track is, with its actions; the waveform, coloured by its lows, mids
+// and highs; the figures in cells.
 // Trackpad: pinch to zoom around the pointer, two-finger swipe to move along the track.
 import type { ComponentChildren } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
-import { Button, SegmentedControl } from '@beastui/preact';
-import type { Track } from './api.ts';
+import { useEffect, useId, useMemo, useRef, useState } from 'preact/hooks';
+import { Button, Tooltip } from '@beastui/preact';
+import type { Settings, Track } from './api.ts';
+import { Figures, RowHead } from './RowParts.tsx';
+import { fig, inRange, verdictOf } from './verdict.ts';
 
-type Wave = { duration: number; min: number[]; max: number[]; suggested_start: number; excerpt: number };
+type Wave = { duration: number; low: number[]; mid: number[]; high: number[]; suggested_start: number; excerpt: number };
 type Source = 'current' | 'before';
 
 const url = (kind: 'waveform' | 'audio', path: string, source: Source) =>
@@ -17,15 +19,15 @@ const MIN_SPAN = 4; // seconds: the closest zoom
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-export function Player(props: { track: Track; actions?: ComponentChildren }) {
-  const { track } = props;
+export function Player(props: { track: Track; settings: Settings; actions?: ComponentChildren }) {
+  const { track, settings } = props;
   const canCompare = !!track.masterz && track.has_backup;
   const [source, setSource] = useState<Source>('current');
   const [waves, setWaves] = useState<Partial<Record<Source, Wave>>>({});
   const [start, setStart] = useState<number | null>(null);
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState(false); // the audio can't be decoded
   const audio = useRef<HTMLAudioElement>(null);
   const svg = useRef<SVGSVGElement>(null);
   const [view, setView] = useState<[number, number] | null>(null); // seconds shown, null = the whole track
@@ -39,13 +41,14 @@ export function Player(props: { track: Track; actions?: ComponentChildren }) {
           setWaves((prev) => ({ ...prev, [s]: w }));
           if (s === 'current') setStart((prev) => prev ?? w.suggested_start);
         })
-        .catch((e) => setError(e.message));
+        // Without the original's, Before keeps the current one: the track itself is fine
+        .catch(() => s === 'current' && setError(true));
     }
     return () => audio.current?.pause();
   }, [track.path]);
 
   const wave = waves[source] ?? waves.current;
-  const excerpt = wave?.excerpt ?? 45;
+  const excerpt = wave?.excerpt ?? 30;
   const from = start ?? 0;
 
   const duration = wave?.duration ?? 0;
@@ -80,7 +83,8 @@ export function Player(props: { track: Track; actions?: ComponentChildren }) {
   const play = () => {
     const a = audio.current!;
     if (a.currentTime < from || a.currentTime >= from + excerpt) a.currentTime = from;
-    a.play().catch((e) => setError(e.message));
+    // (a quick pause also rejects: only a file the browser can't read is an error)
+    a.play().catch((e) => e.name === 'NotSupportedError' && setError(true));
   };
 
   // Before ↔ After at the same moment: load the other file, seek, carry on playing.
@@ -121,32 +125,19 @@ export function Player(props: { track: Track; actions?: ComponentChildren }) {
     setTime(s);
   };
 
-  const W = 800;
-  const H = 64;
   const x = (sec: number) => ((sec - a0) / (b0 - a0 || 1)) * W;
 
-  // The buckets in view, merged so at most ~W bars are drawn.
-  const bars: { x: number; top: number; bottom: number }[] = [];
-  if (wave) {
-    const n = wave.max.length;
-    const i0 = Math.floor((a0 / duration) * n);
-    const i1 = Math.min(n, Math.ceil((b0 / duration) * n));
-    const step = Math.max(1, Math.ceil((i1 - i0) / W));
-    for (let i = i0; i < i1; i += step) {
-      let mx = -1;
-      let mn = 1;
-      for (let j = i; j < Math.min(i + step, i1); j++) {
-        mx = Math.max(mx, wave.max[j]);
-        mn = Math.min(mn, wave.min[j]);
-      }
-      const top = H / 2 - Math.min(1, mx) * (H / 2);
-      const bottom = H / 2 - Math.max(-1, mn) * (H / 2);
-      bars.push({ x: x((i / n) * duration), top, bottom: Math.max(bottom, top + 0.5) });
-    }
-  }
+  const paths = useMemo(() => (wave ? drawBands(wave, a0, b0, from, excerpt) : null), [wave, a0, b0, from, excerpt]);
+
+  // What it says follows what is heard: "0.6 dB louder" would be wrong over the original
+  const said = error
+    ? { title: "This file can't be read", text: 'It may be damaged or incomplete.' }
+    : source === 'before'
+      ? { title: 'Before mastering', text: "You're hearing the original." }
+      : verdictOf(track, settings);
 
   return (
-    <div class="mz-player">
+    <div class="mz-open" data-test-player>
       <audio
         ref={audio}
         src={url('audio', track.path, 'current')}
@@ -155,86 +146,136 @@ export function Player(props: { track: Track; actions?: ComponentChildren }) {
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
       />
-      <div class="mz-player-controls">
-        <Button onClick={() => (playing ? audio.current!.pause() : play())} disabled={!wave}>
-          {playing ? 'Pause' : 'Play excerpt'}
-        </Button>
-        {canCompare && (
-          <SegmentedControl
-            label="Version"
-            value={source}
-            onChange={(v) => v !== source && switchTo(v)}
-            options={[
-              { value: 'before', label: 'Before' },
-              { value: 'current', label: 'After' },
-            ]}
-          />
-        )}
-        <span class="mz-muted">
-          {wave
-            ? `${clock(from)} – ${clock(Math.min(from + excerpt, wave.duration))} · click to move it, pinch to zoom`
-            : 'Loading…'}
-        </span>
+      <RowHead
+        {...said}
+        danger={error}
+        lead={
+          <>
+            <button
+              type="button"
+              class="mz-play"
+              aria-label={playing ? 'Pause' : 'Play the excerpt'}
+              disabled={!wave || error}
+              onClick={() => (playing ? audio.current!.pause() : play())}
+              data-test-player-play
+            >
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path d={playing ? 'M3 2h4v12H3zM9 2h4v12H9z' : 'M4.5 2l9.5 6-9.5 6z'} />
+              </svg>
+            </button>
+            {canCompare && <BeforeAfter value={source} onChange={switchTo} />}
+          </>
+        }
+      >
         {view && (
-          <Button variant="link" onClick={() => setView(null)}>
-            Whole track ({clock(a0)} – {clock(b0)} shown)
-          </Button>
+          <Tooltip content="Whole track">
+            <Button iconOnly aria-label="Whole track" onClick={() => setView(null)} data-test-player-whole-track>
+              <svg class="b-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M2 12h20M7 7l-5 5 5 5M17 7l5 5-5 5" />
+              </svg>
+            </Button>
+          </Tooltip>
         )}
-        {error && <span class="b-field__error">{error}</span>}
-        <span class="grow" />
         {props.actions}
+      </RowHead>
+      <div class="mz-wave-box" aria-busy={(!wave && !error) || undefined}>
+        {error ? (
+          <p class="mz-wave-none">No waveform: the audio can't be decoded.</p>
+        ) : !paths ? (
+          // The waveform's place, at its size, while it loads: nothing pops in (owner, 2026-12-07)
+          <div class="b-skeleton mz-wave-skeleton" data-shape="block" aria-hidden="true" />
+        ) : (
+          <svg ref={svg} class="mz-wave" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" onClick={pick} role="img" aria-label="Waveform" data-test-player-waveform>
+            <g data-out>
+              {BANDS.map((b) => (
+                <path key={b} data-band={b} d={paths[b].out} />
+              ))}
+            </g>
+            {BANDS.map((b) => (
+              <path key={b} data-band={b} d={paths[b].in} />
+            ))}
+            <path class="mz-wave-edge" d={`M${x(from)} 0V${H}M${x(from + excerpt)} 0V${H}`} />
+            <path class="mz-wave-head" d={`M${x(Math.max(time, from))} 0V${H}`} />
+          </svg>
+        )}
       </div>
-      {!wave && !error && (
-        // The waveform's place, at its size, while it loads: nothing pops in (owner, 2026-12-07)
-        <div aria-busy="true">
-          <div class="b-skeleton mz-wave mz-wave-skeleton" data-shape="block" aria-hidden="true" />
-          <div class="mz-wave-times" aria-hidden="true">
-            <span class="b-skeleton">0:00</span>
-            <span class="b-skeleton">0:00</span>
-          </div>
-        </div>
-      )}
-      {wave && (
-        <>
-        <svg ref={svg} class="mz-wave" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" onClick={pick} role="img" aria-label="Waveform">
-          <rect x={x(from)} y={0} width={x(from + excerpt) - x(from)} height={H} class="mz-wave-excerpt" />
-          {bars.map((b, i) => (
-            <line key={i} x1={b.x} x2={b.x} y1={b.top} y2={b.bottom} class="mz-wave-bar" />
-          ))}
-          <line x1={x(time)} x2={x(time)} y1={0} y2={H} class="mz-wave-head" />
-        </svg>
-        <div class="mz-wave-times" aria-hidden="true">
-          <span>{clock(a0)}</span>
-          <span>{clock(b0)}</span>
-        </div>
-        </>
-      )}
-      <Figures track={track} />
+      <div class="mz-wave-times" aria-hidden="true">
+        {wave && !error ? (
+          <>
+            <span>{clock(a0)}</span>
+            <span>{clock(b0)}</span>
+          </>
+        ) : (
+          <span>&nbsp;</span>
+        )}
+      </div>
+      <Figures items={figures(track, settings)} />
     </div>
   );
 }
 
-// A number with a real minus sign; `signed`: a plus too (a peak above 0 dBTP is the point)
-const fig = (x: number, digits = 1, signed = false) => (x < 0 ? '−' : signed && x > 0 ? '+' : '') + Math.abs(x).toFixed(digits);
+const W = 1000;
+const H = 92;
+const BANDS = ['low', 'mid', 'high'] as const;
+const BAND_HEIGHT = { low: 1, mid: 0.8, high: 0.9 }; // drawn over one another, the lows behind: a little lower, so they show
 
-/** The track's measures, under the waveform: loudness (before → after once mastered), true peak, punch, real treble. */
-function Figures(props: { track: Track }) {
-  const t = props.track;
-  if (t.lufs === undefined) return null;
-  const items: [string, string][] = [
-    ['Loudness', t.masterz ? `${fig(t.masterz.lufs_before)} → ${fig(t.masterz.lufs_after)} LUFS` : `${fig(t.lufs)} LUFS`],
+/** Each band as one line per ~pixel, split in what's in the excerpt and what's out of it. */
+function drawBands(wave: Wave, a0: number, b0: number, from: number, excerpt: number) {
+  const n = wave.low.length;
+  const i0 = Math.floor((a0 / wave.duration) * n);
+  const i1 = Math.min(n, Math.ceil((b0 / wave.duration) * n));
+  const step = Math.max(1, Math.ceil((i1 - i0) / W));
+  const draw = (band: (typeof BANDS)[number]) => {
+    const out = { in: '', out: '' };
+    for (let i = i0; i < i1; i += step) {
+      const sec = (i / n) * wave.duration;
+      let top = 0;
+      for (let j = i; j < Math.min(i + step, i1); j++) top = Math.max(top, wave[band][j]);
+      const h = Math.max(0.4, (top * BAND_HEIGHT[band] * H) / 2);
+      const at = ((sec - a0) / (b0 - a0)) * W;
+      out[sec >= from && sec < from + excerpt ? 'in' : 'out'] += `M${at.toFixed(1)} ${(H / 2 - h).toFixed(1)}V${(H / 2 + h).toFixed(1)}`;
+    }
+    return out;
+  };
+  return { low: draw('low'), mid: draw('mid'), high: draw('high') };
+}
+
+/** Before / After, round like Play next to it (owner, 2026-12-23). Native radios: arrow keys switch. */
+function BeforeAfter(props: { value: Source; onChange: (v: Source) => void }) {
+  const name = useId();
+  const options: [Source, string][] = [
+    ['before', 'Before'],
+    ['current', 'After'],
   ];
-  if (t.true_peak !== undefined) items.push(['Peak', `${fig(t.true_peak, 1, true)} dBTP`]);
-  if (t.plr !== undefined) items.push(['Punch', `${fig(t.plr)} dB`]);
-  if (t.cutoff_khz !== undefined) items.push(['Treble up to', `${fig(t.cutoff_khz)} kHz`]);
   return (
-    <dl class="mz-figures">
-      {items.map(([k, v]) => (
-        <div key={k}>
-          <dt>{k}</dt>
-          <dd>{v}</dd>
-        </div>
+    <div class="mz-ab" role="radiogroup" aria-label="Version" data-test-player-version>
+      {options.map(([value, label]) => (
+        <label key={value}>
+          <input type="radio" name={name} value={value} checked={props.value === value} onChange={() => props.onChange(value)} />
+          <span>{label}</span>
+        </label>
       ))}
-    </dl>
+    </div>
   );
+}
+
+/** The track's measures: loudness (before → after once mastered), true peak, punch, real treble. In colour only what
+ * says something: loudness out of the range, treble that stops early. */
+function figures(t: Track, s: Settings) {
+  if (t.lufs === undefined) return [];
+  const now = t.masterz ? t.masterz.lufs_after : t.lufs;
+  return [
+    {
+      name: 'Loudness',
+      value: t.masterz ? `${fig(t.masterz.lufs_before)} → ${fig(now)} LUFS` : `${fig(now)} LUFS`,
+      tone: inRange(now, s) ? undefined : ('signal' as const),
+    },
+    { name: 'Peak', value: t.true_peak === undefined ? '·' : `${fig(t.true_peak, 1, true)} dBTP` },
+    { name: 'Punch', value: t.plr === undefined ? '·' : `${fig(t.plr)} dB` },
+    {
+      name: 'Treble up to',
+      value: t.cutoff_khz === undefined ? '·' : `${fig(t.cutoff_khz)} kHz`,
+      tone: t.flags?.includes('fake-quality') ? ('danger' as const) : undefined,
+    },
+  ];
 }

@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-22 (step 9 done, home dashboard next; `v0.3.0` released and the demo deployed; Serato open blocks the app, closed reads the library again; a track Serato only retagged isn't measured again; jobs queue up; adding fixes: no veil, the file only to the Trash, the dialog opens on the last folder, measured once; a lossless download's original is kept; step 9 started 2026-12-10, MIT licence, install.sh, README rewritten, history rewritten to the noreply email 2026-12-18). Update this file whenever a step starts or ends, or a discussion is settled.
+Last updated: 2026-12-23 (open row redone; step 9 done, home dashboard next; `v0.3.0` released and the demo deployed; Serato open blocks the app, closed reads the library again; a track Serato only retagged isn't measured again; jobs queue up; adding fixes: no veil, the file only to the Trash, the dialog opens on the last folder, measured once; a lossless download's original is kept; step 9 started 2026-12-10, MIT licence, install.sh, README rewritten, history rewritten to the noreply email 2026-12-18). Update this file whenever a step starts or ends, or a discussion is settled.
 Details of every decision live in `docs/DECISIONS.md`; this file only says where we are and what is next.
 
 ## Roadmap
@@ -33,6 +33,9 @@ Issues say what and why in short; the full reasoning stays in `docs/DECISIONS.md
 Demo: live at https://masterz-demo.fly.dev (last deployed from `main`, 2026-12-22, up to #34: crate subtitles, tags popover, readable failures).
 
 ## Open points
+- 2026-12-23, the open row redone (#4): the hosted demo needs `masterz demo build` (its waveforms are made at build
+  time, in the new three-band format) and a redeploy, together. #19 (WAV/AIFF Replace) also touches `Replace.tsx` and
+  `Tracks.tsx`: to bring up to date after this one.
 - 2026-12-14, built and released in `v0.3.0` without a Serato test (owner), still to try with Serato: open Serato with the app open (dialog, a mastering job stops), close it
   ("Reading the library again", then the app comes back); move a track between crates, then quit Serato: not
   measured again. "Left as is" decisions are still keyed by the file's date (a retagged track can be tried again).

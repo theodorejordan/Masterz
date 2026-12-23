@@ -65,6 +65,29 @@ export function Guide(props: { settings: Settings; defaults: Settings }) {
         </li>
       </ul>
 
+      <h3>The waveform</h3>
+      <dl>
+        {(
+          [
+            ['low', 'Lows', 'Kick and bass, under 200 Hz.'],
+            ['mid', 'Mids', 'Voices, chords and most melodies.'],
+            ['high', 'Highs', 'Hats, cymbals and air, above 2.5 kHz.'],
+          ] as const
+        ).map(([band, name, text]) => (
+          <Fragment key={band}>
+            <dt>
+              <span class="mz-band-key" data-band={band} aria-hidden="true" /> {name}
+            </dt>
+            <dd>{text}</dd>
+          </Fragment>
+        ))}
+        <dt>Moving in it</dt>
+        <dd>
+          The brighter part is the 30 seconds Play plays: click to move it. Pinch on the trackpad to zoom, swipe sideways
+          to move along; the arrows button shows the whole track again.
+        </dd>
+      </dl>
+
       <h3>Status</h3>
       <dl>
         <dt>Bring up</dt>
@@ -84,7 +107,7 @@ export function Guide(props: { settings: Settings; defaults: Settings }) {
           changes format. Keep as FLAC (or AIFF, WAV…) puts it in Serato as it is instead.
         </dd>
         <dt>Mastered</dt>
-        <dd>Done by Masterz: loudness before → after. Undo puts the original back.</dd>
+        <dd>Done by Masterz: loudness before → after. Undo mastering puts the original back.</dd>
         <dt>Settings changed</dt>
         <dd>
           Mastered, but the settings are no longer the ones it was made with, and the new ones would do something else
@@ -125,8 +148,8 @@ export function Guide(props: { settings: Settings; defaults: Settings }) {
           <span class="b-tag">Replaced</span>
         </dt>
         <dd>
-          The audio was replaced by a better copy. The old file is in the backup folder: Undo first removes the
-          mastering of the new copy, then puts the old file back.
+          The audio was replaced by a better copy. The old file is in the backup folder: Undo replace puts it
+          back; if the new copy was mastered, Undo mastering comes first.
         </dd>
       </dl>
     </div>

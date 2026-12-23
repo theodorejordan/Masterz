@@ -4,7 +4,7 @@ import { Fragment } from 'preact';
 import type { ComponentChildren, VNode } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Settings, Track } from './api.ts';
-import { canMaster, canUndo, FORMAT_NAME, LOSSLESS_ONLY, MASTERABLE, REPLACEABLE, statusOf } from './api.ts';
+import { canMaster, canUndo, FORMAT_NAME, LOSSLESS_ONLY, MASTERABLE, REPLACEABLE, statusOf, undoLabel } from './api.ts';
 import { Player } from './Player.tsx';
 import { whyBad } from './Quality.tsx';
 import { ReplacePanel } from './Replace.tsx';
@@ -23,7 +23,7 @@ const TAG_ORDER = ['source', 'fake-quality', 'clipped', 'low-bitrate', 'replaced
 const fromSource = (source: string) => ({
   label: `From ${source.replace(/^MP3 /, '')}`,
   warn: true,
-  title: `Made from an ${source}: a better copy is still worth finding. Undo first, then Replace.`,
+  title: `Made from an ${source}: a better copy is still worth finding. Undo mastering first, then Replace.`,
 });
 const REPLACED = { label: 'Replaced', warn: false, title: 'Replaced by a better copy; the old file is in the backup folder' };
 
@@ -504,11 +504,44 @@ export function Tracks(props: {
           const here = panel?.path === t.path ? panel : null;
           const gone = !here && leaving?.path === t.path ? leaving : null; // folding away
           const shown = here ?? gone;
-          const open = here?.what === 'listen';
-          const replacing = here?.what === 'replace';
+          const open = !!here;
           const also = others(t);
           const busy = busyRow(t.path);
-          const toggleListen = () => t.exists && !busy && setPanel(open ? null : { path: t.path, what: 'listen' });
+          const toggleListen = () => t.exists && !busy && setPanel(here ? null : { path: t.path, what: 'listen' });
+          // Replace only where the file is poor (owner, 2026-12-07): low bitrate or missing treble. On the closed row's
+          // hover, and among the open row's actions
+          const replace = (inRow: boolean) =>
+            poor(t) &&
+            t.exists &&
+            !busy &&
+            (props.demo || !REPLACEABLE.includes(t.format) ? (
+              // Shown, greyed, with its reason: in the demo, so a visitor sees it exists; on a WAV or AIFF, until supported
+              <UnavailableButton
+                variant="danger"
+                class={inRow ? 'mz-row-action' : undefined}
+                aria-label={`Replace ${t.name} with a better copy, not available`}
+                why={
+                  props.demo
+                    ? 'Replace swaps in a better copy of the track from your disk, keeping its Serato data. Not in the demo: it is in the app you download.'
+                    : 'Replace works on MP3 only for now: WAV and AIFF are planned.'
+                }
+              >
+                Replace
+              </UnavailableButton>
+            ) : (
+              <Button
+                variant="danger"
+                class={inRow ? 'mz-row-action' : undefined}
+                aria-label={`Replace ${t.name} with a better copy`}
+                data-test-tracks-replace
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setPanel({ path: t.path, what: 'replace' });
+                }}
+              >
+                Replace
+              </Button>
+            ));
           return (
             <Fragment key={t.path}>
               <tr
@@ -573,7 +606,7 @@ export function Tracks(props: {
                     <td data-align="end" data-punch class="mz-num">
                       {t.plr !== undefined ? t.plr.toFixed(1) : '·'}
                     </td>
-                    <td data-status data-action={(!busy && !open && canUndo(t)) || (poor(t) && t.exists && !busy) || undefined} data-keep={(!!t.becomes && !busy && !open) || undefined}>
+                    <td data-status data-action={(!busy && !open && poor(t) && t.exists) || undefined} data-undo={(!busy && !open && canUndo(t)) || undefined} data-keep={(!!t.becomes && !busy && !open) || undefined}>
                       <Status t={t} work={work} />
                     {t.becomes && !busy && !open && (
                       <Button
@@ -599,45 +632,17 @@ export function Tracks(props: {
                         class="mz-row-action"
                         disabled={!props.canWrite}
                         title={props.canWrite ? (t.masterz ? 'Back to the original' : 'Back to the file it replaced') : props.why}
-                        aria-label={`Undo ${t.name}`}
+                        aria-label={`${undoLabel(t)}: ${t.name}`}
+                        data-test-tracks-undo
                         onClick={(e) => {
                           e.stopPropagation();
                           props.onUndo(t.path);
                         }}
                       >
-                        Undo
+                        {undoLabel(t)}
                       </Button>
                     )}
-                    {/* Replace only where the file is poor (owner, 2026-12-07): low bitrate or missing treble */}
-                    {poor(t) && t.exists && !busy && (props.demo || !REPLACEABLE.includes(t.format)) && (
-                      // Shown, greyed, with its reason: in the demo, so a visitor sees it exists; on a WAV or AIFF, until supported
-                      <UnavailableButton
-                        variant="danger"
-                        class="mz-row-action"
-                        aria-label={`Replace ${t.name} with a better copy, not available`}
-                        why={
-                          props.demo
-                            ? 'Replace swaps in a better copy of the track from your disk, keeping its Serato data. Not in the demo: it is in the app you download.'
-                            : 'Replace works on MP3 only for now: WAV and AIFF are planned.'
-                        }
-                      >
-                        Replace
-                      </UnavailableButton>
-                    )}
-                    {poor(t) && !props.demo && t.exists && !busy && REPLACEABLE.includes(t.format) && (
-                      <Button
-                        variant="danger"
-                        class="mz-row-action"
-                        aria-expanded={replacing}
-                        aria-label={`Replace ${t.name} with a better copy`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setPanel(replacing ? null : { path: t.path, what: 'replace' });
-                        }}
-                      >
-                        Replace
-                      </Button>
-                    )}
+                    {!open && replace(true)}
                     </td>
                   </>
                 )}
@@ -649,32 +654,34 @@ export function Tracks(props: {
                     {shown.what === 'listen' ? (
                       <Player
                         track={t}
+                        settings={settings}
                         // This track alone, from its open row (owner, 2026-12-07)
                         actions={
                           <>
                             {canUndo(t) && (
-                              <Button disabled={!props.canWrite} title={props.canWrite ? undefined : props.why} onClick={() => props.onUndo(t.path)}>
-                                Undo
+                              <Button disabled={!props.canWrite} title={props.canWrite ? undefined : props.why} onClick={() => props.onUndo(t.path)} data-test-player-undo>
+                                {undoLabel(t)}
                               </Button>
                             )}
                             {t.becomes && (
-                              <Button disabled={!props.canWrite} title={props.canWrite ? undefined : props.why} onClick={() => props.onKeepFormat(t.path)}>
+                              <Button disabled={!props.canWrite} title={props.canWrite ? undefined : props.why} onClick={() => props.onKeepFormat(t.path)} data-test-player-keep-format>
                                 Keep as {formatOf(t)}
                               </Button>
                             )}
                             {canMaster(t) && (
-                              <Button disabled={!props.canWrite} title={props.canWrite ? undefined : props.why} onClick={() => props.onMaster(t.path)}>
+                              <Button disabled={!props.canWrite} title={props.canWrite ? undefined : props.why} onClick={() => props.onMaster(t.path)} data-test-player-master>
                                 {statusOf(t) === 'stale' ? 'Make again with the new settings' : t.becomes ? `Master to ${FORMAT_NAME[t.becomes]}` : 'Master this track'}
                               </Button>
                             )}
                             {/* On the re-download list, mastered anyway: the owner's call, one track at a time (2026-12-19) */}
                             {statusOf(t) === 'redownload' && MASTERABLE.includes(t.format) && (t.verdict === 'bring-up' || t.verdict === 'turn-down') && (
                               <Tooltip content={`On the re-download list: ${whyBad(t.flags ?? [])}. Masters it as it is; a better copy is still worth finding.`}>
-                                <Button disabled={!props.canWrite} onClick={() => props.onMaster(t.path)}>
+                                <Button disabled={!props.canWrite} onClick={() => props.onMaster(t.path)} data-test-player-master>
                                   Master anyway
                                 </Button>
                               </Tooltip>
                             )}
+                            {replace(false)}
                           </>
                         }
                       />

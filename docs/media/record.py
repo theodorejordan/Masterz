@@ -152,7 +152,7 @@ def scenario(d: Director) -> None:
     panel = page.locator("tbody tr[data-open] + tr").first
     d.look(rows.filter(has=page.locator("[data-open]")).first, panel)
     d.wait(1.0)
-    d.click(panel.get_by_role("button", name="play excerpt"))
+    d.click(panel.get_by_role("button", name="Play the excerpt"))
     d.wait(1.5)
     for name in ("before", "current", "before", "current"):  # "current" is the After button
         d.click(page.locator(f"input[type=radio][value={name}]").first)
@@ -180,7 +180,7 @@ def scenario(d: Director) -> None:
     row = rows.filter(has_text="Insanity Circle").first
     d.look(row, status, pad=40)
     d.wait(0.8)
-    d.click(page.get_by_role("button", name="Undo Insanity Circle - Ritual Of Colors"))
+    d.click(page.get_by_role("button", name="Undo mastering: Insanity Circle - Ritual Of Colors"))
     page.get_by_text("Restored 1/1").wait_for(timeout=60_000)
     d.wait(2.0)
     d.wide()

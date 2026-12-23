@@ -156,25 +156,49 @@ def measure(path: Path) -> Measurement:
 
 # The player's waveform (server.py serves it; the demo's are made at build time, demo.py)
 
-EXCERPT_S = 45
+EXCERPT_S = 30  # about 16 bars at house tempo: a whole phrase (owner, 2026-12-23)
 WAVE_BUCKETS = 10000  # enough detail to zoom in (about 40 per second on a 4-minute track)
-WAVE_RATE = 8000
+WAVE_RATE = 32000  # keeps the sound up to 16 kHz: the highs have to be in it
+WAVE_BLOCK = 160  # samples: 5 ms, the finest detail kept while decoding
+WAVE_SPLIT_HZ = (200, 2500)  # lows (kick, bass) | mids | highs (hats)
+
+_lo, _hi = WAVE_SPLIT_HZ
+# One mono decode, split in three by ffmpeg (each filter twice: 24 dB per octave), out as three channels
+WAVE_FILTER = (
+    f"[0:a:0]aresample={WAVE_RATE},aformat=sample_fmts=fltp:channel_layouts=mono,asplit=3[a][b][c];"
+    f"[a]lowpass=f={_lo},lowpass=f={_lo}[l];"
+    f"[b]highpass=f={_lo},highpass=f={_lo},lowpass=f={_hi},lowpass=f={_hi}[m];"
+    f"[c]highpass=f={_hi},highpass=f={_hi}[h];"
+    "[l][m][h]join=inputs=3:channel_layout=3.0:map=0.0-FL|1.0-FR|2.0-FC[out]"
+)
 
 
 def waveform(f: Path) -> dict:
-    """Peaks (min, max) per bucket on a mono 8 kHz decode, and the start of the busiest 45 s after the intro."""
-    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(f), "-map", "0:a:0", "-ac", "1", "-ar", str(WAVE_RATE),
-                          "-f", "f32le", "-"], capture_output=True, check=True).stdout
-    x = np.frombuffer(raw, np.float32)
-    duration = len(x) / WAVE_RATE
-    n = len(x) // WAVE_BUCKETS * WAVE_BUCKETS
-    buckets = x[:n].reshape(WAVE_BUCKETS, -1)
-    rms = np.sqrt((buckets.astype(np.float64) ** 2).mean(axis=1))
-    width = max(1, round(EXCERPT_S / duration * WAVE_BUCKETS)) if duration else 1
-    energy = np.convolve(rms, np.ones(width), mode="valid")  # loudness of each 45 s window
-    first = int(WAVE_BUCKETS * 0.2)  # skip the DJ intro
-    best = first + int(np.argmax(energy[first:])) if len(energy) > first else 0
-    return {"duration": round(duration, 2), "min": np.round(buckets.min(axis=1), 3).tolist(),
-           "max": np.round(buckets.max(axis=1), 3).tolist(),
-           "suggested_start": round(max(0.0, min(best / WAVE_BUCKETS * duration, duration - EXCERPT_S)), 1),
-           "excerpt": EXCERPT_S}
+    """The highest level of the lows, mids and highs per bucket (0 to 1), and the start of the busiest excerpt after
+    the intro. Read as it's decoded: the whole track in three bands would take 160 MB for 7 minutes."""
+    peaks, power, samples = [], [], 0
+    size = WAVE_BLOCK * 200 * 3 * 4  # a second at a time
+    with subprocess.Popen(["ffmpeg", "-v", "error", "-i", str(f), "-filter_complex", WAVE_FILTER, "-map", "[out]",
+                           "-f", "f32le", "-"], stdout=subprocess.PIPE) as p:
+        while raw := p.stdout.read(size):
+            x = np.frombuffer(raw[: len(raw) // 12 * 12], np.float32).reshape(-1, 3)
+            samples += len(x)
+            if len(x) % WAVE_BLOCK:  # the end of the track
+                x = np.pad(x, ((0, -len(x) % WAVE_BLOCK), (0, 0)))
+            blocks = x.reshape(-1, WAVE_BLOCK, 3)
+            peaks.append(np.abs(blocks).max(axis=1))
+            power.append((blocks.sum(axis=2).astype(np.float64) ** 2).mean(axis=1))
+    if p.returncode or not samples:
+        raise subprocess.CalledProcessError(p.returncode or 1, "ffmpeg")
+    duration = samples / WAVE_RATE
+    peak, energy = np.concatenate(peaks), np.concatenate(power)
+    starts = np.arange(WAVE_BUCKETS) * len(peak) // WAVE_BUCKETS
+    bands = np.minimum(np.maximum.reduceat(peak, starts), 1)
+    # The busiest excerpt: the loudest window after the first 20% (skips the DJ intro)
+    width = min(len(energy), round(EXCERPT_S * WAVE_RATE / WAVE_BLOCK))
+    total = np.concatenate([[0], np.cumsum(energy)])
+    windows = total[width:] - total[:-width]
+    first = int(len(energy) * 0.2)
+    best = first + int(np.argmax(windows[first:])) if len(windows) > first else 0
+    start = max(0.0, min(best * WAVE_BLOCK / WAVE_RATE, duration - EXCERPT_S))
+    return {"duration": round(duration, 2), "suggested_start": round(start, 1), "excerpt": EXCERPT_S} | {name: np.round(bands[:, i], 2).tolist() for i, name in enumerate(("low", "mid", "high"))}

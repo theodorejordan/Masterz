@@ -33,6 +33,8 @@ Issues say what and why in short; the full reasoning stays in `docs/DECISIONS.md
 Demo: live at https://masterz-demo.fly.dev (last deployed from `main`, 2026-12-22, up to #34: crate subtitles, tags popover, readable failures).
 
 ## Open points
+- 2026-12-23, "#" column, no more chevron on the rows, the open row's spacing, Before/After sliding (branch
+  `feat/track-index`): merged without the Serato check (owner). Still to do: compare one crate's "#" order with Serato.
 - 2026-12-23, the open row redone (#4): the hosted demo needs `masterz demo build` (its waveforms are made at build
   time, in the new three-band format) and a redeploy, together. #19 (WAV/AIFF Replace) also touches `Replace.tsx` and
   `Tracks.tsx`: to bring up to date after this one.

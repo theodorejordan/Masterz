@@ -577,6 +577,42 @@ body {
 }
 
 .mz-tracks {
+  /* No chevron before the names (owner, 2026-12-23): they line up with "Track" (BeastUI draws it on its open button) */
+  & .b-table-open::before {
+    content: none;
+  }
+
+  & :is(th:nth-child(2), td[data-position]) {
+    width: 2rem; /* three digits, its padding included */
+    min-width: 2rem;
+    max-width: 2rem;
+    padding-inline-start: 0;
+  }
+
+  & td[data-position] {
+    color: var(--b-color-text-muted);
+  }
+
+  /* "#" is the order the table starts in: no arrow then. Reversed, a small one hangs to its right, in the gap before
+     "Track", so the column stays as narrow as its numbers (owner, 2026-12-23) */
+  & th:nth-child(2) .b-table-sort {
+    position: relative;
+
+    & .b-icon {
+      position: absolute;
+      inset-block: 0;
+      inset-inline-start: 100%;
+      width: 0.625rem;
+      height: 0.625rem;
+      margin-block: auto;
+      opacity: 0;
+    }
+  }
+
+  & th:nth-child(2)[aria-sort='descending'] .b-table-sort .b-icon {
+    opacity: 1;
+  }
+
   & :is(th, td):first-child {
     padding-inline-start: var(--b-space-6);
   }
@@ -585,11 +621,11 @@ body {
     padding-inline-end: var(--b-space-6);
   }
 
-  /* The detail row (player, replace) lines up with the track names on the left, and leaves the same space on the
-     right (owner, 2026-12-07); its vertical room is inside the reveal, so it can open from nothing */
+  /* The detail row (player, replace) has the rows' own margins: from the checkbox to the end of the table (owner,
+     2026-12-23); its vertical room is inside the reveal, so it can open from nothing */
   & tbody tr[data-detail] > td {
     padding-block: 0;
-    padding-inline: calc(var(--b-space-6) + var(--b-size-glyph) + var(--b-table-gap));
+    padding-inline: var(--b-space-6);
   }
 
   & tr[data-missing] td {
@@ -658,7 +694,7 @@ body {
   /* Status and file: one width whatever the rows shown, so the columns don't move with a filter or a job (owner,
      2026-12-07). Status: 11rem holds the longest ("FLAC not handled yet", "mastered +1.1 i"). File: the quality and
      one flag, the others behind "+n" */
-  & th:nth-child(8),
+  & th:nth-child(9),
   & td[data-status] {
     width: 14rem;
     min-width: 14rem;
@@ -667,7 +703,7 @@ body {
 
   /* 11rem: the widest in the demo is "MP3 320k" + "dense master" (164 px), and the cell keeps its 8 px at the end only,
      so the tags start 8 px after the crates' tag. 160 px (10rem) would cut it. */
-  & th:nth-child(4),
+  & th:nth-child(5),
   & td[data-file] {
     width: 10.5rem;
     min-width: 10.5rem;
@@ -678,25 +714,25 @@ body {
   /* Every other column has its own width too (owner, 2026-12-18), measured in the browser: the width of its header (label
      + sort arrow) or of its widest cell, whichever is larger. Crates fits a tag up to two digits; the line is the
      loudness line's drawing; Punch and Loudness are their headers'. Track alone takes the room left. */
-  & :is(th:nth-child(3), td[data-crates]) {
+  & :is(th:nth-child(4), td[data-crates]) {
     width: 4.75rem;
     min-width: 4.75rem;
     max-width: 4.75rem;
   }
 
-  & :is(th:nth-child(5), td[data-lufs]) {
+  & :is(th:nth-child(6), td[data-lufs]) {
     width: 5.75rem;
     min-width: 5.75rem;
     max-width: 5.75rem;
   }
 
-  & :is(th:nth-child(6), td[data-line]) {
+  & :is(th:nth-child(7), td[data-line]) {
     width: 6.625rem;
     min-width: 6.625rem;
     max-width: 6.625rem;
   }
 
-  & :is(th:nth-child(7), td[data-punch]) {
+  & :is(th:nth-child(8), td[data-punch]) {
     width: 3rem;
     min-width: 3rem;
     max-width: 3rem;
@@ -709,7 +745,7 @@ body {
     padding-inline-end: 0;
   }
 
-  & th:nth-child(7),
+  & th:nth-child(8),
   & td[data-punch] {
     padding-inline-start: 0;
   }
@@ -717,7 +753,7 @@ body {
   /* The sort arrow of Punch hangs to the left of its label, over the line column's empty header, so it doesn't count
      in the column's width: the column is as wide as the label, not label + arrow. (Temporary escape hatch: BeastUI
      system change, to log as an issue.) */
-  & th:nth-child(7) .b-table-sort {
+  & th:nth-child(8) .b-table-sort {
     position: relative;
 
     & .b-icon {
@@ -785,18 +821,6 @@ body {
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
-}
-
-.mz-name {
-  display: flex;
-  align-items: baseline;
-  gap: var(--b-space-2);
-  min-width: 0;
-
-  & .b-table-open {
-    width: auto;
-    min-width: 0;
-  }
 }
 
 /* Above the table, only while a track is greyed */
@@ -1014,6 +1038,12 @@ body {
   }
 }
 
+/* A hairline between the open row and its panel, on the panel's own margins (owner, 2026-12-23); inside the reveal, so
+   it opens and folds with it */
+.mz-reveal-pad {
+  border-top: var(--b-line-hair) solid var(--b-color-border-subtle);
+}
+
 .mz-reveal-inner {
   min-height: 0;
   overflow: hidden;
@@ -1050,7 +1080,7 @@ body {
 /* Lines above and below, none on the sides: it breathes, and lines up with the row's chevron (owner, 2026-12-23) */
 .mz-open {
   --mz-line: var(--b-line-hair) solid var(--b-color-border-subtle);
-  padding: var(--b-space-1) 0 20px;
+  padding-block: var(--b-space-3); /* one step between the panel's parts (owner, 2026-12-23) */
 }
 
 .mz-open-head {
@@ -1116,9 +1146,12 @@ body {
   }
 }
 
-/* Before / After, as tall and round as Play */
+/* Before / After, as tall and round as Play. Two columns of one width, so the pill slides from one to the other
+   (owner, 2026-12-23), as BeastUI's segmented control's thumb moves */
 .mz-ab {
-  display: flex;
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   flex: none;
   height: 36px;
   padding: 3px;
@@ -1127,6 +1160,21 @@ body {
   font-size: var(--b-font-size-1);
   text-transform: var(--b-case);
 
+  &::before {
+    content: '';
+    position: absolute;
+    inset-block: 3px;
+    inset-inline-start: 3px;
+    width: calc(50% - 3px);
+    border-radius: 14px;
+    background: var(--b-color-text);
+    transition: translate var(--b-duration-3) var(--b-easing-move);
+  }
+
+  &:has(label:last-child :checked)::before {
+    translate: 100%;
+  }
+
   & label {
     position: relative;
     display: grid;
@@ -1134,13 +1182,13 @@ body {
     padding-inline: var(--b-space-3);
     border-radius: 14px;
     color: var(--b-color-text-muted);
+    transition: color var(--b-duration-3) var(--b-easing-move);
 
     &:hover {
       color: var(--b-color-text);
     }
 
     &:has(:checked) {
-      background: var(--b-color-text);
       color: var(--b-color-surface-raised);
     }
 
@@ -1156,6 +1204,13 @@ body {
     margin: 0;
     opacity: 0;
     cursor: pointer;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mz-ab::before,
+  .mz-ab label {
+    transition: none;
   }
 }
 
@@ -1250,7 +1305,7 @@ body {
   border-block: var(--mz-line);
 
   & div {
-    padding: var(--b-space-2) var(--b-space-4);
+    padding: var(--b-space-3) var(--b-space-4);
     border-inline-start: var(--mz-line);
 
     &:first-child {

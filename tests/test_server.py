@@ -15,6 +15,7 @@ def test_crates_and_tracks(tmp_path, monkeypatch):
     assert [c["parts"] for c in client.get("/api/crates").json()] == [["2027"], ["2027", "main"]]
     tracks = client.get("/api/tracks", params={"crate": "2027"}).json()
     assert [t["name"] for t in tracks] == ["a", "b"]  # the parent crate shows its subcrates' tracks
+    assert [t["position"] for t in tracks] == [1, 2]  # numbered across the subcrates, in crate order
     assert not tracks[0]["exists"]
     assert tracks[1]["crates"] == ["2027%%main"]
     assert all(c["modified"] > 0 for c in client.get("/api/crates").json())
